@@ -10,6 +10,7 @@ import {readExtraEntries,appendExtra,setupExtras,enhanceSnapshot} from './extras
 import {readProductMedia, mergeProductMedia, upsertProductMedia} from './media.js';
 import {uploadProductImage} from './cloudinary.js';
 import {readVariantRecords,withVariants,saveVariantRecord} from './variants.js';
+import {readPackaging,packagingRecord,writePackagingRecord,withPackaging} from './packaging.js';
 import {quote} from './quote.js';
 
 const PORT=Number(process.env.PORT||10000);
@@ -40,16 +41,16 @@ function csrf(session){return sign('csrf/'+session.id)}
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
 async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>15_000_000)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
 function verifyOrigin(req){const origin=req.headers.origin;if(!origin)return;const h=req.headers['x-forwarded-host']||req.headers.host;let url;try{url=new URL(origin)}catch{throw error('Origen inválido.',403)}if(url.host!==h)throw error('Origen no autorizado.',403)}
-function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[],variantRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
+function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[],variantRows:[],packagingRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
 function access(req,res,route){if(!DEMO&&!PASSWORD)throw error('Configura APP_PASSWORD para habilitar la aplicación.',503);if(!DEMO&&!SECRET)throw error('Configura SESSION_SECRET.',503);let obj=session(req);if(DEMO&&!obj)obj=newSession(res);if(!obj)throw error('Inicia sesión para continuar.',401);if(req.method!=='GET'&&req.method!=='HEAD'){
  verifyOrigin(req);if(!secureCompare(req.headers['x-csrf-token']||'',csrf(obj)))throw error('La sesión expiró. Recarga la página.',403);
 }return obj;}
 async function snapshot(sess){
- if(DEMO){const store=getStore(sess);return withVariants(enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows}),{enabled:true,entries:store.variantRows});}
- const [ranges, extras, media, variants]=await Promise.all([readRanges(READ_RANGES), readExtraEntries(), readProductMedia(), readVariantRecords()]);
+ if(DEMO){const store=getStore(sess);return withPackaging(withVariants(enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows}),{enabled:true,entries:store.variantRows}),{enabled:true,records:store.packagingRows});}
+ const [ranges, extras, media, variants, packaging]=await Promise.all([readRanges(READ_RANGES), readExtraEntries(), readProductMedia(), readVariantRecords(), readPackaging()]);
  const parsed=parseSnapshot(ranges);
  const base={...parsed, products:mergeProductMedia(parsed.products, media), mode:'real',sheetUrl:`https://docs.google.com/spreadsheets/d/${encodeURIComponent(process.env.GOOGLE_SHEET_ID||'')}/edit`};
- return withVariants(enhanceSnapshot(base,extras),variants);
+ return withPackaging(withVariants(enhanceSnapshot(base,extras),variants),packaging);
 }
 async function recordExtra(type,data,options,session){
  if(DEMO){const store=getStore(session);const entry={type,id:String(options?.id||randomBytes(12).toString('hex')),date:options?.date||todayChile(),data,amount:options?.amount||0,month:(options?.date||todayChile()).slice(0,7)};store.extraRows.push(entry);return entry;}
@@ -216,6 +217,95 @@ async function saveVariant(data,session,code=null){
  return {row,code:validated.code,label:validated.label,mode:validated.mode};
 }
 
+
+function wholeNumber(value,label,{allowZero=false,max=1000000}={}){
+ const x=requireNumber(value,label,{allowZero,max});
+ if(!Number.isInteger(x))throw error(label+' debe ser una cantidad entera de unidades.');
+ return x;
+}
+function packageSku(items){
+ const codes=new Set(items.map(x=>x.code));
+ for(let i=1;i<=999;i++){
+  const code='EMP-'+String(i).padStart(3,'0');
+  if(!codes.has(code))return code;
+ }
+ throw error('Llegaste al máximo de tipos de empaque.',409);
+}
+async function persistPackage(record,session){
+ if(DEMO){
+  const store=getStore(session),list=store.packagingRows;
+  const ix=list.findIndex(x=>x.id===record.id&&x.type===record.type);
+  if(ix>=0){list[ix]={...record,row:list[ix].row};return list[ix];}
+  const row=Math.max(1,...list.map(x=>x.row||1))+1;
+  const saved={...record,row};list.push(saved);return saved;
+ }
+ return writePackagingRecord(record);
+}
+async function addPackagingItem(input,sess){
+ const state=await snapshot(sess);
+ const name=ensureText(input.name,'nombre de empaque',120);
+ const minimum=wholeNumber(input.minimum??0,'stock mínimo',{allowZero:true});
+ const initial=wholeNumber(input.initial??0,'stock inicial',{allowZero:true});
+ const initialUnitCost=requireNumber(input.initialUnitCost??0,'costo unitario inicial',{allowZero:true,max:1000000});
+ if(initial>0 && !(initialUnitCost>0))throw error('Si registras existencias iniciales, indica el costo unitario pagado.');
+ if(state.packaging.items.some(x=>x.name.toLowerCase()===name.toLowerCase()))throw error('Ya existe un empaque con ese nombre.',409);
+ const code=packageSku(state.packaging.items);
+ const record=packagingRecord('ITEM',{id:code,code,date:todayChile(),quantity:initial,unitCost:initialUnitCost,
+  data:{name,minimum},status:'Activo'});
+ await persistPackage(record,sess);
+ return {code,name,initial,minimum};
+}
+async function buyPackaging(input,sess){
+ const state=await snapshot(sess);
+ const code=safeChoice(input.code,state.packaging.items.filter(x=>x.active).map(x=>x.code),'Empaque');
+ const quantity=wholeNumber(input.quantity,'cantidad comprada');
+ const total=requireNumber(input.total,'total pagado',{max:100000000});
+ const received=input.received!==false;
+ const date=input.date||todayChile();fmtDate(date);
+ const supplier=ensureText(input.supplier,'proveedor',100);
+ const note=ensureText(input.note||'','detalle',160,false);
+ const record=packagingRecord('PURCHASE',{code,date,quantity,unitCost:total/quantity,
+  data:{supplier,note},status:received?'Recibido':'Por recibir'});
+ await persistPackage(record,sess);
+ return {code,quantity,total,received};
+}
+async function setPackagingPurchaseReceived(id,sess){
+ const state=await snapshot(sess);
+ const x=state.packaging.purchases.find(p=>p.id===id);
+ if(!x)throw error('Compra de empaque no encontrada.',404);
+ if(x.received)return {received:true,alreadyReceived:true};
+ const raw=DEMO?getStore(sess).packagingRows.find(r=>r.id===id):(await readPackaging()).records.find(r=>r.id===id);
+ if(!raw)throw error('Compra de empaque no encontrada.',404);
+ await persistPackage({...raw,status:'Recibido'},sess);
+ return {id,received:true};
+}
+async function assignPackagingToOrder(row,input,sess){
+ const state=await snapshot(sess);
+ const sale=state.sales.find(s=>s.row===row);
+ if(!sale)throw error('Pedido no encontrado.',404);
+ const requested=Array.isArray(input.lines)?input.lines:[];
+ if(requested.length>3)throw error('Máximo tres tipos de empaque por pedido.');
+ const existing=sale.packaging||[];
+ const old=new Map(existing.map(x=>[x.code,Number(x.quantity)||0]));
+ const codes=new Set(),lines=[];
+ for(const l of requested){
+  if(!l.code||!Number(l.quantity))continue;
+  const code=safeChoice(l.code,state.packaging.items.filter(x=>x.active).map(x=>x.code),'Empaque');
+  if(codes.has(code))throw error('No repitas un empaque. Suma las unidades en una línea.');
+  codes.add(code);
+  const quantity=wholeNumber(l.quantity,'cantidad por pedido');
+  const item=state.packaging.items.find(x=>x.code===code);
+  if(sale.status==='Cancelado')throw error('No asignes empaques a un pedido cancelado.',409);
+  if(quantity>item.available+(old.get(code)||0))
+    throw error('No alcanza '+item.name+'. Disponibles: '+Math.max(0,item.available+(old.get(code)||0))+' unidades.',409);
+  if(!(item.unitCost>0))throw error('El empaque '+item.name+' no tiene costo unitario válido.');
+  lines.push({code,name:item.name,quantity,unitCost:item.unitCost});
+ }
+ const record=packagingRecord('ORDER',{id:'PED-'+row,code:'',date:todayChile(),data:{lines},status:'Activo'});
+ await persistPackage(record,sess);
+ return {row,lines,cost:lines.reduce((a,x)=>a+x.quantity*x.unitCost,0)};
+}
+
 async function changeSettings(data,session){const current=await snapshot(session);const writes=[],payload={};
  const put=(row,col,value,key)=>{writes.push({range:`'Estado de Resultado'!${col}${row}`,values:[[value]]});payload[key]=value};
  if(data.percent!==undefined){const x=requireNumber(data.percent,'porcentaje de ahorro',{allowZero:true,max:1});put(26,'C',x,'percent')}
@@ -290,6 +380,25 @@ async function api(req,res,pathname){
  if(variantPath&&req.method==='PATCH'){
   const payload=await body(req);
   return json(res,200,{ok:true,variant:await lock(()=>saveVariant(payload,sess,variantPath[1]))});
+ }
+
+
+ if(pathname==='/api/packaging/items'&&req.method==='POST'){
+  const payload=await body(req);
+  return json(res,200,{ok:true,item:await lock(()=>addPackagingItem(payload,sess))});
+ }
+ if(pathname==='/api/packaging/purchases'&&req.method==='POST'){
+  const payload=await body(req);
+  return json(res,200,{ok:true,purchase:await lock(()=>buyPackaging(payload,sess))});
+ }
+ const receivedMatch=pathname.match(/^\/api\/packaging\/purchases\/([A-Za-z0-9-]+)\/receive$/);
+ if(receivedMatch&&req.method==='PATCH'){
+  return json(res,200,{ok:true,purchase:await lock(()=>setPackagingPurchaseReceived(receivedMatch[1],sess))});
+ }
+ const packOrder=pathname.match(/^\/api\/packaging\/orders\/(\d+)$/);
+ if(packOrder&&req.method==='PATCH'){
+  const payload=await body(req);
+  return json(res,200,{ok:true,assignment:await lock(()=>assignPackagingToOrder(Number(packOrder[1]),payload,sess))});
  }
 
  if(pathname==='/api/settings'&&req.method==='PATCH'){

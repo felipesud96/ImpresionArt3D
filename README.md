@@ -183,3 +183,19 @@ En la web: **Catálogo → Nueva variante** en la tarjeta de un producto. Elige 
 **Recomendación de seguridad:** prueba primero sobre tu copia ImpresionArt3D - PRUEBAS antes de cambiar GOOGLE_SHEET_ID a la planilla principal. No cambies colores ni gramos de variantes con pedidos históricos cerrados sin revisar las consecuencias: las fórmulas existentes podrían recalcular esos costos.
 
 **Límite actual:** los SKU de variantes consumen filas disponibles del Catálogo, hasta la fila 205. El siguiente escalamiento sería una base de datos transaccional y congelar el costo histórico de cada venta.
+
+## Bolsas, cajas y otros empaques — versión 0.5
+
+La sección **Empaques** permite crear tipos como «Bolsa transparente 12×20», «Caja regalo» y «Etiqueta personalizada», con stock inicial, costo por unidad y mínimo de reposición. Las compras de empaque se registran desde esta sección: proveedor, fecha, unidades, total pagado y recibido/por recibir.
+
+**En pedidos:** abre el pedido y presiona **Empaque**. Asigna hasta 3 tipos de empaque con cantidades por pedido (por ejemplo 1 caja + 1 bolsa). Las unidades se **reservan** mientras el pedido está Por hacer, Imprimiendo o Impreso; pasan a **utilizadas** al marcar Por entregar o Entregado; un pedido Cancelado no mantiene reservas.
+
+**En cotizaciones:** puedes elegir opcionalmente un empaque y su cantidad para incluir su costo en la ganancia estimada. Debes asignarlo al pedido por separado después de crearlo.
+
+**Datos:** compras, tipos de empaque y asignaciones se guardan en una hoja oculta **PiVe Empaques** dentro del Google Sheets conectado, creada solo al registrar el primer empaque. No altera el Catálogo, Ventas, Filamento ni las fórmulas originales. En DEMO los registros se guardan solo durante esa sesión.
+
+**Costos:** el sistema calcula el costo medio por unidad a partir del stock inicial y compras recibidas. Al asignar empaque al pedido, guarda el costo unitario de ese momento para su estimación; el tablero y el Estado de Resultado web muestran la **ganancia ajustada estimada** con el costo de esos empaques, pero **la ganancia y el diezmo originales de Google Sheets aún no descuentan ese costo**. No debes considerar la planilla original conciliada hasta integrar o revisar este costo en su contabilidad. Los empaques comprados forman inventario: para evitar doble cuenta, no vuelvas a ingresarlos como «Otros gastos» si ya se reconocerán como costo cuando se usen en un pedido.
+
+**Compras anteriores:** si ya compraste bolsas o cajas en el apartado Compras, registra su cantidad y costo en **Stock inicial** al crear el tipo de empaque. No vuelvas a introducir aquella compra como nueva compra en Empaques.
+
+**Límites y precauciones:** no se concilian automáticamente compras de Insumos previas ni se descuentan directamente en «Compras». El valor medio considera el precio total pagado (sin conciliación de IVA crédito). El stock se calcula de acuerdo con el **estado actual** del pedido; al cancelar un pedido ya embalado, el sistema supone que el empaque se recuperó. Si no fue recuperado físicamente, registra la pérdida mediante un ajuste manual antes de confiar en el stock. La primera etapa usa una sola persona editando con una sola instancia Render para evitar colisiones.
