@@ -9,6 +9,7 @@ import {makeDemoStore} from './demo.js';
 import {readExtraEntries,appendExtra,setupExtras,enhanceSnapshot} from './extras.js';
 import {readProductMedia, mergeProductMedia, upsertProductMedia} from './media.js';
 import {uploadProductImage} from './cloudinary.js';
+import {readVariantRecords,withVariants,saveVariantRecord} from './variants.js';
 import {quote} from './quote.js';
 
 const PORT=Number(process.env.PORT||10000);
@@ -39,16 +40,16 @@ function csrf(session){return sign('csrf/'+session.id)}
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
 async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>15_000_000)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
 function verifyOrigin(req){const origin=req.headers.origin;if(!origin)return;const h=req.headers['x-forwarded-host']||req.headers.host;let url;try{url=new URL(origin)}catch{throw error('Origen inválido.',403)}if(url.host!==h)throw error('Origen no autorizado.',403)}
-function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
+function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[],variantRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
 function access(req,res,route){if(!DEMO&&!PASSWORD)throw error('Configura APP_PASSWORD para habilitar la aplicación.',503);if(!DEMO&&!SECRET)throw error('Configura SESSION_SECRET.',503);let obj=session(req);if(DEMO&&!obj)obj=newSession(res);if(!obj)throw error('Inicia sesión para continuar.',401);if(req.method!=='GET'&&req.method!=='HEAD'){
  verifyOrigin(req);if(!secureCompare(req.headers['x-csrf-token']||'',csrf(obj)))throw error('La sesión expiró. Recarga la página.',403);
 }return obj;}
 async function snapshot(sess){
- if(DEMO){const store=getStore(sess);return enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows});}
- const [ranges, extras, media]=await Promise.all([readRanges(READ_RANGES), readExtraEntries(), readProductMedia()]);
+ if(DEMO){const store=getStore(sess);return withVariants(enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows}),{enabled:true,entries:store.variantRows});}
+ const [ranges, extras, media, variants]=await Promise.all([readRanges(READ_RANGES), readExtraEntries(), readProductMedia(), readVariantRecords()]);
  const parsed=parseSnapshot(ranges);
  const base={...parsed, products:mergeProductMedia(parsed.products, media), mode:'real',sheetUrl:`https://docs.google.com/spreadsheets/d/${encodeURIComponent(process.env.GOOGLE_SHEET_ID||'')}/edit`};
- return enhanceSnapshot(base,extras);
+ return withVariants(enhanceSnapshot(base,extras),variants);
 }
 async function recordExtra(type,data,options,session){
  if(DEMO){const store=getStore(session);const entry={type,id:String(options?.id||randomBytes(12).toString('hex')),date:options?.date||todayChile(),data,amount:options?.amount||0,month:(options?.date||todayChile()).slice(0,7)};store.extraRows.push(entry);return entry;}
@@ -74,9 +75,10 @@ function validateProduct(payload,current,{editingCode=null}={}){
 }
 function validateOrder(payload,current){
  const code=safeChoice(payload.code,current.products.map(p=>p.code),'Producto'),product=current.products.find(x=>x.code===code);
+ if(product.active===false)throw error('Esta variante está inactiva. Elige otra receta.',409);
  const quantity=requireNumber(payload.quantity,'cantidad',{max:10000});if(!Number.isInteger(quantity))throw error('Cantidad debe ser un entero.');
  const supplied=Array.isArray(payload.colors)?payload.colors:[];const allowed=colorChoices(current);
- const colors=product.colors.filter(c=>c.grams>0).map((c,i)=>safeChoice(supplied[i]||c.color,allowed,`Color ${i+1}`));
+ const colors=product.colors.filter(c=>c.grams>0).map((c,i)=>{const actual=safeChoice(supplied[i]||c.color,allowed,`Color ${i+1}`);if(product.variantMode==='FIJA'&&actual!==c.color)throw error(`La variante ${product.variantLabel} tiene colores fijos.`);return actual;});
  if(new Set(colors).size!==colors.length)throw error('Selecciona colores diferentes o configura los gramos juntos en el Catálogo.');
  return {date:fmtDate(payload.date),client:ensureText(payload.client,'cliente',120),code,
  phone:ensureText(payload.phone||'','teléfono',32,false),delivery:payload.delivery?fmtDate(payload.delivery):'',
@@ -152,6 +154,68 @@ async function patchItem(kind,row,data,session){const current=await snapshot(ses
  if(kind==='products')await upsertProductMedia(productCode,{imageUrl:patch.imageUrl,imagePublicId:patch.imagePublicId});
  return {row};
 }
+
+function validateVariantRecipe(data,current,{code=null}={}){
+ const baseCode=ensureText(data.baseCode,'producto base',42).toUpperCase();
+ const base=current.products.find(x=>x.code.toUpperCase()===baseCode&&!x.isVariant);
+ if(!base)throw error('Selecciona un producto base del catálogo.',404);
+ const label=ensureText(data.label,'nombre de la variante',75);
+ const mode=safeChoice(data.mode||'LIBRE',['LIBRE','FIJA'],'Tipo de variante');
+ const active=data.active!==false;
+ const sku=code||makeVariantSku(base.code,current.products);
+ const entry=validateProduct({
+  code:sku,name:base.name+' · '+label,dimensions:base.dimensions,colors:data.colors,
+  price:data.price===undefined||data.price===''?base.price:data.price,
+  hours:data.hours===undefined||data.hours===''?base.hours:data.hours,
+  magnets:base.magnets,extras:base.extras,
+  imageUrl:'',imagePublicId:''
+ },current,{editingCode:code});
+ return {baseCode:base.code,code:sku,label,mode,active,entry,base};
+}
+function makeVariantSku(baseCode,products){
+ const existing=new Set(products.map(x=>x.code.toUpperCase()));
+ for(let i=1;i<=999;i++){
+  const suffix='-V'+String(i).padStart(2,'0');
+  const sku=baseCode.toUpperCase().slice(0,42-suffix.length)+suffix;
+  if(!existing.has(sku))return sku;
+ }
+ throw error('El producto alcanzó el máximo de variantes.',409);
+}
+function variantWrites(row,entry,creating=false){
+ const fields={C:entry.name,D:entry.dimensions,L:entry.hours,M:entry.magnets,N:entry.extras,S:entry.price};
+ if(creating)fields.B=entry.code;
+ [['E','F'],['G','H'],['I','J']].forEach(([col,gram],i)=>{fields[col]=entry.colors[i]?.color||'';fields[gram]=entry.colors[i]?.grams||'';});
+ return cellWrites('Catálogo',row,fields);
+}
+async function saveVariant(data,session,code=null){
+ const state=await snapshot(session);
+ let target=null, row;
+ if(code){
+  target=state.products.find(x=>x.code.toUpperCase()===String(code).toUpperCase()&&x.isVariant);
+  if(!target)throw error('Variante no encontrada.',404);
+  row=target.row;
+  data={...data,baseCode:target.baseCode};
+ }else{
+  row=findEmptyRow(state.products);
+ }
+ const validated=validateVariantRecipe(data,state,{code:target?.code||null});
+ if(!code && state.variants.some(v=>v.baseCode.toUpperCase()===validated.baseCode.toUpperCase()&&v.label.toLowerCase()===validated.label.toLowerCase()))
+  throw error('Ya existe una variante con ese nombre para este producto.',409);
+ if(DEMO){
+  const store=getStore(session);
+  if(target)store.patch('products',row,validated.entry);
+  else row=store.create('products',validated.entry).row;
+  const entry={row:0,baseCode:validated.baseCode,code:validated.code,label:validated.label,mode:validated.mode,active:validated.active};
+  const i=store.variantRows.findIndex(x=>x.code.toUpperCase()===validated.code.toUpperCase());
+  if(i>=0)store.variantRows[i]=entry;else store.variantRows.push(entry);
+  return {row,code:validated.code,label:validated.label,mode:validated.mode};
+ }
+ // El Catálogo conserva la receta física y los cálculos originales; PiVe Variantes solo agrupa sus SKU.
+ await writeCells(variantWrites(row,validated.entry,!target));
+ await saveVariantRecord(validated);
+ return {row,code:validated.code,label:validated.label,mode:validated.mode};
+}
+
 async function changeSettings(data,session){const current=await snapshot(session);const writes=[],payload={};
  const put=(row,col,value,key)=>{writes.push({range:`'Estado de Resultado'!${col}${row}`,values:[[value]]});payload[key]=value};
  if(data.percent!==undefined){const x=requireNumber(data.percent,'porcentaje de ahorro',{allowZero:true,max:1});put(26,'C',x,'percent')}
@@ -217,6 +281,17 @@ async function api(req,res,pathname){
   const p=await body(req);if(!['products','orders','purchases','waste'].includes(p.kind))throw error('Sección inválida.');return json(res,200,{ok:true,record:await lock(()=>createItem(p.kind,p.data||{},sess))});
  }
  const patch=pathname.match(/^\/api\/items\/(products|orders|purchases)\/(\d+)$/);if(patch&&req.method==='PATCH'){const parsed=await body(req);return json(res,200,{ok:true,record:await lock(()=>patchItem(patch[1],Number(patch[2]),parsed,sess))});}
+
+ if(pathname==='/api/variants'&&req.method==='POST'){
+  const payload=await body(req);
+  return json(res,200,{ok:true,variant:await lock(()=>saveVariant(payload,sess))});
+ }
+ const variantPath=pathname.match(/^\/api\/variants\/([A-Za-z0-9_-]{2,42})$/);
+ if(variantPath&&req.method==='PATCH'){
+  const payload=await body(req);
+  return json(res,200,{ok:true,variant:await lock(()=>saveVariant(payload,sess,variantPath[1]))});
+ }
+
  if(pathname==='/api/settings'&&req.method==='PATCH'){
   const payload=await body(req);
   if(payload.saved!==undefined){const st=await snapshot(sess);if(st.features?.extraStorage)throw error('Usa la sección Ahorro para registrar depósitos o retiros: evita duplicar movimientos.',409)}

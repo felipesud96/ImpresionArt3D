@@ -165,3 +165,21 @@ render.yaml              Despliegue de Render
 ```
 
 **No se entregan claves ni credenciales en este proyecto.**
+
+
+## Variantes de producto (versión 0.4)
+
+Un producto principal puede tener múltiples variantes con recetas y precios diferentes. Ejemplo: **Esfera Navidad** → **1 color a elección** (82 g) o **Blanco + Dorado** (78 g blancos + 4 g dorados).
+
+En la web: **Catálogo → Nueva variante** en la tarjeta de un producto. Elige nombre, tipo, hasta 3 colores y sus gramos por unidad, precio y horas. Puedes editarla posteriormente desde la tarjeta y desactivarla para nuevos pedidos sin perder ventas anteriores.
+
+- **LIBRE:** el cliente elige colores al cotizar o registrar el pedido; los gramos por parte se mantienen.
+- **FIJA:** los colores de la receta no se pueden cambiar en el pedido ni en el cotizador.
+- **Pedidos y cotizaciones:** primero se elige **Producto** y después **Variante**. El costo y el inventario usan las cantidades de la variante.
+- **Google Sheets:** cada variante obtiene su propio **código SKU y su propia fila de Catálogo**. Las fórmulas existentes de Ventas, inventario y costos siguen trabajando por SKU sin reescribirlas. La pestaña oculta **PiVe Variantes** solo guarda la agrupación y las opciones de libre/fija/activa.
+- **Compatibilidad:** los productos actuales siguen siendo la receta **Principal · colores a elección**, sin migración obligatoria. Crear una variante no cambia pedidos antiguos.
+- **Fotografías:** las variantes muestran la imagen del producto base salvo que tengan una imagen propia en PiVe Media.
+
+**Recomendación de seguridad:** prueba primero sobre tu copia ImpresionArt3D - PRUEBAS antes de cambiar GOOGLE_SHEET_ID a la planilla principal. No cambies colores ni gramos de variantes con pedidos históricos cerrados sin revisar las consecuencias: las fórmulas existentes podrían recalcular esos costos.
+
+**Límite actual:** los SKU de variantes consumen filas disponibles del Catálogo, hasta la fila 205. El siguiente escalamiento sería una base de datos transaccional y congelar el costo histórico de cada venta.

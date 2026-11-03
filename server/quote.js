@@ -7,6 +7,7 @@ function addDays(date,days){const [y,m,d]=date.split('-').map(Number),dt=new Dat
 export function quote(state,payload){
   const product=state.products.find(p=>p.code===payload.code);
   if(!product)throw Object.assign(new Error('Selecciona un producto del catálogo.'),{status:400});
+  if(product.active===false)throw Object.assign(new Error('Esta variante está inactiva.'),{status:409});
   const quantity=requireNumber(payload.quantity,'cantidad',{max:10000});
   if(!Number.isInteger(quantity))throw Object.assign(new Error('La cantidad debe ser un número entero.'),{status:400});
   const unitPrice=requireNumber(payload.price??product.price,'precio unitario',{max:1e9});
@@ -17,6 +18,7 @@ export function quote(state,payload){
   for(const [index,c] of product.colors.entries()){
     if(c.grams<=0)continue;
     const color=given[index]||c.color;
+    if(product.variantMode==='FIJA' && color!==c.color)throw Object.assign(new Error('Esta variante tiene colores fijos. Selecciona otra variante para elegir colores.'),{status:400});
     if(!color||used.has(color))throw Object.assign(new Error('Elige colores distintos para cada parte.'),{status:400});
     used.add(color);const inv=state.inventory.find(i=>i.color===color);
     if(!inv||!(inv.costPerGram>0))throw Object.assign(new Error(`Falta un costo válido para ${color}. Registra primero el filamento.`),{status:400});
@@ -37,7 +39,7 @@ export function quote(state,payload){
     const p=state.products.find(p=>p.code===o.code);return a+(p?.hours||0)*(o.quantity||0);
   },0);
   const ownHours=quantity*(product.hours||0),days=Math.ceil((queueHours+ownHours)/hoursPerDay)+1;
-  return {product:{code:product.code,name:product.name},quantity,unitPrice,boleta,hoursPerDay,
+  return {product:{code:product.code,name:product.name,variantLabel:product.variantLabel,baseCode:product.baseCode},quantity,unitPrice,boleta,hoursPerDay,
     materials,materialCost:money(material),otherCost:other,cost,gross,vat,net,profit,
     margin:net?money(profit/net):0,tithe,savingsSuggested,
     work:{queueHours:money(queueHours),orderHours:money(ownHours),estimatedDays:days,estimatedDelivery:addDays(todayChile(),days),
