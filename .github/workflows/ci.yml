@@ -2,6 +2,8 @@ name: Validar ImpresionArt3D
 on:
   push:
     branches: [main, feature/variantes]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 jobs:
   pruebas:
