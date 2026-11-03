@@ -9,7 +9,7 @@
 - **Inicio:** tarjetas con ventas, ganancia, pedidos abiertos, stock disponible y meta de maquinaria.
 - **Pedidos:** crear pedidos, seleccionar **hasta tres colores**, cambiar estados, registrar contactos y fechas de entrega, ver alertas y abrir WhatsApp. Con el registro auxiliar activado, puedes registrar **abonos parciales con su fecha real**.
 - **Cotizador:** elegir producto, colores, unidades, precio e IVA; muestra costos por color, ganancia estimada, diezmo, stock faltante y fecha orientativa de entrega según la carga de impresión.
-- **Catálogo:** agregar y editar productos con cada color al lado de sus gramos.
+- **Catálogo:** agregar y editar productos con cada color al lado de sus gramos, y subir imágenes de producto con miniatura visible en la app.
 - **Filamentos:** ver inventario físico, reservado y disponible; configurar mínimos y anotar pruebas/impresiones fallidas.
 - **Compras:** registrar rollos de filamento y otras compras; confirmar recepción de filamento y llevar cuotas pagadas.
 - **Finanzas:** utilidad contable, IVA, diezmo, obligaciones y punto de equilibrio básico por mes.
@@ -83,6 +83,10 @@ En Render → tu servicio → **Environment**, añade variables privadas:
 | `APP_USER` | Nombre de usuario personal |
 | `APP_PASSWORD` | Contraseña exclusiva, larga y privada |
 | `SESSION_SECRET` | Valor aleatorio de Render; no cambiar en cada despliegue |
+| `CLOUDINARY_CLOUD_NAME` | Nombre de nube de Cloudinary |
+| `CLOUDINARY_API_KEY` | API key privada de Cloudinary |
+| `CLOUDINARY_API_SECRET` | API secret privada de Cloudinary |
+| `CLOUDINARY_FOLDER` | Opcional. Carpeta de imágenes, ej. `impresionart3d/productos` |
 
 También admite `GOOGLE_SERVICE_ACCOUNT_B64` como alternativa al JSON completo. Configura **solo una** de las dos opciones. **Nunca** pongas credenciales en el frontend o en GitHub.
 
@@ -95,9 +99,10 @@ La planilla original no tiene columnas para teléfonos, entregas o fechas indivi
 En la app real, abre **Configuración → Activar registro auxiliar** y confirma. Esta operación:
 
 1. Crea la pestaña oculta **`PiVe App`**.
-2. **Importa** a un registro de movimientos los importes ya escritos en `Estado de Resultado` como gastos y ahorro mensual de noviembre de 2026 a octubre de 2027.
-3. Sustituye **solamente las celdas mensuales C9:N9 y C15:N15** por fórmulas que suman los movimientos del registro. Así, los depósitos y retiros registrados en la web se reflejan también en el resultado de la planilla.
-4. Conserva las demás fórmulas y las pestañas existentes de productos, ventas y stock.
+2. Las imágenes del catálogo se guardan aparte en Cloudinary y su asociación por producto queda registrada en la pestaña oculta **`PiVe Media`**.
+3. **Importa** a un registro de movimientos los importes ya escritos en `Estado de Resultado` como gastos y ahorro mensual de noviembre de 2026 a octubre de 2027.
+4. Sustituye **solamente las celdas mensuales C9:N9 y C15:N15** por fórmulas que suman los movimientos del registro. Así, los depósitos y retiros registrados en la web se reflejan también en el resultado de la planilla.
+5. Conserva las demás fórmulas y las pestañas existentes de productos, ventas y stock.
 
 **Importante:** esta activación modifica la estructura y esas celdas específicas del Sheets; por eso hay confirmación y recomendamos la copia previa. El registro se crea dentro del **mismo documento privado** y usa la misma cuenta de servicio. No es un servicio público adicional.
 
@@ -138,7 +143,10 @@ Celular o computador (PWA)
 Node.js en Render (API con validaciones)
         ↓ Google Sheets API, cuenta de servicio privada
 PiVe_mejorado (datos + fórmulas existentes)
-        └── PiVe App (movimientos opcionales, pestaña oculta)
+        ├── PiVe App (movimientos opcionales, pestaña oculta)
+        └── PiVe Media (asociación privada de imágenes, pestaña oculta)
+        ↓
+Cloudinary (archivos de imagen del catálogo)
 ```
 
 ```text
@@ -148,6 +156,8 @@ server/schema.js         Correspondencia exacta con las columnas
 server/google.js         Conexión de cuenta de servicio
 server/quote.js          Cotizador y plazo orientativo
 server/extras.js         Pagos, ahorro, gastos y datos auxiliares
+server/media.js          Asociación privada producto ↔ imagen
+server/cloudinary.js     Subida segura de imágenes a Cloudinary
 server/demo.js           Registros de ejemplo aislados por sesión
 tests/                   Pruebas automatizadas de la API y costos
 render.yaml              Despliegue de Render

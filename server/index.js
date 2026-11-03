@@ -7,6 +7,8 @@ import {parseSnapshot, READ_RANGES, findEmptyRow, requireNumber, fmtDate, ensure
 import {readRanges, writeCells} from './google.js';
 import {makeDemoStore} from './demo.js';
 import {readExtraEntries,appendExtra,setupExtras,enhanceSnapshot} from './extras.js';
+import {readProductMedia, mergeProductMedia, upsertProductMedia} from './media.js';
+import {uploadProductImage} from './cloudinary.js';
 import {quote} from './quote.js';
 
 const PORT=Number(process.env.PORT||10000);
@@ -35,7 +37,7 @@ function session(req){const str=cookie(req,'pive_s'),i=str.lastIndexOf('.');if(i
 function newSession(res){const obj={id:randomBytes(18).toString('hex'),exp:Date.now()+7*864e5};const data=Buffer.from(JSON.stringify(obj)).toString('base64url');issueSession(res,`${data}.${sign(data)}`);return obj}
 function csrf(session){return sign('csrf/'+session.id)}
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
-async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>65_536)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
+async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>15_000_000)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
 function verifyOrigin(req){const origin=req.headers.origin;if(!origin)return;const h=req.headers['x-forwarded-host']||req.headers.host;let url;try{url=new URL(origin)}catch{throw error('Origen inválido.',403)}if(url.host!==h)throw error('Origen no autorizado.',403)}
 function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
 function access(req,res,route){if(!DEMO&&!PASSWORD)throw error('Configura APP_PASSWORD para habilitar la aplicación.',503);if(!DEMO&&!SECRET)throw error('Configura SESSION_SECRET.',503);let obj=session(req);if(DEMO&&!obj)obj=newSession(res);if(!obj)throw error('Inicia sesión para continuar.',401);if(req.method!=='GET'&&req.method!=='HEAD'){
@@ -43,8 +45,10 @@ function access(req,res,route){if(!DEMO&&!PASSWORD)throw error('Configura APP_PA
 }return obj;}
 async function snapshot(sess){
  if(DEMO){const store=getStore(sess);return enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows});}
- const base={...parseSnapshot(await readRanges(READ_RANGES)),mode:'real',sheetUrl:`https://docs.google.com/spreadsheets/d/${encodeURIComponent(process.env.GOOGLE_SHEET_ID||'')}/edit`};
- return enhanceSnapshot(base,await readExtraEntries());
+ const [ranges, extras, media]=await Promise.all([readRanges(READ_RANGES), readExtraEntries(), readProductMedia()]);
+ const parsed=parseSnapshot(ranges);
+ const base={...parsed, products:mergeProductMedia(parsed.products, media), mode:'real',sheetUrl:`https://docs.google.com/spreadsheets/d/${encodeURIComponent(process.env.GOOGLE_SHEET_ID||'')}/edit`};
+ return enhanceSnapshot(base,extras);
 }
 async function recordExtra(type,data,options,session){
  if(DEMO){const store=getStore(session);const entry={type,id:String(options?.id||randomBytes(12).toString('hex')),date:options?.date||todayChile(),data,amount:options?.amount||0,month:(options?.date||todayChile()).slice(0,7)};store.extraRows.push(entry);return entry;}
@@ -63,7 +67,10 @@ function validateProduct(payload,current,{editingCode=null}={}){
  if(!colors.length||colors.length>3)throw error('Ingresa entre 1 y 3 colores.');
  const allowed=colorChoices(current);const used=new Set();
  const clean=colors.map((c,i)=>{const color=safeChoice(c.color,allowed,`Color ${i+1}`);if(used.has(color))throw error('No repitas un color. Suma los gramos en una sola línea.');used.add(color);return {color,grams:requireNumber(c.grams,`gramos del color ${i+1}`,{max:100000})}});
- return {code,name,dimensions,colors:clean,hours:optionalNumber(payload.hours,'horas',10000),magnets:optionalNumber(payload.magnets,'imanes',10000),extras:optionalNumber(payload.extras,'otros costos',1e8),price:requireNumber(payload.price,'precio', {max:1e8})};
+ const imageUrl=String(payload.imageUrl||'').trim();
+ const imagePublicId=String(payload.imagePublicId||'').trim();
+ if(imageUrl && !/^https:\/\//i.test(imageUrl))throw error('La imagen del producto no es válida.');
+ return {code,name,dimensions,colors:clean,hours:optionalNumber(payload.hours,'horas',10000),magnets:optionalNumber(payload.magnets,'imanes',10000),extras:optionalNumber(payload.extras,'otros costos',1e8),price:requireNumber(payload.price,'precio', {max:1e8}),imageUrl,imagePublicId};
 }
 function validateOrder(payload,current){
  const code=safeChoice(payload.code,current.products.map(p=>p.code),'Producto'),product=current.products.find(x=>x.code===code);
@@ -116,12 +123,14 @@ async function createItem(kind,data,session){const current=await snapshot(sessio
  }
  if(kind==='orders'&&(entry.phone||entry.delivery)&&!current.features.extraStorage)throw error('Primero activa Datos adicionales en Configuración para guardar contacto y entrega.',409);
  await writeCells(writes);
+ if(kind==='products')await upsertProductMedia(entry.code,{imageUrl:entry.imageUrl,imagePublicId:entry.imagePublicId});
  if(kind==='orders'&&(entry.phone||entry.delivery))await recordExtra('order',{phone:entry.phone,delivery:entry.delivery},{id:String(row),date:todayChile()},session);
  return {row};
 }
-async function patchItem(kind,row,data,session){const current=await snapshot(session);if(!Number.isInteger(row)||row<6||row>205)throw error('Fila fuera de rango.');let patch,writes;
+async function patchItem(kind,row,data,session){const current=await snapshot(session);if(!Number.isInteger(row)||row<6||row>205)throw error('Fila fuera de rango.');let patch,writes,productCode='';
  if(kind==='products'){
   const target=current.products.find(x=>x.row===row);if(!target)throw error('Producto no encontrado.',404);
+  productCode=target.code;
   patch=validateProduct({...data,code:target.code},current,{editingCode:target.code});
   const entries={C:patch.name,D:patch.dimensions,L:patch.hours,M:patch.magnets,N:patch.extras,S:patch.price};
   [['E','F'],['G','H'],['I','J']].forEach(([colorCol,gramCol],idx)=>{entries[colorCol]=patch.colors[idx]?.color||'';entries[gramCol]=patch.colors[idx]?.grams||''});
@@ -139,7 +148,9 @@ async function patchItem(kind,row,data,session){const current=await snapshot(ses
   if(!Object.keys(e).length)throw error('No hay cambios.');writes=cellWrites('Compras',row,e);
  }else throw error('Sección desconocida.',404);
  if(DEMO)return getStore(session).patch(kind,row,patch);
- await writeCells(writes);return {row};
+ await writeCells(writes);
+ if(kind==='products')await upsertProductMedia(productCode,{imageUrl:patch.imageUrl,imagePublicId:patch.imagePublicId});
+ return {row};
 }
 async function changeSettings(data,session){const current=await snapshot(session);const writes=[],payload={};
  const put=(row,col,value,key)=>{writes.push({range:`'Estado de Resultado'!${col}${row}`,values:[[value]]});payload[key]=value};
@@ -214,6 +225,11 @@ async function api(req,res,pathname){
  if(pathname==='/api/quote'&&req.method==='POST'){
   return json(res,200,quote(await snapshot(sess),await body(req)));
  }
+ if(pathname==='/api/upload-image'&&req.method==='POST'){
+  const payload=await body(req);
+  const code=ensureText(payload.productCode,'código del producto',42);
+  return json(res,200,{ok:true,image:await lock(()=>uploadProductImage({dataUrl:payload.dataUrl,productCode:code}))});
+ }
  if(pathname==='/api/extras/setup'&&req.method==='POST'){
   if(DEMO)return json(res,200,{ok:true,enabled:true,alreadyEnabled:true});
   return json(res,200,{ok:true,...await lock(async()=>setupExtras((await snapshot(sess)).months))});
@@ -226,7 +242,7 @@ async function api(req,res,pathname){
 function mime(ext){return ({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json; charset=utf-8'})[ext]||'application/octet-stream'}
 async function staticFile(req,res,pathname){const requested=pathname==='/'?'/index.html':pathname;const full=resolve(PUBLIC,requested.replace(/^\//,''));if(!full.startsWith(PUBLIC+'/')&&full!==PUBLIC)throw error('Ruta inválida.',403);let buf;try{buf=await readFile(full)}catch{throw error('Recurso no encontrado.',404)}res.writeHead(200,{'Content-Type':mime(extname(full)),'Cache-Control':requested.endsWith('.html')?'no-cache':'public, max-age=3600'});res.end(req.method==='HEAD'?'':buf)}
 const server=http.createServer(async(req,res)=>{
- res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
   if(pathname==='/api/health')return json(res,200,{ok:true,mode:DEMO?'demo':'real'});
