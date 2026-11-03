@@ -199,3 +199,24 @@ La sección **Empaques** permite crear tipos como «Bolsa transparente 12×20»,
 **Compras anteriores:** si ya compraste bolsas o cajas en el apartado Compras, registra su cantidad y costo en **Stock inicial** al crear el tipo de empaque. No vuelvas a introducir aquella compra como nueva compra en Empaques.
 
 **Límites y precauciones:** no se concilian automáticamente compras de Insumos previas ni se descuentan directamente en «Compras». El valor medio considera el precio total pagado (sin conciliación de IVA crédito). El stock se calcula de acuerdo con el **estado actual** del pedido; al cancelar un pedido ya embalado, el sistema supone que el empaque se recuperó. Si no fue recuperado físicamente, registra la pérdida mediante un ajuste manual antes de confiar en el stock. La primera etapa usa una sola persona editando con una sola instancia Render para evitar colisiones.
+
+
+## Productividad, rapidez y UX (v0.6)
+
+Esta versión añade:
+- **Pedidos guiados** por Producto → Cliente → Confirmación. Muestra una ganancia y stock estimados antes de guardar. Puede incluir un empaque opcional y reservarlo al crear el pedido.
+- **Formularios contextuales**: si no existen empaques, ofrece crear uno desde la pantalla. No se crean compras sin antes registrar el tipo.
+- **Catálogo visual**: fotos, variantes, favoritos del navegador, cotización y pedido directamente desde la tarjeta, y compartir descripción.
+- **Producción**: cuatro etapas, fechas comprometidas, retrasos y avanzar un pedido con un botón.
+- **Inventario general**: filamentos (gramos), empaques (unidades), mínimos y sugerencia de compra por costo promedio.
+- **Cotizador por rentabilidad**: precio mínimo estimado y precio sugerido para margen configurable, con costo de empaque opcional.
+- **Finanzas**: para los pedidos nuevos, registro oculto PiVe Costos con referencia del costo calculado al crearlos; el panel web utiliza esa referencia si está disponible y resta empaques asignados. Los cálculos antiguos siguen siendo estimaciones y el Estado de Resultado original no se reescribe.
+- **Búsqueda universal**: productos, pedidos, clientes, filamentos y empaques; atajo Ctrl/Cmd+K.
+- **Rapidez**: caché de lectura de 7 segundos en el servidor, invalidada con cada escritura; botón de recarga manual para forzar datos desde Sheets.
+- **Clientes**: historial agregado por nombre, ventas totales y pagadas, contacto si está registrado, repetir el último pedido. No requiere ingresar clientes previamente.
+
+**Borrador de pedido:** se guarda durante la sesión de la pestaña en sessionStorage del navegador. Se elimina al guardar con éxito. No contiene claves privadas, pero puede incluir datos del cliente; usa un dispositivo de confianza.
+
+**Límites contables que siguen pendientes:** PiVe Costos guarda una *referencia* comercial al crear pedidos nuevos, no sustituye un libro mayor ni el FIFO histórico exacto. El Estado de Resultado de Google Sheets puede seguir recalculando pedidos antiguos; la conciliación fiscal y de IVA no está automatizada. Para un resultado contable certificado, hace falta una migración transaccional con costeo y conciliación. La aplicación sigue conectada a Google Sheets, no a PostgreSQL.
+
+**Seguridad:** primero probar con la planilla ImpresionArt3D - PRUEBAS en Render. Nunca subir JSON de Google ni claves de Cloudinary a GitHub.

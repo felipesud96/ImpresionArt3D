@@ -80,7 +80,7 @@ export function withPackaging(state,source){
     else item.reserved+=Number(l.quantity)||0;
    }
   }
-  const profitAfterPackaging=money((Number(order.profit)||0)-cost);
+  const profitAfterPackaging=money((Number(order.profitLocked??order.profit)||0)-cost);
   const titheAfterPackaging=Math.round(Math.max(0,profitAfterPackaging)*(state.settings?.tithePercent||.1));
   return {...order,packaging:lines,packagingCost:cost,profitAfterPackaging,
    titheAfterPackaging,packagingAdjustment:(Number(order.profit)||0)-profitAfterPackaging};
@@ -91,16 +91,16 @@ export function withPackaging(state,source){
   item.status=item.available<0?'FALTANTE':item.available<item.minimum?'STOCK BAJO':'OK';
  }
  const months=(state.months||[]).map(m=>({...m,packagingCost:0,profitAfterPackaging:m.profit,
-  titheAfterPackaging:m.tithe,afterTitheAfterPackaging:m.afterTithe}));
+  titheAfterPackaging:m.tithe,afterTitheAfterPackaging:m.afterTithe,frozenCostAdjustment:0}));
  for(const order of sales){
   const orderMonth=stamp(order.date).slice(0,7);
   const idx=months.findIndex(m=>{
    const d=new Date(Date.UTC(2026,10+m.index,1));return d.toISOString().slice(0,7)===orderMonth;
   });
-  if(idx>=0)months[idx].packagingCost+=order.packagingCost;
+  if(idx>=0){months[idx].packagingCost+=order.packagingCost;if(order.costFrozen&&order.status!=='Cancelado')months[idx].frozenCostAdjustment+=Number(order.profitLocked||0)-Number(order.profit||0);}
  }
  for(const m of months){
-  m.profitAfterPackaging=money((Number(m.profit)||0)-m.packagingCost);
+  m.profitAfterPackaging=money((Number(m.profit)||0)+m.frozenCostAdjustment-m.packagingCost);
   m.titheAfterPackaging=Math.round(Math.max(0,m.profitAfterPackaging)*(state.settings?.tithePercent||.1));
   m.afterTitheAfterPackaging=money(m.profitAfterPackaging-m.titheAfterPackaging);
  }

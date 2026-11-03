@@ -69,7 +69,8 @@ test('API: registrar compras de bolsas y asignar empaques a pedidos sin duplicar
  assert.equal(state.packaging.items[0].available,13);
  const sale=state.sales.find(s=>s.row===row);
  assert.ok(sale.packagingCost>0);
- assert.equal(sale.profitAfterPackaging,sale.profit-sale.packagingCost);
+ assert.equal(sale.costFrozen,true,'la nueva venta conserva su costo');
+ assert.equal(sale.profitAfterPackaging,Math.round((sale.profitLocked-sale.packagingCost)*100)/100,'el costo congelado se ajusta por empaque');
  assert.equal(state.packaging.items[0].unitCost,233.33);
  r=await req('/api/quote','POST',{code:'DEMO-002',quantity:2,price:6500,boleta:'No',hoursPerDay:10,
   colors:['Rojo','Blanco'],packaging:[{code,quantity:2}]});
