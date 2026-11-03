@@ -1,0 +1,26 @@
+name: Validar ImpresionArt3D
+on:
+  push:
+    branches: [main, feature/variantes]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - name: Instalar dependencias
+        run: npm ci
+      - name: Comprobar sintaxis
+        run: |
+          node --check server/index.js
+          node --check server/variants.js
+          node --check server/quote.js
+          node --check public/app.js
+      - name: Probar funciones y stock (solo demostración)
+        run: npm test
