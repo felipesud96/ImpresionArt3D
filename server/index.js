@@ -70,7 +70,7 @@ function validateProduct(payload,current,{editingCode=null}={}){
  const imageUrl=String(payload.imageUrl||'').trim();
  const imagePublicId=String(payload.imagePublicId||'').trim();
  if(imageUrl && !/^https:\/\//i.test(imageUrl))throw error('La imagen del producto no es válida.');
- return {code,name,dimensions,colors:clean,hours:optionalNumber(payload.hours,'horas',10000),magnets:optionalNumber(payload.magnets,'imanes',10000),extras:optionalNumber(payload.extras,'otros costos',1e8),price:requireNumber(payload.price,'precio', {max:1e8}),imageUrl,imagePublicId};
+ return {code:editingCode||code,name,dimensions,colors:clean,hours:optionalNumber(payload.hours,'horas',10000),magnets:optionalNumber(payload.magnets,'imanes',10000),extras:optionalNumber(payload.extras,'otros costos',1e8),price:requireNumber(payload.price,'precio', {max:1e8}),imageUrl,imagePublicId};
 }
 function validateOrder(payload,current){
  const code=safeChoice(payload.code,current.products.map(p=>p.code),'Producto'),product=current.products.find(x=>x.code===code);
