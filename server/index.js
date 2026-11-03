@@ -61,7 +61,7 @@ function optionalNumber(v,label,max){return v===''||v==null?0:requireNumber(v,la
 function validateProduct(payload,current,{editingCode=null}={}){
  const code=ensureText(payload.code,'código',42).toUpperCase();if(!isId(code))throw error('El código solo admite letras, números y guiones.');
  if(current.products.some(x=>x.code.toUpperCase()===code && x.code!==editingCode))throw error('Ese código ya existe.',409);
- if(editingCode&&code!==editingCode)throw error('No se puede cambiar el código de un producto existente.');
+ if(editingCode&&code!==String(editingCode).trim().toUpperCase())throw error('No se puede cambiar el código de un producto existente.');
  const name=ensureText(payload.name,'nombre del producto',120),dimensions=ensureText(payload.dimensions||'','medidas',80,false);
  const colors=(payload.colors||[]).filter(x=>x&& (x.color||Number(x.grams)>0)).slice(0,3);
  if(!colors.length||colors.length>3)throw error('Ingresa entre 1 y 3 colores.');
