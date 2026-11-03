@@ -85,3 +85,10 @@
 .variant-item .button{width:31px;height:31px;min-height:31px;padding:6px}
 .product-bottom{gap:9px;flex-wrap:wrap}
 .product-bottom .button{flex:1}
+
+/* Empaques: inventario por unidades y compras */
+.purchase-card .pnl-row{font-size:12px}
+.purchase-card .mini-stats strong{font-size:13px}
+#main .purchase-grid{align-items:start}
+#main .page-head .head-actions{flex-wrap:wrap}
+#main .settings-note{line-height:1.65}
