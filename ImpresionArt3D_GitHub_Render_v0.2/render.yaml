@@ -1,0 +1,18 @@
+# Despliegue inicial sin credenciales (modo de demostración).
+# Para usar los datos reales, configura las variables privadas EN RENDER,
+# cambia DEMO_MODE a 'false' y vuelve a desplegar.
+services:
+  - type: web
+    name: impresionart3d-gestor
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_MODE
+        value: 'true'
+      - key: SESSION_SECRET
+        generateValue: true

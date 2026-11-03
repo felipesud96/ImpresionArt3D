@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {setTimeout as delay} from 'node:timers/promises';
+import {quote} from '../server/quote.js';
+import {makeDemoStore} from '../server/demo.js';
+
+function mock(){const s=makeDemoStore().snapshot();return {...s,settings:{tithePercent:.1,iva:.19}}}
+test('Cotizador: tres colores, IVA, fila productiva y advertencias de stock',()=>{
+ const state=mock();
+ const q=quote(state,{code:'DEMO-003',quantity:2,price:2500,boleta:'Sí',hoursPerDay:10});
+ assert.equal(q.materials.length,3);
+ assert.deepEqual(q.materials.map(x=>x.grams),[12,6,4]);
+ assert.equal(q.gross,5000);
+ assert.ok(q.vat>0 && q.net<q.gross && q.profit<q.net);
+ assert.equal(q.tithe,Math.round(Math.max(q.profit,0)*.1*100)/100);
+ assert.ok(q.work.estimatedDelivery>=new Date().toISOString().slice(0,10));
+ assert.throws(()=>quote(state,{code:'DEMO-003',quantity:-3,price:2500}),/cantidad/i);
+ assert.throws(()=>quote(state,{code:'DEMO-003',quantity:1,price:2500,colors:['Negro','Negro','Blanco']}),/distintos/i);
+});
+
+test('Unificada: cobros, ahorro, gastos, mínimos, contacto y sesiones separadas',async t=>{
+ const port=17100+Math.floor(Math.random()*1500);
+ const proc=spawn(process.execPath,['server/index.js'],{cwd:new URL('../',import.meta.url).pathname,env:{...process.env,PORT:String(port),DEMO_MODE:'true'},stdio:'pipe'});
+ t.after(()=>proc.kill('SIGTERM'));
+ const base=`http://127.0.0.1:${port}`;
+ let ready=false;for(let i=0;i<40;i++){try{const r=await fetch(base+'/api/health');if(r.ok){ready=true;break}}catch{}await delay(80)}
+ assert.equal(ready,true);
+ const sessionRes=await fetch(base+'/api/session');const cookie=sessionRes.headers.get('set-cookie').split(';')[0],session=await sessionRes.json();
+ const call=async(path,method='GET',data)=>{const res=await fetch(base+path,{method,headers:{cookie,'X-CSRF-Token':session.csrf,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined});return{status:res.status,data:await res.json()}};
+ const initial=(await call('/api/state')).data;
+ assert.equal(initial.features.extraStorage,true);
+ assert.ok(initial.sales.find(s=>s.row===6).paidAmount>0);
+ let r=await call('/api/quote','POST',{code:'DEMO-003',quantity:2,price:2500,boleta:'Sí',hoursPerDay:10});
+ assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.materials.length,3);
+ r=await call('/api/extras/entry','POST',{type:'payment',orderRow:7,amount:3000,date:'2026-11-03',note:'Abono inicial'});
+ assert.equal(r.status,200,JSON.stringify(r.data));
+ let next=(await call('/api/state')).data;
+ assert.equal(next.sales.find(s=>s.row===7).payment,'Abono');
+ assert.equal(next.sales.find(s=>s.row===7).paidAmount,3000);
+ assert.equal(next.sales.find(s=>s.row===7).balance,16500);
+ assert.ok(next.extras.cashByMonth['2026-11']>=3000);
+ r=await call('/api/extras/entry','POST',{type:'payment',orderRow:7,amount:16500,date:'2026-12-01'});
+ assert.equal(r.status,200,JSON.stringify(r.data));
+ next=(await call('/api/state')).data;
+ assert.equal(next.sales.find(s=>s.row===7).payment,'Pagado');
+ assert.equal(next.sales.find(s=>s.row===7).balance,0);
+ assert.equal(next.extras.cashByMonth['2026-12'],16500);
+ r=await call('/api/extras/entry','POST',{type:'saving',kind:'Depósito',amount:10000,date:'2026-11-03',note:'Máquina nueva'});
+ assert.equal(r.status,200);next=(await call('/api/state')).data;
+ const afterDeposit=next.goal.actualSaved;
+ r=await call('/api/extras/entry','POST',{type:'saving',kind:'Retiro',amount:3000,date:'2026-11-04',note:'Caja'});
+ assert.equal(r.status,200);next=(await call('/api/state')).data;
+ assert.equal(next.goal.actualSaved,afterDeposit-3000);
+ r=await call('/api/extras/entry','POST',{type:'saving',kind:'Retiro',amount:9999999,date:'2026-11-04'});
+ assert.equal(r.status,400);
+ r=await call('/api/extras/entry','POST',{type:'expense',amount:500,date:'2026-11-03',note:'Publicidad'});
+ assert.equal(r.status,200);next=(await call('/api/state')).data;
+ assert.equal(next.months[0].expenses,initial.months[0].expenses+500);
+ r=await call('/api/extras/entry','POST',{type:'threshold',color:'Blanco',grams:2000});
+ assert.equal(r.status,200);next=(await call('/api/state')).data;
+ assert.equal(next.inventory.find(x=>x.color==='Blanco').minimum,2000);
+ assert.equal(next.inventory.find(x=>x.color==='Blanco').needsRestock,true);
+ r=await call('/api/extras/entry','POST',{type:'order',orderRow:7,phone:'56987654321',delivery:'2026-11-09'});
+ assert.equal(r.status,200);next=(await call('/api/state')).data;
+ assert.equal(next.sales.find(s=>s.row===7).phone,'56987654321');
+ assert.equal(next.sales.find(s=>s.row===7).delivery,'09/11/2026');
+ const otherRes=await fetch(base+'/api/session'),otherCookie=otherRes.headers.get('set-cookie').split(';')[0];
+ const other=await fetch(base+'/api/state',{headers:{cookie:otherCookie}}).then(r=>r.json());
+ assert.ok(!other.sales.find(x=>x.row===7).phone,'la sesión demo no comparte contactos');
+ assert.ok(!other.extras.savings.length,'la sesión demo no comparte fondos');
+});

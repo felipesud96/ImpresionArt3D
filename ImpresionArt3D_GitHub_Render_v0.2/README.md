@@ -1,0 +1,157 @@
+# ImpresionArt3D · Plataforma de gestión (empresa PiVe)
+
+**Nombre comercial: ImpresionArt3D. Nombre de empresa: PiVe.** Aplicación web en español de Chile para gestionar el negocio de impresión 3D. Une la interfaz compacta del artefacto `PiVe · Gestión.html` con el **motor de Google Sheets de PiVe_mejorado**, sin obligarte a editar celdas desde el teléfono.
+
+**Estado:** versión unificada funcional, **validada en modo de demostración** y preparada para GitHub/Render. **Todavía no se ha desplegado en una cuenta de Render ni conectado a tu planilla real**. Para pasar a real debes configurar tus credenciales privadas y activar el registro auxiliar desde Configuración.
+
+## Qué puedes hacer
+
+- **Inicio:** tarjetas con ventas, ganancia, pedidos abiertos, stock disponible y meta de maquinaria.
+- **Pedidos:** crear pedidos, seleccionar **hasta tres colores**, cambiar estados, registrar contactos y fechas de entrega, ver alertas y abrir WhatsApp. Con el registro auxiliar activado, puedes registrar **abonos parciales con su fecha real**.
+- **Cotizador:** elegir producto, colores, unidades, precio e IVA; muestra costos por color, ganancia estimada, diezmo, stock faltante y fecha orientativa de entrega según la carga de impresión.
+- **Catálogo:** agregar y editar productos con cada color al lado de sus gramos.
+- **Filamentos:** ver inventario físico, reservado y disponible; configurar mínimos y anotar pruebas/impresiones fallidas.
+- **Compras:** registrar rollos de filamento y otras compras; confirmar recepción de filamento y llevar cuotas pagadas.
+- **Finanzas:** utilidad contable, IVA, diezmo, obligaciones y punto de equilibrio básico por mes.
+- **Ahorro:** meta para una máquina nueva, ahorro sugerido sobre cobros y registro separado de **depósitos y retiros reales**.
+- **Móvil:** menú inferior, acciones rápidas, formularios adaptables e instalación como acceso directo (PWA).
+
+## 1. Probar sin riesgo
+
+Instala **Node.js 20 o superior**. En la carpeta del proyecto:
+
+```bash
+npm ci
+npm start
+```
+
+Abre **http://localhost:10000**. Comienza con `DEMO_MODE=true` sin cuentas ni contraseñas.
+
+Los datos del demo son **inventados** y están aislados por sesión. **No son tu planilla real.** Se borran cuando reinicias el servidor.
+
+Para ejecutar las pruebas:
+
+```bash
+npm test
+```
+
+## 2. Subir a GitHub
+
+1. Ya existe tu repositorio privado: **[felipesud96/ImpresionArt3D](https://github.com/felipesud96/ImpresionArt3D)**. No necesitas crear otro.
+2. Descomprime el ZIP y sube **su contenido directamente a la raíz del repositorio** (sin una carpeta adicional), incluidos `public/`, `server/`, `tests/`, `package.json`, `package-lock.json` y `render.yaml`.
+3. **No subas** un archivo `.env`, claves JSON, contraseñas ni capturas con datos reales.
+
+Con Git autenticado también puedes ejecutar en esa carpeta:
+
+```bash
+git init
+git add .
+git commit -m "ImpresionArt3D: plataforma de gestion PiVe - version inicial"
+git branch -M main
+git remote add origin https://github.com/felipesud96/ImpresionArt3D.git
+git push -u origin main
+```
+
+## 3. Publicar en Render (demo primero)
+
+1. En <https://dashboard.render.com> entra en **New → Blueprint**.
+2. Conecta el repositorio privado de GitHub.
+3. Render detectará `render.yaml`, creará un servicio Node y generará un enlace `*.onrender.com`.
+4. Confirma que las variables `DEMO_MODE=true` y `NODE_ENV=production` están activas.
+5. Abre la URL desde el celular. Los visitantes verán **solo datos ficticios**.
+
+El archivo `render.yaml` utiliza un servicio `web`, el runtime `node`, plan `free`, `npm ci --omit=dev` y `npm start`. La estructura se ajusta a la documentación oficial de Render: <https://render.com/docs/blueprint-spec>. Los planes y límites pueden cambiar.
+
+## 4. Conectar tu Google Sheets real de forma privada
+
+**Antes de cambiar el modo:** realiza una **copia de seguridad de tu planilla PiVe_mejorado**. Conviene probar con una copia hasta comprobar que tus fórmulas y descuentos coinciden con la operación real.
+
+En [Google Cloud Console](https://console.cloud.google.com/):
+
+1. Crea o selecciona un proyecto.
+2. Habilita **Google Sheets API**.
+3. Crea una **cuenta de servicio** con clave JSON propia de PiVe.
+4. Comparte **tu planilla** con el `client_email` de esa cuenta, con permiso de **Editor**. La planilla no debe hacerse pública.
+
+En Render → tu servicio → **Environment**, añade variables privadas:
+
+| Variable | Descripción |
+|---|---|
+| `DEMO_MODE` | `false` |
+| `GOOGLE_SHEET_ID` | ID de tu planilla real, entre `/d/` y `/edit` |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | Contenido completo del JSON, **secreto** |
+| `APP_USER` | Nombre de usuario personal |
+| `APP_PASSWORD` | Contraseña exclusiva, larga y privada |
+| `SESSION_SECRET` | Valor aleatorio de Render; no cambiar en cada despliegue |
+
+También admite `GOOGLE_SERVICE_ACCOUNT_B64` como alternativa al JSON completo. Configura **solo una** de las dos opciones. **Nunca** pongas credenciales en el frontend o en GitHub.
+
+Cuando despliegues en modo real, inicia sesión y verifica que aparecen los productos y el stock correcto. Las fórmulas existentes siguen en Google Sheets.
+
+## 5. Activar las funciones adicionales (una vez)
+
+La planilla original no tiene columnas para teléfonos, entregas o fechas individuales de abonos. Para no sobrescribir fórmulas, la app añade esa información de forma privada.
+
+En la app real, abre **Configuración → Activar registro auxiliar** y confirma. Esta operación:
+
+1. Crea la pestaña oculta **`PiVe App`**.
+2. **Importa** a un registro de movimientos los importes ya escritos en `Estado de Resultado` como gastos y ahorro mensual de noviembre de 2026 a octubre de 2027.
+3. Sustituye **solamente las celdas mensuales C9:N9 y C15:N15** por fórmulas que suman los movimientos del registro. Así, los depósitos y retiros registrados en la web se reflejan también en el resultado de la planilla.
+4. Conserva las demás fórmulas y las pestañas existentes de productos, ventas y stock.
+
+**Importante:** esta activación modifica la estructura y esas celdas específicas del Sheets; por eso hay confirmación y recomendamos la copia previa. El registro se crea dentro del **mismo documento privado** y usa la misma cuenta de servicio. No es un servicio público adicional.
+
+Después de activarlo podrás guardar:
+
+- Teléfono de WhatsApp y entrega comprometida por pedido.
+- Pagos parciales con fecha. El estado en Ventas se actualiza a **Abono** o **Pagado**.
+- Depósitos o retiros del fondo de maquinaria, con historial.
+- Otros gastos y mínimos de inventario por color.
+
+## 6. Cómo calcula los números
+
+**Costo comercial del producto:** utiliza el precio por gramo de cada color del inventario, más los costos operativos del producto que ya están incluidos en el Catálogo. El cotizador separa IVA, utilidad y diezmo. **No es un costeo FIFO exacto por venta**: la planilla conserva un auxiliar FIFO para valoración de stock y ese costeo necesita conciliación antes de usarlo como cierre contable.
+
+**Diezmo:** referencia personal del 10 % sobre la **utilidad neta positiva**, no sobre el total de ventas. La reserva para comprar maquinaria es ahorro, **no un gasto** adicional.
+
+**Cobros:** los pagos hechos desde la app se asignan al **mes real en que se recibieron**. Para pedidos anteriores marcados como `Pagado` sin eventos de cobro, se supone por ahora la fecha del pedido como referencia. Si ya existían `Abono` sin monto, se marca como **pendiente de conciliación**: no se inventa el saldo recibido.
+
+**Punto de equilibrio:** es una estimación basada en un producto de referencia. Las cuotas son compromisos de **caja** y no deben restarse dos veces de la utilidad contable.
+
+**Fecha estimada:** suma la cola de pedidos por imprimir, horas por producto, horas por día y un día de margen. No contempla fines de semana, averías o prioridades especiales.
+
+## 7. Límites conocidos de esta versión
+
+- La planilla actual calcula pedidos y catálogo hasta la fila **205**; los registros de merma hasta la **206**. El registro auxiliar está previsto hasta **3000 filas**. Si crece PiVe, deberán ampliarse esos límites.
+- Las compras de `Insumos`, `Herramientas`, `Equipo` y `Otros` se pueden registrar, pero **todavía no hay descuento automático de stock de envases por cada producto**. No consideres ese seguimiento como implementado.
+- Los saldos de `Estado de Resultado` cubren actualmente **noviembre de 2026 a octubre de 2027**. El historial auxiliar puede guardar movimientos posteriores, pero debes ampliar el informe para verlos por mes.
+- Si editas gramos o colores de un producto antiguo, las fórmulas existentes de Sheets **pueden recalcular pedidos históricos**. Conviene congelar costos de ventas confirmadas antes de usar el sistema para cierres financieros definitivos.
+- Se recomienda **una sola persona administrando** en modo real y una sola instancia de Render. Google Sheets no ofrece transacciones financieras completas ni bloqueo simultáneo entre servidores.
+- En esta versión no existe sistema de devolución/reembolso automático ni conciliación de pagos previos con monto desconocido.
+- No es software contable o tributario certificado.
+
+## Arquitectura y archivos
+
+```text
+Celular o computador (PWA)
+        ↓ HTTPS + cookie HttpOnly + CSRF
+Node.js en Render (API con validaciones)
+        ↓ Google Sheets API, cuenta de servicio privada
+PiVe_mejorado (datos + fórmulas existentes)
+        └── PiVe App (movimientos opcionales, pestaña oculta)
+```
+
+```text
+public/                  Interfaz, estilos, PWA y cotizador
+server/index.js          Sesiones, API y escritura segura
+server/schema.js         Correspondencia exacta con las columnas
+server/google.js         Conexión de cuenta de servicio
+server/quote.js          Cotizador y plazo orientativo
+server/extras.js         Pagos, ahorro, gastos y datos auxiliares
+server/demo.js           Registros de ejemplo aislados por sesión
+tests/                   Pruebas automatizadas de la API y costos
+render.yaml              Despliegue de Render
+.env.example             Variables privadas de ejemplo
+```
+
+**No se entregan claves ni credenciales en este proyecto.**

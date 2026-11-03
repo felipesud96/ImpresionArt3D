@@ -1,0 +1,247 @@
+import http from 'node:http';
+import {readFile, stat} from 'node:fs/promises';
+import {join, resolve, extname} from 'node:path';
+import {randomBytes, createHmac, timingSafeEqual} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {parseSnapshot, READ_RANGES, findEmptyRow, requireNumber, fmtDate, ensureText, safeChoice, cellWrites} from './schema.js';
+import {readRanges, writeCells} from './google.js';
+import {makeDemoStore} from './demo.js';
+import {readExtraEntries,appendExtra,setupExtras,enhanceSnapshot} from './extras.js';
+import {quote} from './quote.js';
+
+const PORT=Number(process.env.PORT||10000);
+const DEMO=(process.env.DEMO_MODE||'true').toLowerCase()==='true';
+const PASSWORD=process.env.APP_PASSWORD||'';
+const USER=process.env.APP_USER||'admin';
+const SECRET=process.env.SESSION_SECRET||(DEMO?randomBytes(32).toString('hex'):'');
+const PUBLIC=resolve(fileURLToPath(new URL('../public', import.meta.url)));
+const STATUS=['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'];
+const REASONS=['Prueba','Impresión fallida','Soportes / purga','Calibración','Otro'];
+const PAYMENT=['Pendiente','Pagado','Abono'];
+const BUY_CATEGORIES=['Filamento','Insumos','Equipo','Herramientas','Otros'];
+const todayChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const lock=fn=>{const next=writeLock.then(fn,fn);writeLock=next.catch(()=>{});return next};
+const SAMESITE='SameSite=Strict; Path=/; HttpOnly';
+const demoStores=new Map();
+const attempts=new Map();
+let writeLock=Promise.resolve();
+
+function error(message,status=400){return Object.assign(new Error(message),{status});}
+function secureCompare(a,b){const aa=Buffer.from(a||''),bb=Buffer.from(b||'');return aa.length===bb.length&&timingSafeEqual(aa,bb);}
+function sign(str){return createHmac('sha256',SECRET).update(str).digest('base64url')}
+function cookie(req,name){const raw=req.headers.cookie||'';return raw.split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1)||''}
+function issueSession(res,token){res.setHeader('Set-Cookie',`pive_s=${token}; ${SAMESITE}; Max-Age=604800${process.env.NODE_ENV==='production'?'; Secure':''}`)}
+function session(req){const str=cookie(req,'pive_s'),i=str.lastIndexOf('.');if(i<1||!SECRET)return null;const body=str.slice(0,i),signature=str.slice(i+1);if(!secureCompare(signature,sign(body)))return null;try{const obj=JSON.parse(Buffer.from(body,'base64url').toString('utf8'));if(!obj.id||!obj.exp||obj.exp<Date.now())return null;return obj}catch{return null}}
+function newSession(res){const obj={id:randomBytes(18).toString('hex'),exp:Date.now()+7*864e5};const data=Buffer.from(JSON.stringify(obj)).toString('base64url');issueSession(res,`${data}.${sign(data)}`);return obj}
+function csrf(session){return sign('csrf/'+session.id)}
+function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
+async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>65_536)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
+function verifyOrigin(req){const origin=req.headers.origin;if(!origin)return;const h=req.headers['x-forwarded-host']||req.headers.host;let url;try{url=new URL(origin)}catch{throw error('Origen inválido.',403)}if(url.host!==h)throw error('Origen no autorizado.',403)}
+function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
+function access(req,res,route){if(!DEMO&&!PASSWORD)throw error('Configura APP_PASSWORD para habilitar la aplicación.',503);if(!DEMO&&!SECRET)throw error('Configura SESSION_SECRET.',503);let obj=session(req);if(DEMO&&!obj)obj=newSession(res);if(!obj)throw error('Inicia sesión para continuar.',401);if(req.method!=='GET'&&req.method!=='HEAD'){
+ verifyOrigin(req);if(!secureCompare(req.headers['x-csrf-token']||'',csrf(obj)))throw error('La sesión expiró. Recarga la página.',403);
+}return obj;}
+async function snapshot(sess){
+ if(DEMO){const store=getStore(sess);return enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows});}
+ const base={...parseSnapshot(await readRanges(READ_RANGES)),mode:'real',sheetUrl:`https://docs.google.com/spreadsheets/d/${encodeURIComponent(process.env.GOOGLE_SHEET_ID||'')}/edit`};
+ return enhanceSnapshot(base,await readExtraEntries());
+}
+async function recordExtra(type,data,options,session){
+ if(DEMO){const store=getStore(session);const entry={type,id:String(options?.id||randomBytes(12).toString('hex')),date:options?.date||todayChile(),data,amount:options?.amount||0,month:(options?.date||todayChile()).slice(0,7)};store.extraRows.push(entry);return entry;}
+ return appendExtra(type,data,options);
+}
+
+function isId(code){return /^[A-Za-z0-9_-]{2,42}$/.test(code)}
+function colorChoices(current){return current.inventory.map(x=>x.color)}
+function optionalNumber(v,label,max){return v===''||v==null?0:requireNumber(v,label,{allowZero:true,max})}
+function validateProduct(payload,current,{editingCode=null}={}){
+ const code=ensureText(payload.code,'código',42).toUpperCase();if(!isId(code))throw error('El código solo admite letras, números y guiones.');
+ if(current.products.some(x=>x.code.toUpperCase()===code && x.code!==editingCode))throw error('Ese código ya existe.',409);
+ if(editingCode&&code!==editingCode)throw error('No se puede cambiar el código de un producto existente.');
+ const name=ensureText(payload.name,'nombre del producto',120),dimensions=ensureText(payload.dimensions||'','medidas',80,false);
+ const colors=(payload.colors||[]).filter(x=>x&& (x.color||Number(x.grams)>0)).slice(0,3);
+ if(!colors.length||colors.length>3)throw error('Ingresa entre 1 y 3 colores.');
+ const allowed=colorChoices(current);const used=new Set();
+ const clean=colors.map((c,i)=>{const color=safeChoice(c.color,allowed,`Color ${i+1}`);if(used.has(color))throw error('No repitas un color. Suma los gramos en una sola línea.');used.add(color);return {color,grams:requireNumber(c.grams,`gramos del color ${i+1}`,{max:100000})}});
+ return {code,name,dimensions,colors:clean,hours:optionalNumber(payload.hours,'horas',10000),magnets:optionalNumber(payload.magnets,'imanes',10000),extras:optionalNumber(payload.extras,'otros costos',1e8),price:requireNumber(payload.price,'precio', {max:1e8})};
+}
+function validateOrder(payload,current){
+ const code=safeChoice(payload.code,current.products.map(p=>p.code),'Producto'),product=current.products.find(x=>x.code===code);
+ const quantity=requireNumber(payload.quantity,'cantidad',{max:10000});if(!Number.isInteger(quantity))throw error('Cantidad debe ser un entero.');
+ const supplied=Array.isArray(payload.colors)?payload.colors:[];const allowed=colorChoices(current);
+ const colors=product.colors.filter(c=>c.grams>0).map((c,i)=>safeChoice(supplied[i]||c.color,allowed,`Color ${i+1}`));
+ if(new Set(colors).size!==colors.length)throw error('Selecciona colores diferentes o configura los gramos juntos en el Catálogo.');
+ return {date:fmtDate(payload.date),client:ensureText(payload.client,'cliente',120),code,
+ phone:ensureText(payload.phone||'','teléfono',32,false),delivery:payload.delivery?fmtDate(payload.delivery):'',
+ detail:ensureText(payload.detail||'','detalle',250,false),quantity,
+ price:requireNumber(payload.price||product.price,'precio unitario',{max:1e8}),
+ boleta:safeChoice(payload.boleta||'No',['Sí','No'],'Boleta'),
+ payment:safeChoice(payload.payment||'Pendiente',PAYMENT,'Pago'),
+ status:safeChoice(payload.status||'Por hacer',STATUS,'Estado'),colors};
+}
+function validatePurchase(payload,current){
+ const category=safeChoice(payload.category||'Filamento',BUY_CATEGORIES,'Categoría');
+ const color=category==='Filamento'?ensureText(payload.color,'color',75):'';
+ const quarters=optionalNumber(payload.quotas,'cuotas',120);if(!Number.isInteger(quarters))throw error('N° de cuotas debe ser entero.');
+ const rolls=requireNumber(payload.rolls,'cantidad',{max:10000});
+ const gramsPerRoll=category==='Filamento'?requireNumber(payload.gramsPerRoll,'gramos por rollo',{max:100000}):0;
+ return {date:fmtDate(payload.date),supplier:ensureText(payload.supplier,'proveedor',100),
+ description:ensureText(payload.description||(category==='Filamento'?`Filamento ${color}`:category),'descripción',160),
+ category,color,received:Boolean(payload.received),rolls,gramsPerRoll,total:requireNumber(payload.total,'total pagado',{max:1e9}),
+ boleta:safeChoice(payload.boleta||'No',['Sí','No'],'Boleta'),quotas:quarters,
+ firstQuota:quarters?fmtDate(payload.firstQuota):'',surcharge:optionalNumber(payload.surcharge,'recargo',1e8)};
+}
+function validateWaste(p,current){return {date:fmtDate(p.date),color:safeChoice(p.color,colorChoices(current),'Color'),reason:safeChoice(p.reason||'Prueba',REASONS,'Motivo'),grams:requireNumber(p.grams,'gramos',{max:100000}),notes:ensureText(p.notes||'','observación',200,false)}}
+async function createItem(kind,data,session){const current=await snapshot(session);let entry,row,writes;
+ if(kind==='products'){
+  entry=validateProduct(data,current);row=findEmptyRow(current.products);
+  const inputs={B:entry.code,C:entry.name,D:entry.dimensions,L:entry.hours,M:entry.magnets,N:entry.extras,S:entry.price};
+  [['E','F'],['G','H'],['I','J']].forEach(([col,g],i)=>{inputs[col]=entry.colors[i]?.color||'';inputs[g]=entry.colors[i]?.grams||''});
+  writes=cellWrites('Catálogo',row,inputs);
+ }else if(kind==='orders'){
+  entry=validateOrder(data,current);row=findEmptyRow(current.sales);
+  const inputs={D:entry.date,E:entry.client,F:entry.code,H:entry.detail,I:entry.quantity,J:entry.price,L:entry.boleta,T:entry.payment,U:entry.status,V:entry.colors[0]||'',X:entry.colors[1]||'',Z:entry.colors[2]||''};
+  writes=cellWrites('Ventas',row,inputs);
+ }else if(kind==='purchases'){
+  entry=validatePurchase(data,current);row=findEmptyRow(current.purchases);
+  const inputs={C:entry.date,D:entry.supplier,E:entry.description,F:entry.category,G:entry.color,H:entry.received?'Sí':'No',I:entry.rolls,J:entry.gramsPerRoll||'',L:entry.total,O:entry.boleta,R:entry.quotas||'',S:entry.firstQuota,T:entry.surcharge,W:0};
+  writes=cellWrites('Compras',row,inputs);
+ }else if(kind==='waste'){
+  entry=validateWaste(data,current);row=findEmptyRow(current.wasteLogs,7,206);
+  writes=cellWrites('Filamento',row,{B:entry.date,C:entry.color,D:entry.reason,E:entry.grams,F:entry.notes});
+ }else throw error('Sección desconocida.',404);
+ if(DEMO){const result=getStore(session).create(kind,entry);
+   if(kind==='orders'&&(entry.phone||entry.delivery))await recordExtra('order',{phone:entry.phone,delivery:entry.delivery},{id:String(result.row),date:todayChile()},session);
+   return result;
+ }
+ if(kind==='orders'&&(entry.phone||entry.delivery)&&!current.features.extraStorage)throw error('Primero activa Datos adicionales en Configuración para guardar contacto y entrega.',409);
+ await writeCells(writes);
+ if(kind==='orders'&&(entry.phone||entry.delivery))await recordExtra('order',{phone:entry.phone,delivery:entry.delivery},{id:String(row),date:todayChile()},session);
+ return {row};
+}
+async function patchItem(kind,row,data,session){const current=await snapshot(session);if(!Number.isInteger(row)||row<6||row>205)throw error('Fila fuera de rango.');let patch,writes;
+ if(kind==='products'){
+  const target=current.products.find(x=>x.row===row);if(!target)throw error('Producto no encontrado.',404);
+  patch=validateProduct({...data,code:target.code},current,{editingCode:target.code});
+  const entries={C:patch.name,D:patch.dimensions,L:patch.hours,M:patch.magnets,N:patch.extras,S:patch.price};
+  [['E','F'],['G','H'],['I','J']].forEach(([colorCol,gramCol],idx)=>{entries[colorCol]=patch.colors[idx]?.color||'';entries[gramCol]=patch.colors[idx]?.grams||''});
+  writes=cellWrites('Catálogo',row,entries);
+ }else if(kind==='orders'){
+  const target=current.sales.find(x=>x.row===row);if(!target)throw error('Pedido no encontrado.',404);
+  patch={};const e={};if(data.status!==undefined){patch.status=safeChoice(data.status,STATUS,'Estado');e.U=patch.status}
+  if(data.payment!==undefined){patch.payment=safeChoice(data.payment,PAYMENT,'Pago');e.T=patch.payment}
+  if(data.titheDone!==undefined){patch.titheDone=Boolean(data.titheDone);e.AF=patch.titheDone?'Sí':'No'}
+  if(!Object.keys(e).length)throw error('No hay cambios.');writes=cellWrites('Ventas',row,e);
+ }else if(kind==='purchases'){
+  const target=current.purchases.find(x=>x.row===row);if(!target)throw error('Compra no encontrada.',404);
+  patch={};const e={};if(data.received!==undefined){patch.received=Boolean(data.received);e.H=patch.received?'Sí':'No'}
+  if(data.paidQuotas!==undefined){const k=requireNumber(data.paidQuotas,'cuotas pagadas',{allowZero:true,max:120});if(!Number.isInteger(k)||k>target.quotas)throw error('Las cuotas pagadas no pueden superar las cuotas de la compra.');patch.paidQuotas=k;e.W=k}
+  if(!Object.keys(e).length)throw error('No hay cambios.');writes=cellWrites('Compras',row,e);
+ }else throw error('Sección desconocida.',404);
+ if(DEMO)return getStore(session).patch(kind,row,patch);
+ await writeCells(writes);return {row};
+}
+async function changeSettings(data,session){const current=await snapshot(session);const writes=[],payload={};
+ const put=(row,col,value,key)=>{writes.push({range:`'Estado de Resultado'!${col}${row}`,values:[[value]]});payload[key]=value};
+ if(data.percent!==undefined){const x=requireNumber(data.percent,'porcentaje de ahorro',{allowZero:true,max:1});put(26,'C',x,'percent')}
+ if(data.machine!==undefined){put(27,'C',ensureText(data.machine,'máquina',100,false),'machine')}
+ if(data.price!==undefined){put(28,'C',requireNumber(data.price,'precio de máquina',{allowZero:true,max:1e9}),'price')}
+ if(data.initialSaved!==undefined){put(29,'C',requireNumber(data.initialSaved,'ahorro inicial',{allowZero:true,max:1e9}),'initialSaved')}
+ if(data.estimatedMonthlySales!==undefined){put(33,'C',requireNumber(data.estimatedMonthlySales,'proyección mensual',{allowZero:true,max:1e9}),'estimatedMonthlySales')}
+ if(data.monthIndex!==undefined){const i=Number(data.monthIndex);if(!Number.isInteger(i)||i<0||i>11)throw error('Mes inválido.');const col=String.fromCharCode(67+i);
+  if(data.saved!==undefined){const saved=requireNumber(data.saved,'ahorro real',{allowZero:true,max:1e9});writes.push({range:`'Estado de Resultado'!${col}15`,values:[[saved]]});payload.saved=saved;payload.monthIndex=i}
+  if(data.expenses!==undefined){const expenses=requireNumber(data.expenses,'gastos',{allowZero:true,max:1e9});writes.push({range:`'Estado de Resultado'!${col}9`,values:[[expenses]]});payload.expenses=expenses;payload.monthIndex=i}
+ }
+ if(!writes.length)throw error('No hay cambios.');
+ if(DEMO)return getStore(session).settings(payload);
+ await writeCells(writes);return {ok:true};
+}
+async function addExtraAction(data,sess){
+ const state=await snapshot(sess);
+ if(!state.features?.extraStorage)throw error('Activa Datos adicionales desde Configuración.',409);
+ const type=safeChoice(data.type,['payment','saving','expense','order','threshold'],'Tipo de movimiento');
+ const date=data.date?(()=>{fmtDate(data.date);return data.date})():todayChile();
+ let record,meta={},amount=0,unique;
+ if(type==='payment'){
+  const row=Number(data.orderRow),order=state.sales.find(o=>o.row===row);
+  if(!order||order.status==='Cancelado')throw error('Pedido no disponible para cobro.',404);
+  if(order.balance===null)throw error('Este pedido ya tenía un abono sin monto registrado; primero concilia el pago anterior.',409);
+  amount=requireNumber(data.amount,'monto pagado',{max:1e9});if(amount>order.balance+.01)throw error('El pago excede el saldo pendiente.',400);
+  meta={orderRow:row,note:ensureText(data.note||'','observación',160,false)};
+  record=await recordExtra(type,meta,{date,amount},sess);
+  const remaining=Math.max(0,order.balance-amount);const payment=remaining<.01?'Pagado':'Abono';
+  if(DEMO){getStore(sess).patch('orders',row,{payment});}
+  else await writeCells(cellWrites('Ventas',row,{T:payment}));
+  return record;
+ }
+ if(type==='saving'){
+  const kind=safeChoice(data.kind,['Depósito','Retiro'],'Tipo de ahorro');
+  amount=requireNumber(data.amount,'monto de ahorro',{max:1e9});
+  if(kind==='Retiro'&&amount>(state.goal.actualSaved||0)+.01)throw error('No puedes retirar más de lo realmente ahorrado.',400);
+  amount=kind==='Retiro'?-amount:amount;
+  meta={kind,note:ensureText(data.note||'','nota',200,false)};
+  record=await recordExtra(type,meta,{date,amount},sess);
+  return record;
+ }
+ if(type==='expense'){
+  amount=requireNumber(data.amount,'gasto',{max:1e9});meta={note:ensureText(data.note,'descripción',200)};
+  return await recordExtra(type,meta,{date,amount},sess);
+ }
+ if(type==='order'){
+  const row=Number(data.orderRow);if(!state.sales.some(o=>o.row===row))throw error('Pedido no encontrado.',404);
+  meta={phone:ensureText(data.phone||'','teléfono',32,false),delivery:data.delivery?fmtDate(data.delivery):''};
+  return await recordExtra(type,meta,{id:String(row),date},sess);
+ }
+ if(type==='threshold'){
+  const color=safeChoice(data.color,state.inventory.map(x=>x.color),'Color');
+  const grams=requireNumber(data.grams,'stock mínimo',{allowZero:true,max:1e6});
+  return await recordExtra(type,{grams},{id:color,date},sess);
+ }
+}
+async function api(req,res,pathname){
+ const sess=access(req,res,pathname);
+ if(pathname==='/api/session'&&req.method==='GET')return json(res,200,{authenticated:true,mode:DEMO?'demo':'real',csrf:csrf(sess)});
+ if(pathname==='/api/state'&&req.method==='GET')return json(res,200,await snapshot(sess));
+ if(pathname==='/api/items'&&req.method==='POST'){
+  const p=await body(req);if(!['products','orders','purchases','waste'].includes(p.kind))throw error('Sección inválida.');return json(res,200,{ok:true,record:await lock(()=>createItem(p.kind,p.data||{},sess))});
+ }
+ const patch=pathname.match(/^\/api\/items\/(products|orders|purchases)\/(\d+)$/);if(patch&&req.method==='PATCH'){const parsed=await body(req);return json(res,200,{ok:true,record:await lock(()=>patchItem(patch[1],Number(patch[2]),parsed,sess))});}
+ if(pathname==='/api/settings'&&req.method==='PATCH'){
+  const payload=await body(req);
+  if(payload.saved!==undefined){const st=await snapshot(sess);if(st.features?.extraStorage)throw error('Usa la sección Ahorro para registrar depósitos o retiros: evita duplicar movimientos.',409)}
+  return json(res,200,{ok:true,record:await lock(()=>changeSettings(payload,sess))});
+ }
+ if(pathname==='/api/quote'&&req.method==='POST'){
+  return json(res,200,quote(await snapshot(sess),await body(req)));
+ }
+ if(pathname==='/api/extras/setup'&&req.method==='POST'){
+  if(DEMO)return json(res,200,{ok:true,enabled:true,alreadyEnabled:true});
+  return json(res,200,{ok:true,...await lock(async()=>setupExtras((await snapshot(sess)).months))});
+ }
+ if(pathname==='/api/extras/entry'&&req.method==='POST'){
+  const data=await body(req);return json(res,200,{ok:true,record:await lock(()=>addExtraAction(data,sess))});
+ }
+ throw error('Página no encontrada.',404);
+}
+function mime(ext){return ({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json; charset=utf-8'})[ext]||'application/octet-stream'}
+async function staticFile(req,res,pathname){const requested=pathname==='/'?'/index.html':pathname;const full=resolve(PUBLIC,requested.replace(/^\//,''));if(!full.startsWith(PUBLIC+'/')&&full!==PUBLIC)throw error('Ruta inválida.',403);let buf;try{buf=await readFile(full)}catch{throw error('Recurso no encontrado.',404)}res.writeHead(200,{'Content-Type':mime(extname(full)),'Cache-Control':requested.endsWith('.html')?'no-cache':'public, max-age=3600'});res.end(req.method==='HEAD'?'':buf)}
+const server=http.createServer(async(req,res)=>{
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+ const pathname=new URL(req.url,'http://localhost').pathname;
+ try{
+  if(pathname==='/api/health')return json(res,200,{ok:true,mode:DEMO?'demo':'real'});
+  if(pathname==='/api/login'&&req.method==='POST'){
+   verifyOrigin(req);if(DEMO){const s=newSession(res);return json(res,200,{ok:true,csrf:csrf(s),mode:'demo'})}
+   if(!SECRET||!PASSWORD)throw error('La aplicación todavía no está configurada.',503);
+   const ip=(req.socket.remoteAddress||'')+'';const now=Date.now(),a=(attempts.get(ip)||[]).filter(t=>t>now-600000);if(a.length>=8)throw error('Demasiados intentos. Prueba más tarde.',429);
+   const p=await body(req);if(!secureCompare(p.username,USER)||!secureCompare(p.password,PASSWORD)){a.push(now);attempts.set(ip,a);throw error('Usuario o contraseña incorrectos.',401)}
+   attempts.delete(ip);const s=newSession(res);return json(res,200,{ok:true,csrf:csrf(s),mode:'real'});
+  }
+  if(pathname==='/api/logout'&&req.method==='POST'){res.setHeader('Set-Cookie',`pive_s=; ${SAMESITE}; Max-Age=0${process.env.NODE_ENV==='production'?'; Secure':''}`);return json(res,200,{ok:true})}
+  if(pathname.startsWith('/api/'))return await api(req,res,pathname);
+  if(req.method!=='GET'&&req.method!=='HEAD')throw error('Método no permitido.',405);
+  return await staticFile(req,res,pathname);
+ }catch(e){const status=Number.isInteger(e.status)?e.status:500;console.error('PiVe:',status,e.message);return json(res,status,{error:status===500?'Error interno del servidor.':e.message})}
+});
+server.listen(PORT,'0.0.0.0',()=>console.log(`PiVe en http://localhost:${PORT} (${DEMO?'DEMO':'REAL'})`));
+export {server};
