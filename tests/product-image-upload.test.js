@@ -30,9 +30,9 @@ test('Editar conserva códigos históricos con mayúsculas/minúsculas originale
   productCode:'Esfera Reno #1',attachToProduct:true
  });
  assert.deepEqual(plan,{code:'Esfera Reno #1',attachToProduct:true});
- assert.throws(()=>planProductImageUpload(list,{
+ assert.deepEqual(planProductImageUpload(list,{
   productCode:'ESFERA RENO #1',attachToProduct:true
- }),/Producto no encontrado/);
+ }),{code:'Esfera Reno #1',attachToProduct:true});
 });
 
 test('Un SKU existente se valida antes de subir; no permite un código equivocado',()=>{
@@ -64,4 +64,27 @@ test('No acepta código vacío ni SKU de producto nuevo mal formado',()=>{
  const products=[];
  assert.throws(()=>planProductImageUpload(products,{productCode:'',attachToProduct:false}),/Primero ingresa/);
  assert.throws(()=>planProductImageUpload(products,{productCode:'Nombre con espacios',attachToProduct:false}),/solo admite letras/);
+});
+
+test('Móvil con versión antigua puede subir foto al código Fantasma sin indicador de edición',()=>{
+ const products=[{row:14,code:'Fantasma',name:'fidget fantasma',active:true}];
+ const result=planProductImageUpload(products,{productCode:'FANTASMA'});
+ assert.deepEqual(result,{code:'Fantasma',attachToProduct:true});
+});
+
+test('Una actualización identifica el producto por su fila y no crea otro registro',()=>{
+ const products=[{row:14,code:'Fantasma',active:true}];
+ assert.deepEqual(planProductImageUpload(products,{
+  productCode:'Fantasma',productRow:14,attachToProduct:true
+ }),{code:'Fantasma',attachToProduct:true});
+ assert.throws(()=>planProductImageUpload(products,{
+  productCode:'OTRO-CODIGO',productRow:14,attachToProduct:true
+ }),/no corresponde al producto/);
+});
+
+test('No confunde producto nuevo duplicado con una edición si se indica explicitamente',()=>{
+ const products=[{row:14,code:'Fantasma',active:true}];
+ assert.throws(()=>planProductImageUpload(products,{
+  productCode:'FANTASMA',attachToProduct:false
+ }),/ya existe/);
 });
