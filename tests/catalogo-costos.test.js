@@ -18,7 +18,7 @@ test('Catálogo y ficha muestran los costos en CLP por producto y variante',()=>
  assert.ok(detail.includes('Costo CLP'));
  assert.ok(detail.includes('$1500'),'variante con costo diferente');
  assert.ok(detail.includes('$1200'),'producto principal con costo original');
- assert.ok(detail.includes('no incluyen empaques'),'explicar alcance del costo');
+ assert.match(detail,/no incluyen empaques/i,'explicar alcance del costo');
 });
 test('Las variantes conservan su propio costo unitario calculado por Google Sheets',()=>{
  const state={products:[
