@@ -244,7 +244,7 @@ Se dispone de un backend alternativo que **no necesita Google Sheets en tiempo d
 2. En **SQL Editor**, ejecutar `db/002-postgres-state.sql`. **No es necesario ejecutar `db/001-costing.sql` para este backend alternativo**; ese archivo es un prototipo previo de tablas normalizadas.
 3. En **Render → Environment**, añadir sin exponer en el código:
    - `SUPABASE_URL` (URL HTTPS del proyecto).
-   - `SUPABASE_SERVICE_ROLE_KEY` (clave privada solo del servidor; jamás usar la anon/public key).
+   - `SUPABASE_SECRET_KEY` (clave **secret** nueva `sb_secret_...`, solo del servidor; jamás usar la publishable/anon key). Por compatibilidad también se admite `SUPABASE_SERVICE_ROLE_KEY` antigua mientras Supabase la mantenga.
 4. Mantener `DEMO_MODE=false` y `DATA_BACKEND=sheets` en esta fase. Hacer una copia de seguridad de Google Sheets y descargar el respaldo JSON desde Configuración.
 
 ### Paso 2. Copiar y comparar antes de cambiar
