@@ -163,3 +163,15 @@
  .production-ticket-actions .button{font-size:11px}
  .client-card{padding:14px!important}
 }
+
+
+/* El costo de fabricación por unidad aparece junto al precio del catálogo. */
+.catalog-cost-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:#f4f9f8;border:1px solid #d9eee8;border-radius:12px;padding:12px}
+.catalog-cost-summary>div{display:grid;gap:6px;min-width:0}
+.catalog-cost-summary span{font-size:10px;line-height:1.4;color:#59756f}
+.catalog-cost-summary strong{font-size:14px;color:#14685e;overflow-wrap:anywhere}
+.catalog-cost-note{margin:0;font-size:10px;color:#81919f;line-height:1.55}
+.variant-prices{display:flex;flex-direction:column;align-items:flex-end;gap:3px;white-space:nowrap}
+.variant-prices span{font-weight:800;font-size:11px;color:#24374e}
+.variant-prices small{font-size:10px;color:#398273}
+@media(max-width:390px){.catalog-cost-summary{grid-template-columns:1fr}.variant-item{flex-wrap:wrap}.variant-prices{align-items:flex-start}}
