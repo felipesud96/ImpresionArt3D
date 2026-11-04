@@ -5,6 +5,7 @@ import {quote} from './quote.js';
 import {priceGuidance,businessInsights} from './insights.js';
 import {calculateElectricityCost,activeElectricityTariff} from './cost-engine.js';
 import {validateProductCode} from './product-code.js';
+import {linkPurchaseToPackaging,syncLinkedPurchaseReception} from './packaging-link.js';
 import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
 
 const N=x=>Number(x)||0;
@@ -275,9 +276,11 @@ export function applyDatabaseAction(data,action,input={}){
   state.purchases.unshift(purchase);result={row};
  } else if(action==='patch-purchase'){
   const x=state.purchases.find(x=>x.row===N(input.row));if(!x)fail('Compra no encontrada.',404);
-  if(input.received!==undefined)x.received=Boolean(input.received);
+  if(input.received!==undefined){x.received=Boolean(input.received);syncLinkedPurchaseReception(state,x);}
   if(input.paidQuotas!==undefined){x.paidQuotas=numeric(input.paidQuotas,'cuotas pagadas',true);if(x.paidQuotas>N(x.quotas))fail('Cuotas pagadas excedidas.');x.quotaBalance=money(N(x.total)*(1-x.paidQuotas/(N(x.quotas)||1)));}
   result={row:x.row};
+ } else if(action==='link-package-purchase'){
+  result=linkPurchaseToPackaging(state,input);
  } else if(action==='waste'){
   const color=String(input.color||'');if(!inStock(state,color))fail('Filamento no registrado.');
   const grams=numeric(input.grams,'gramos utilizados'),cost=money(grams*N(inStock(state,color).costPerGram));
@@ -336,6 +339,9 @@ export function applyDatabaseAction(data,action,input={}){
   target.imageUrl=String(input.imageUrl||'');target.imagePublicId=String(input.imagePublicId||'');result={code:target.code};
  } else fail('Acción desconocida.',404);
  rebuildStock(state,data);rebuildPackaging(state);recomputeGoal(state,data);
+ if(action==='patch-purchase'&&input.received===false&&state.purchases.find(x=>x.row===N(input.row))?.packagingLink
+    &&state.packaging.items.some(item=>item.available<0))
+  fail('No puedes quitar recepción: hay empaques reservados o utilizados. Revisa las asignaciones.',409);
  return result;
 }
 export function currentQuote(data,payload){
