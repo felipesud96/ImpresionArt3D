@@ -2,7 +2,7 @@
 
 **Nombre comercial: ImpresionArt3D. Nombre de empresa: PiVe.** Aplicación web en español de Chile para gestionar el negocio de impresión 3D. Une la interfaz compacta del artefacto `PiVe · Gestión.html` con el **motor de Google Sheets de PiVe_mejorado**, sin obligarte a editar celdas desde el teléfono.
 
-**Estado:** versión unificada funcional, **validada en modo de demostración** y preparada para GitHub/Render. **Todavía no se ha desplegado en una cuenta de Render ni conectado a tu planilla real**. Para pasar a real debes configurar tus credenciales privadas y activar el registro auxiliar desde Configuración.
+**Estado:** versión web unificada para Render con conexión a Google Sheets y backend PostgreSQL opcional. La migración se activa solo después de copiar y auditar los datos; consulta la sección «Separación de Google Sheets: PostgreSQL/Supabase» al final de este documento. Conserva un respaldo antes de cambiar la fuente de datos.
 
 ## Qué puedes hacer
 
@@ -125,7 +125,7 @@ Después de activarlo podrás guardar:
 
 **Fecha estimada:** suma la cola de pedidos por imprimir, horas por producto, horas por día y un día de margen. No contempla fines de semana, averías o prioridades especiales.
 
-## 7. Límites conocidos de esta versión
+## 7. Límites conocidos del modo Google Sheets
 
 - La planilla actual calcula pedidos y catálogo hasta la fila **205**; los registros de merma hasta la **206**. El registro auxiliar está previsto hasta **3000 filas**. Si crece PiVe, deberán ampliarse esos límites.
 - Las compras de `Insumos`, `Herramientas`, `Equipo` y `Otros` se pueden registrar, pero **todavía no hay descuento automático de stock de envases por cada producto**. No consideres ese seguimiento como implementado.
