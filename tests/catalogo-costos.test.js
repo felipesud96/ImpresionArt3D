@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compactCatalog,productDetail} from '../public/catalog.js';
+import {compactCatalog,productDetail,estimatedUnitGain} from '../public/catalog.js';
 import {withVariants} from '../server/variants.js';
 
 test('Catálogo y ficha muestran los costos en CLP por producto y variante',()=>{
@@ -29,4 +29,19 @@ test('Las variantes conservan su propio costo unitario calculado por Google Shee
  assert.equal(result.products[0].unitCost,1200);
  assert.equal(result.products[1].unitCost,1500);
  assert.equal(result.products[1].baseCode,'ESFERA');
+});
+test('Ganancia unitaria estimada en tarjetas, fichas y variantes',()=>{
+ const p={code:'ESF',name:'Esfera',price:5000,unitCost:1500,colors:[],grams:20};
+ const v={code:'ESF-V01',name:'Esfera Dorada',baseCode:'ESF',isVariant:true,variantLabel:'Dorada',price:6500,unitCost:2200,colors:[],grams:20};
+ const h={pageHead:()=>'',icon:()=>'',esc:String,clp:n=>'$'+n,amount:String,favorites:[]};
+ const state={products:[p,v],catalogCategories:[]};
+ assert.equal(estimatedUnitGain(p),3500);
+ assert.equal(estimatedUnitGain(v),4300);
+ assert.equal(estimatedUnitGain({price:3000,unitCost:0}),null);
+ assert.equal(estimatedUnitGain({price:1000,unitCost:1200}),-200);
+ assert.ok(compactCatalog(state,h).includes('Ganancia est. $3500'));
+ const detail=productDetail(state,'ESF',h);
+ assert.ok(detail.includes('Ganancia estimada: <strong>$3500'));
+ assert.ok(detail.includes('Ganancia estimada <strong>$4300'));
+ assert.ok(detail.includes('No es utilidad neta'));
 });
