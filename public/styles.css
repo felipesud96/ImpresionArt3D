@@ -269,3 +269,13 @@
  .catalog-pagination{gap:6px}
  .catalog-pagination .button{font-size:11px;padding:8px}
 }
+
+
+/* Ganancia estimada por unidad: visible sin agrandar el catálogo compacto. */
+.catalog-tile-gain{font-size:10px;line-height:1.3;color:#137c66;font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.catalog-tile-gain.negative,.catalog-detail-gain.negative,.catalog-detail-variant-prices .negative{color:#b64f42}
+.catalog-detail-gain{font-size:12px;font-weight:650;color:#137c66}
+.catalog-detail-gain strong{font-weight:850}
+.catalog-detail-variant-prices{flex-wrap:wrap;row-gap:6px}
+.catalog-detail-variant-prices .catalog-gain-positive{color:#147a63}
+.catalog-detail-variant-prices .catalog-gain-positive strong{color:#147a63}
