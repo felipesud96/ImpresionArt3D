@@ -8,7 +8,7 @@ export function estimatedUnitGain(product){
 }
 const normalize=v=>String(v||'').toLocaleLowerCase('es-CL').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 export function browseCatalog(state,{query='',category='Todas',page=1,pageSize=PAGESIZE,favorites=[]}={}){
- const all=(state.products||[]).filter(p=>!p.isVariant);
+ const all=(state.products||[]).filter(p=>!p.isVariant&&p.active!==false&&!p.archivedAt);
  const used=[...new Set(all.map(p=>p.category||'Sin categoría'))];
  const cats=[...new Set([...MAIN_CATEGORIES,...(state.catalogCategories||[]),...used])]
    .filter(c=>c&&c!=='Todas'&&c!=='Sin categoría');
@@ -28,7 +28,8 @@ export function compactCatalog(state,h){
  const {pageHead,icon,esc,clp,search='',category='Todas',page=1,favorites=[]}=h;
  const result=browseCatalog(state,{query:search,category,page,favorites});
  const image=p=>p.imageUrl?`<img loading="lazy" decoding="async" src="${esc(p.imageUrl)}" alt="" />`:`<div class="catalog-mini-noimage">${icon('package')}</div>`;
- return `${pageHead('Mis productos','Busca por nombre o categoría. Toca un producto para ver sus detalles.',`<button class="button primary" data-action="new-product">${icon('plus')} Nuevo producto</button>`)}
+ const archiveCount=(state.products||[]).filter(p=>!p.isVariant&&p.archivedAt).length;
+ return `${pageHead('Mis productos','Busca por nombre o categoría. Toca un producto para ver sus detalles.',`${state.dataBackend==='postgres'?`<button class="button" data-action="show-archived">Eliminados (${archiveCount})</button>`:''}<button class="button primary" data-action="new-product">${icon('plus')} Nuevo producto</button>`)}
  <section id="catalogBrowse" class="compact-catalog" aria-label="Catálogo de productos">
   <div class="catalog-browser-tools">
    <label class="catalog-search-label">${icon('search')}<input id="searchInput" type="search" autocomplete="off" placeholder="Buscar producto, código o variante…" value="${esc(search)}" aria-label="Buscar en el catálogo"></label>
@@ -64,11 +65,13 @@ export function productDetail(state,code,h){
  const {esc,clp,amount,icon,favorites=[]}=h;
  const p=(state.products||[]).find(v=>v.code===code&&!v.isVariant);
  if(!p)return '<p>Producto no encontrado. Actualiza el catálogo.</p>';
+ const archived=Boolean(p.archivedAt);
  const variants=(state.products||[]).filter(v=>v.code===p.code||(v.isVariant&&v.baseCode===p.code));
  const image=p.imageUrl?`<img src="${esc(p.imageUrl)}" alt="Foto de ${esc(p.name)}" loading="lazy">`:`<span class="catalog-detail-placeholder">${icon('package')}<small>Sin fotografía</small></span>`;
  const categories=[...new Set([...MAIN_CATEGORIES,...(state.catalogCategories||[])])];
  const colors=v=>(v.colors||[]).filter(x=>x.color&&x.grams>0).map(x=>`<span class="catalog-detail-color">${esc(x.color)} · ${amount(x.grams)} g</span>`).join('');
  return `<section class="catalog-detail-view">
+   ${archived?'<div class="settings-note">Este producto está eliminado del catálogo, pero sus pedidos anteriores siguen guardados. Puedes restaurarlo.</div>':''}
    <div class="catalog-detail-hero"><div class="catalog-detail-image">${image}</div>
     <div class="catalog-detail-information">
       <span class="catalog-detail-kicker">${esc(p.code)} · ${esc(p.category||'Sin categoría')}</span>
@@ -76,10 +79,10 @@ export function productDetail(state,code,h){
       <div class="catalog-detail-price">${clp(p.price)} <small>precio de venta</small></div>
       <div class="catalog-detail-cost">Costo fabricación: <strong>${p.unitCost>0?clp(p.unitCost):'Sin cálculo'}</strong> / unidad</div>
       <div class="catalog-detail-gain ${estimatedUnitGain(p)!==null&&estimatedUnitGain(p)<0?'negative':''}">Ganancia estimada: <strong>${estimatedUnitGain(p)===null?'Sin cálculo':clp(estimatedUnitGain(p))}</strong> / unidad</div>
-      <button type="button" class="button small" data-detail-action="toggle-favorite" data-code="${esc(p.code)}">${favorites.includes(p.code)?'★ Quitar favorito':'☆ Marcar favorito'}</button>
+       ${archived?'':`<button type="button" class="button small" data-detail-action="toggle-favorite" data-code="${esc(p.code)}">${favorites.includes(p.code)?'★ Quitar favorito':'☆ Marcar favorito'}</button>`}
     </div>
    </div>
-   <div class="catalog-detail-section">
+   <div class="catalog-detail-section" ${archived?'hidden':''}>
     <h4>Organización del catálogo</h4>
     <label class="catalog-detail-category-field" for="catalogDetailCategory">Categoría del producto</label>
     <div class="catalog-detail-category-editor">
@@ -91,7 +94,7 @@ export function productDetail(state,code,h){
    </div>
    <div class="catalog-detail-section">
     <div class="catalog-detail-section-heading"><h4>Recetas y variantes (${variants.length})</h4>
-    <button class="button small" type="button" data-detail-action="new-variant" data-code="${esc(p.code)}">${icon('plus')} Variante</button></div>
+    ${archived?'':`<button class="button small" type="button" data-detail-action="new-variant" data-code="${esc(p.code)}">${icon('plus')} Variante</button>`}</div>
     <div class="catalog-detail-variants">
       ${variants.map(v=>`<article class="catalog-detail-variant">
         <div class="catalog-detail-variant-heading"><strong>${esc(v.variantLabel||'Principal · colores a elección')}</strong><span>${amount(v.grams)} g</span></div>
@@ -102,17 +105,20 @@ export function productDetail(state,code,h){
           <span class="${estimatedUnitGain(v)!==null&&estimatedUnitGain(v)<0?'negative':'catalog-gain-positive'}">Ganancia estimada <strong>${estimatedUnitGain(v)===null?'Sin cálculo':clp(estimatedUnitGain(v))}</strong></span>
         </div>
         <div class="catalog-detail-variant-actions">
-          <button class="button small primary" type="button" data-detail-action="quick-product-order" data-code="${esc(v.code)}">Pedido</button>
+          ${archived?'':`<button class="button small primary" type="button" data-detail-action="quick-product-order" data-code="${esc(v.code)}">Pedido</button>
           <button class="button small" type="button" data-detail-action="quick-product-quote" data-code="${esc(v.code)}">Cotizar</button>
-          ${v.isVariant?`<button class="button small" type="button" data-detail-action="edit-variant" data-code="${esc(v.code)}">Editar variante</button>`:''}
+          ${v.isVariant?`<button class="button small" type="button" data-detail-action="edit-variant" data-code="${esc(v.code)}">Editar variante</button>`:''}`}
         </div>
       </article>`).join('')}
     </div>
    </div>
    <div class="catalog-detail-footer">
-    <button class="button" type="button" data-detail-action="edit-product" data-row="${p.row}">Editar producto</button>
-    <button class="button" type="button" data-detail-action="share-product" data-code="${esc(p.code)}">Compartir</button>
+    ${archived
+      ?`<button class="button primary" type="button" data-detail-action="restore-product" data-row="${p.row}">Restaurar producto</button>`
+      :`<button class="button" type="button" data-detail-action="edit-product" data-row="${p.row}">Editar producto</button>
+       <button class="button" type="button" data-detail-action="share-product" data-code="${esc(p.code)}">Compartir</button>
+       ${state.dataBackend==='postgres'?`<button class="button danger" type="button" data-detail-action="archive-product" data-row="${p.row}">Eliminar producto</button>`:''}`}
    </div>
-   <p class="catalog-cost-note">Los costos de fabricación provienen de tu Catálogo en Google Sheets. Ganancia estimada = precio de venta menos costo de fabricación por unidad. No es utilidad neta: si el cliente cambia el color, el costo puede variar; no se han descontado IVA, empaques, diezmo ni otros gastos no asignados.</p>
+   <p class="catalog-cost-note">${state.dataBackend==='postgres'?'Los costos se calculan desde materiales y electricidad registrados en la base de datos.':'Los costos de fabricación provienen de tu Catálogo en Google Sheets.'} Ganancia estimada = precio de venta menos costo de fabricación por unidad. No es utilidad neta: si el cliente cambia el color, el costo puede variar; no se han descontado IVA, empaques, diezmo ni otros gastos no asignados.</p>
  </section>`;
 }
