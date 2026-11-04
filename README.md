@@ -2,7 +2,7 @@
 
 **Nombre comercial: ImpresionArt3D. Nombre de empresa: PiVe.** Aplicación web en español de Chile para gestionar el negocio de impresión 3D. Une la interfaz compacta del artefacto `PiVe · Gestión.html` con el **motor de Google Sheets de PiVe_mejorado**, sin obligarte a editar celdas desde el teléfono.
 
-**Estado:** versión unificada funcional, **validada en modo de demostración** y preparada para GitHub/Render. **Todavía no se ha desplegado en una cuenta de Render ni conectado a tu planilla real**. Para pasar a real debes configurar tus credenciales privadas y activar el registro auxiliar desde Configuración.
+**Estado:** versión web unificada para Render con conexión a Google Sheets y backend PostgreSQL opcional. La migración se activa solo después de copiar y auditar los datos; consulta la sección «Separación de Google Sheets: PostgreSQL/Supabase» al final de este documento. Conserva un respaldo antes de cambiar la fuente de datos.
 
 ## Qué puedes hacer
 
@@ -125,7 +125,7 @@ Después de activarlo podrás guardar:
 
 **Fecha estimada:** suma la cola de pedidos por imprimir, horas por producto, horas por día y un día de margen. No contempla fines de semana, averías o prioridades especiales.
 
-## 7. Límites conocidos de esta versión
+## 7. Límites conocidos del modo Google Sheets
 
 - La planilla actual calcula pedidos y catálogo hasta la fila **205**; los registros de merma hasta la **206**. El registro auxiliar está previsto hasta **3000 filas**. Si crece PiVe, deberán ampliarse esos límites.
 - Las compras de `Insumos`, `Herramientas`, `Equipo` y `Otros` se pueden registrar, pero **todavía no hay descuento automático de stock de envases por cada producto**. No consideres ese seguimiento como implementado.
@@ -233,3 +233,50 @@ Para clasificar un producto, toca su tarjeta, escribe o elige una categoría y p
 Los datos de clasificación quedan en la pestaña oculta **PiVe Categorías**, creada la primera vez que se clasifica un producto. No se modifican las fórmulas existentes en **Catálogo**, **Ventas** ni **Filamento**. Los filtros funcionan por navegador sin llamadas adicionales por cada tarjeta.
 
 Cuando Render despliega la nueva versión, la actualización de la caché de la aplicación permite verla en el celular.
+
+## Separación de Google Sheets: PostgreSQL/Supabase (etapa de migración segura)
+
+Se dispone de un backend alternativo que **no necesita Google Sheets en tiempo de ejecución**. Contiene productos, pedidos, filamentos, empaques, pagos, gastos, categorías, variantes, ahorro y configuración eléctrica. Conserva el diseño y las rutas de la PWA. Por seguridad **no se activa automáticamente**: debe importarse y auditarse la información real antes del cambio.
+
+### Paso 1. Preparar una base nueva
+
+1. Crear un proyecto privado en [Supabase](https://supabase.com/), sin compartir credenciales por chat.
+2. En **SQL Editor**, ejecutar `db/002-postgres-state.sql`. **No es necesario ejecutar `db/001-costing.sql` para este backend alternativo**; ese archivo es un prototipo previo de tablas normalizadas.
+3. En **Render → Environment**, añadir sin exponer en el código:
+   - `SUPABASE_URL` (URL HTTPS del proyecto).
+   - `SUPABASE_SERVICE_ROLE_KEY` (clave privada solo del servidor; jamás usar la anon/public key).
+4. Mantener `DEMO_MODE=false` y `DATA_BACKEND=sheets` en esta fase. Hacer una copia de seguridad de Google Sheets y descargar el respaldo JSON desde Configuración.
+
+### Paso 2. Copiar y comparar antes de cambiar
+
+En la app publicada, entrar como administrador a **Configuración → Migración a base de datos** y presionar **Copiar datos a PostgreSQL**. La app copia una sola vez el estado completo ya enriquecido con datos auxiliares. No borra ni cambia ninguna celda ni sustituye un registro existente en PostgreSQL. La aplicación sigue escribiendo en Sheets hasta el cambio de fuente.
+
+Presionar **Comparar datos** para cotejar totales de productos, variantes, pedidos, compras, inventario, empaques, pagos, gastos y ahorro.
+
+**Importante:** con `DATA_BACKEND=sheets`, los datos de producción pueden seguir cambiando después de la copia inicial. Detener temporalmente los cambios durante la migración, comparar de nuevo y comprobar los registros. Si la base ya contiene una copia, el asistente no la sobrescribe; para recortar una nueva copia desde cero hay que efectuar una operación de administración explícita en Supabase y conservar antes los respaldos.
+
+### Paso 3. Activar y validar
+
+Solo cuando la auditoría sea correcta, cambiar `DATA_BACKEND=postgres` en Render. Render realizará un nuevo despliegue, y la app leerá/escribirá el estado en PostgreSQL. Validar Inicio, Pedidos, Catálogo, Compras, Filamentos, Empaques, Finanzas, Ahorro y variantes con registros de prueba. Conservar Sheets como copia de solo lectura.
+
+Para volver temporalmente a Sheets si la validación falla, restaurar `DATA_BACKEND=sheets` en Render; **los cambios hechos entretanto en PostgreSQL no vuelven automáticamente a Sheets** y requieren reconciliación manual. Por eso se recomienda ensayar primero en una instancia de pruebas o copia.
+
+### Potencia y tarifa
+
+Con PostgreSQL activo, la sección **Configuración → Electricidad de impresión** permite guardar:
+- Potencia promedio de la Ender-3 V3 KE, expresada en watts.
+- Tarifas en CLP/kWh, con fecha de vigencia e historial inmutable.
+- Cada producto y variante utiliza sus horas existentes para calcular `potencia(W)/1000 × horas × tarifa`.
+- El costo total de fabricación incluye filamento por gramos, empaques efectivamente asignados y electricidad. Los gastos generales se registran aparte.
+- Los pedidos nuevos fijan el costo original al crearse y las alzas tarifarias no lo reescriben.
+- No hay valores reales precargados de potencia o tarifa: se configuran según el caso.
+
+### Alcances y límites de esta etapa
+
+- La primera implementación guarda el estado de negocio como un documento JSONB versionado en `pive_state`. Supabase/PostgreSQL almacena el documento de forma durable. Las escrituras emplean comparación de revisión para evitar pérdidas por actualizaciones simultáneas. Una migración posterior puede normalizar cada dominio en tablas propias; los costos históricos ya se guardan por pedido en el documento.
+- Los saldos importados son una fotografía del momento de migración. Los informes financieros originales de Sheets eran estimaciones, no contabilidad certificada; se deben conciliar antes de usarlos para efectos fiscales.
+- Los IDs de filas antiguas se conservan para que la interfaz siga encontrando pedidos históricos. Para las altas nuevas se crean IDs compatibles, sin límite de la fila 205.
+- La importación inicial no copia las credenciales y no elimina la planilla de origen.
+- **No cambiar de base mientras haya pedidos o pagos actualizándose**, ni antes de comprobar el stock físico, los cobros, los costos históricos y la conciliación de empaques. El stock importado se recalcula desde compras, pedidos y mermas, por lo que las discrepancias de la planilla original deberán revisarse.
+- Si la URL o credenciales de Supabase no están configuradas, la app seguirá funcionando en modo Sheets.
+- Las imágenes permanecen alojadas en Cloudinary. Los enlaces de imagen importados se conservan y el backend PostgreSQL puede actualizar los enlaces cuando se suben imágenes nuevas.

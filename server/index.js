@@ -15,10 +15,16 @@ import {readPackaging,packagingRecord,writePackagingRecord,withPackaging} from '
 import {quote} from './quote.js';
 import {businessInsights,priceGuidance} from './insights.js';
 import {readFrozenCosts,freezeCost,saveFrozenCost,withFrozenCosts} from './costs.js';
+import {postgresApi} from './postgres-api.js';
+import {readDatabase,saveInitialSnapshot,databaseIsConfigured} from './postgres-storage.js';
+import {createImportedState,projectDatabaseState} from './postgres-state.js';
+import {compareMigration,migrationSummary} from './migration-audit.js';
 import {validateProductCode} from './product-code.js';
 
 const PORT=Number(process.env.PORT||10000);
 const DEMO=(process.env.DEMO_MODE||'true').toLowerCase()==='true';
+const DATA_BACKEND=String(process.env.DATA_BACKEND||'sheets').toLowerCase();
+if(!['sheets','postgres'].includes(DATA_BACKEND))throw new Error('DATA_BACKEND solo admite sheets o postgres.');
 const PASSWORD=process.env.APP_PASSWORD||'';
 const USER=process.env.APP_USER||'admin';
 const SECRET=process.env.SESSION_SECRET||(DEMO?randomBytes(32).toString('hex'):'');
@@ -405,6 +411,19 @@ async function addExtraAction(data,sess){
 async function api(req,res,pathname){
  const sess=access(req,res,pathname);
  if(pathname==='/api/session'&&req.method==='GET')return json(res,200,{authenticated:true,mode:DEMO?'demo':'real',csrf:csrf(sess)});
+ if(!DEMO&&DATA_BACKEND==='postgres')return postgresApi(req,res,pathname,{json,body});
+ if(!DEMO&&pathname==='/api/storage/migrate'&&req.method==='POST'){
+  if(!await databaseIsConfigured())throw error('Configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Render.',503);
+  const origin=await snapshot(sess);
+  const initial=createImportedState(origin);
+  // Guardar un archivo lógico completo una sola vez. Nunca reemplazar si ya hay datos.
+  const migrated=await saveInitialSnapshot(initial);
+  return json(res,200,{ok:true,...migrated,source:migrationSummary(origin),note:'No cambia DATA_BACKEND ni desconecta Google Sheets.'});
+ }
+ if(!DEMO&&pathname==='/api/storage/audit'&&req.method==='GET'){
+  const origin=await snapshot(sess),target=projectDatabaseState((await readDatabase()).payload);
+  return json(res,200,{ok:true,...compareMigration(origin,target)});
+ }
  if(pathname==='/api/state'&&req.method==='GET'){
   if(new URL(req.url,'http://localhost').searchParams.get('fresh')==='1')realSnapshotCache=null;
   return json(res,200,await snapshot(sess));
@@ -478,7 +497,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
-  if(pathname==='/api/health')return json(res,200,{ok:true,mode:DEMO?'demo':'real'});
+  if(pathname==='/api/health')return json(res,200,{ok:true,mode:DEMO?'demo':'real',backend:DEMO?'demo':DATA_BACKEND});
   if(pathname==='/api/login'&&req.method==='POST'){
    verifyOrigin(req);if(DEMO){const s=newSession(res);return json(res,200,{ok:true,csrf:csrf(s),mode:'demo'})}
    if(!SECRET||!PASSWORD)throw error('La aplicación todavía no está configurada.',503);
