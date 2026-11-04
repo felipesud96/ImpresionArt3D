@@ -48,6 +48,9 @@ export async function postgresApi(req,res,pathname,{json,body}){
  if(variant&&req.method==='PATCH'){
   return json(res,200,{ok:true,variant:await routeAct('variant',{...(await body(req)),code:decodeURIComponent(variant[1])})});
  }
+ if(pathname==='/api/packaging/link-purchase'&&req.method==='POST'){
+  return json(res,200,{ok:true,link:await routeAct('link-package-purchase',await body(req))});
+ }
  if(pathname==='/api/packaging/items'&&req.method==='POST'){
   return json(res,200,{ok:true,item:await routeAct('package-item',await body(req))});
  }

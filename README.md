@@ -280,3 +280,18 @@ Con PostgreSQL activo, la sección **Configuración → Electricidad de impresi�
 - **No cambiar de base mientras haya pedidos o pagos actualizándose**, ni antes de comprobar el stock físico, los cobros, los costos históricos y la conciliación de empaques. El stock importado se recalcula desde compras, pedidos y mermas, por lo que las discrepancias de la planilla original deberán revisarse.
 - Si la URL o credenciales de Supabase no están configuradas, la app seguirá funcionando en modo Sheets.
 - Las imágenes permanecen alojadas en Cloudinary. Los enlaces de imagen importados se conservan y el backend PostgreSQL puede actualizar los enlaces cuando se suben imágenes nuevas.
+
+## Compras → Empaques: vincular una compra existente
+
+En el modo `DATA_BACKEND=postgres`, las compras de **Insumos** pueden vincularse con un tipo de empaque desde **Compras → Vincular a Empaques**. Esta acción:
+
+- Mantiene la compra original, proveedor, fecha, monto y cuotas sin añadir un pago ni otro gasto.
+- Solicita el **número real de bolsas o unidades** contenidas en el paquete comprado (la cantidad 1 de Compras puede representar un paquete con 50, 100 o más bolsas). No adivinarlo.
+- Permite crear un tipo de empaque o seleccionar uno existente y registra una **recepción de inventario con la misma referencia de compra**.
+- Calcula costo por unidad a partir del precio original y de las unidades reales.
+- Evita enlazar dos veces la misma compra. Si se modifica **Recibido físicamente** en Compras, se refleja en el stock de Empaques.
+- Permite asociar después un empaque a un producto o pedido sin duplicar el costo del material.
+
+**Aviso:** Si ya habías cargado esas mismas bolsas como *stock inicial*, corrige/concílialo antes de vincularlas, de otro modo duplicarías las existencias. Esta primera versión permite asociar una compra de Insumos con **un tipo de empaque**; si una factura agrupa varios tipos de empaques, sepárala cuidadosamente en líneas antes de migrarla.
+
+Para compras nuevas de empaques, sigue utilizando la sección Empaques; no registres la misma adquisición en Compras y Empaques por separado.
