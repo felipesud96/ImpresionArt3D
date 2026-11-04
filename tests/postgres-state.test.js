@@ -50,3 +50,37 @@ test('Se pueden registrar abonos y gastos sin usar Sheets',()=>{
  applyDatabaseAction(data,'extras',{type:'expense',amount:300,date:'2026-11-04',note:'Transporte'});
  assert.equal(data.state.extras.expenses[0].amount,300);
 });
+
+test('Se edita un producto legado sin cambiar su código histórico',()=>{
+ const data=setup();
+ data.state.products[0].code='Esfera Reno #1';
+ const result=applyDatabaseAction(data,'patch-product',{row:6,name:'Esfera Reno actualizada',price:6000,hours:1,
+  dimensions:'8 cm',colors:[{color:'Blanco',grams:20}],magnets:0,extras:0});
+ assert.equal(result.row,6);
+ assert.equal(data.state.products[0].code,'Esfera Reno #1');
+ assert.equal(data.state.products[0].name,'Esfera Reno actualizada');
+});
+test('La compra nueva actualiza el costo por gramo sin modificar lotes originales',()=>{
+ const data=setup();
+ const before=data.state.inventory.find(i=>i.color==='Blanco').costPerGram;
+ assert.equal(before,15);
+ applyDatabaseAction(data,'create-purchase',{category:'Filamento',color:'Blanco',supplier:'Proveedor',
+  date:'2026-11-04',rolls:1,gramsPerRoll:1000,total:10000,received:true,boleta:'No'});
+ const state=projectDatabaseState(data);
+ assert.equal(state.inventory.find(i=>i.color==='Blanco').costPerGram,13);
+});
+test('El monto de ahorro importado permanece al registrar un depósito nuevo',()=>{
+ const data=setup();data.state.goal.initialSaved=50000;data.state.goal.actualSaved=80000;
+ data.openingSavingsAdjustment=30000;
+ const before=projectDatabaseState(data).goal.actualSaved;
+ assert.equal(before,80000);
+ applyDatabaseAction(data,'extras',{type:'saving',kind:'Depósito',amount:10000,date:'2026-11-04'});
+ assert.equal(projectDatabaseState(data).goal.actualSaved,90000);
+});
+test('Una tarifa futura no bloquea la pantalla de Configuración ni inventa un costo vigente',()=>{
+ const data=setup();
+ applyDatabaseAction(data,'set-energy',{averageWatts:150});
+ applyDatabaseAction(data,'add-tariff',{effectiveFrom:'2030-01-01',clpPerKwh:300});
+ assert.equal(projectDatabaseState(data).products.length,4);
+ assert.throws(()=>currentQuote(data,{code:'DEMO-001',quantity:1,price:4500,colors:['Blanco','Dorado'],boleta:'No'}),/Configura potencia/);
+});
