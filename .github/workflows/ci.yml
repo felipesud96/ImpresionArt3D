@@ -22,6 +22,8 @@ jobs:
           node --check server/variants.js
           node --check server/quote.js
           node --check public/app.js
+          node --check public/catalog.js
+          node --check server/categories.js
           node --check public/boards.js
           node --check public/search.js
           node --check public/wizard.js

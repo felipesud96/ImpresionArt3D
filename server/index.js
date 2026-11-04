@@ -10,6 +10,7 @@ import {readExtraEntries,appendExtra,setupExtras,enhanceSnapshot} from './extras
 import {readProductMedia, mergeProductMedia, upsertProductMedia} from './media.js';
 import {uploadProductImage} from './cloudinary.js';
 import {readVariantRecords,withVariants,saveVariantRecord} from './variants.js';
+import {readCategories,withCategories,saveCategory,normalizeCategory} from './categories.js';
 import {readPackaging,packagingRecord,writePackagingRecord,withPackaging} from './packaging.js';
 import {quote} from './quote.js';
 import {businessInsights,priceGuidance} from './insights.js';
@@ -43,25 +44,40 @@ function csrf(session){return sign('csrf/'+session.id)}
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
 async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>15_000_000)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
 function verifyOrigin(req){const origin=req.headers.origin;if(!origin)return;const h=req.headers['x-forwarded-host']||req.headers.host;let url;try{url=new URL(origin)}catch{throw error('Origen inválido.',403)}if(url.host!==h)throw error('Origen no autorizado.',403)}
-function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[],variantRows:[],packagingRows:[],frozenCosts:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
+function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[],variantRows:[],packagingRows:[],frozenCosts:[],categoryRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
 function access(req,res,route){if(!DEMO&&!PASSWORD)throw error('Configura APP_PASSWORD para habilitar la aplicación.',503);if(!DEMO&&!SECRET)throw error('Configura SESSION_SECRET.',503);let obj=session(req);if(DEMO&&!obj)obj=newSession(res);if(!obj)throw error('Inicia sesión para continuar.',401);if(req.method!=='GET'&&req.method!=='HEAD'){
  verifyOrigin(req);if(!secureCompare(req.headers['x-csrf-token']||'',csrf(obj)))throw error('La sesión expiró. Recarga la página.',403);
 }return obj;}
 async function snapshot(sess){
  if(DEMO){
   const store=getStore(sess);
-  return businessInsights(withPackaging(withFrozenCosts(withVariants(enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows}),{enabled:true,entries:store.variantRows}),{enabled:true,entries:store.frozenCosts}),{enabled:true,records:store.packagingRows}));
+  return businessInsights(withCategories(withPackaging(withFrozenCosts(withVariants(enhanceSnapshot({...store.snapshot(),mode:'demo'},{enabled:true,entries:store.extraRows}),{enabled:true,entries:store.variantRows}),{enabled:true,entries:store.frozenCosts}),{enabled:true,records:store.packagingRows}),{enabled:true,entries:store.categoryRows}));
  }
  if(realSnapshotCache&&Date.now()-realSnapshotCache.time<7000)return realSnapshotCache.data;
- const [ranges,extras,media,variants,packaging,costs]=await Promise.all([
-  readRanges(READ_RANGES),readExtraEntries(),readProductMedia(),readVariantRecords(),readPackaging(),readFrozenCosts()
+ const [ranges,extras,media,variants,packaging,costs,categories]=await Promise.all([
+  readRanges(READ_RANGES),readExtraEntries(),readProductMedia(),readVariantRecords(),readPackaging(),readFrozenCosts(),readCategories()
  ]);
  const parsed=parseSnapshot(ranges);
  const base={...parsed,products:mergeProductMedia(parsed.products,media),mode:'real',sheetUrl:`https://docs.google.com/spreadsheets/d/${encodeURIComponent(process.env.GOOGLE_SHEET_ID||'')}/edit`};
- const data=businessInsights(withPackaging(withFrozenCosts(withVariants(enhanceSnapshot(base,extras),variants),costs),packaging));
+ const data=businessInsights(withCategories(withPackaging(withFrozenCosts(withVariants(enhanceSnapshot(base,extras),variants),costs),packaging),categories));
  realSnapshotCache={time:Date.now(),data};
  return data;
 }
+async function updateProductCategory(code,value,sess){
+ const current=await snapshot(sess);
+ const product=current.products.find(p=>p.code.toUpperCase()===String(code).toUpperCase());
+ if(!product)throw error('No se encontró ese producto.',404);
+ const baseCode=product.baseCode||product.code,category=normalizeCategory(value);
+ if(DEMO){
+  const entries=getStore(sess).categoryRows;
+  const index=entries.findIndex(x=>x.code.toUpperCase()===baseCode.toUpperCase());
+  const record={code:baseCode,category,updatedAt:new Date().toISOString()};
+  if(index<0)entries.push(record);else entries[index]=record;
+  return {code:baseCode,category:category||'Sin categoría'};
+ }
+ return saveCategory(baseCode,category);
+}
+
 async function recordExtra(type,data,options,session){
  if(DEMO){const store=getStore(session);const entry={type,id:String(options?.id||randomBytes(12).toString('hex')),date:options?.date||todayChile(),data,amount:options?.amount||0,month:(options?.date||todayChile()).slice(0,7)};store.extraRows.push(entry);return entry;}
  return appendExtra(type,data,options);
@@ -399,6 +415,12 @@ async function api(req,res,pathname){
   const p=await body(req);if(!['products','orders','purchases','waste'].includes(p.kind))throw error('Sección inválida.');return json(res,200,{ok:true,record:await lock(()=>createItem(p.kind,p.data||{},sess))});
  }
  const patch=pathname.match(/^\/api\/items\/(products|orders|purchases)\/(\d+)$/);if(patch&&req.method==='PATCH'){const parsed=await body(req);return json(res,200,{ok:true,record:await lock(()=>patchItem(patch[1],Number(patch[2]),parsed,sess))});}
+
+ const categoryRoute=pathname.match(/^\/api\/categories\/products\/([A-Za-z0-9_-]{2,42})$/);
+ if(categoryRoute&&req.method==='PATCH'){
+  const payload=await body(req);
+  return json(res,200,{ok:true,category:await lock(()=>updateProductCategory(categoryRoute[1],payload.category,sess))});
+ }
 
  if(pathname==='/api/variants'&&req.method==='POST'){
   const payload=await body(req);
