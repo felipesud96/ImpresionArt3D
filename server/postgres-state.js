@@ -222,8 +222,38 @@ export function applyDatabaseAction(data,action,input={}){
   data.energy.tariffs.push(entry);result=entry;
  } else if(action==='create-product'){
   const product=newProduct(state,input);state.products.push(product);result={row:product.row};
+ } else if(action==='archive-product'){
+  const row=Number(input.row);
+  if(!Number.isSafeInteger(row)||row<1)fail('Producto no válido.');
+  const product=state.products.find(p=>p.row===row&&!p.isVariant);
+  if(!product)fail('No encontramos el producto principal.',404);
+  if(product.archivedAt)fail('Este producto ya fue eliminado del catálogo.',409);
+  const group=state.products.filter(p=>p.code===product.code||(p.isVariant&&p.baseCode===product.code));
+  const stamp=new Date().toISOString();
+  for(const p of group){
+   p.activeBeforeArchive=p.active!==false;
+   p.active=false;
+   p.archivedAt=stamp;
+  }
+  result={row:product.row,code:product.code,archivedVariants:group.length-1,archivedAt:stamp,
+   previousOrders:state.sales.filter(o=>group.some(p=>p.code===o.code)).length};
+ } else if(action==='restore-product'){
+  const row=Number(input.row);
+  if(!Number.isSafeInteger(row)||row<1)fail('Producto no válido.');
+  const product=state.products.find(p=>p.row===row&&!p.isVariant);
+  if(!product)fail('No encontramos el producto principal.',404);
+  if(!product.archivedAt)fail('Este producto no está eliminado.',409);
+  const group=state.products.filter(p=>p.code===product.code||(p.isVariant&&p.baseCode===product.code));
+  for(const p of group){
+   if(!p.archivedAt)continue;
+   p.active=p.activeBeforeArchive!==false;
+   delete p.activeBeforeArchive;
+   delete p.archivedAt;
+  }
+  result={row:product.row,code:product.code,restored:true};
  } else if(action==='patch-product'){
   const target=state.products.find(x=>x.row===N(input.row));if(!target)fail('Producto no encontrado.',404);
+  if(target.archivedAt)fail('Restaura el producto antes de editarlo.',409);
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
   for(const key of ['name','dimensions','price','colors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging'])target[key]=merged[key];
@@ -236,7 +266,9 @@ export function applyDatabaseAction(data,action,input={}){
   result={code:input.code,category};
  } else if(action==='variant'){
   const base=state.products.find(x=>x.code===input.baseCode&&!x.isVariant);if(!base)fail('Producto base no encontrado.',404);
+  if(base.active===false||base.archivedAt)fail('Restaura el producto antes de editar sus variantes.',409);
   let target=input.code?state.products.find(x=>x.code===input.code):null;
+  if(target?.archivedAt)fail('La variante fue eliminada del catálogo. Restaura primero el producto.',409);
   const code=target?.code||String(base.code).replace(/[^A-Za-z0-9_-]/g,'').slice(0,30)+'-V'+String(state.products.filter(x=>x.baseCode===base.code).length+1).padStart(2,'0');
   if(!target){target=newProduct(state,{...base,...input,name:base.name+' · '+input.label,code,dimensions:base.dimensions,magnets:base.magnets,extras:base.extras});state.products.push(target);}
   else{const replacement=newProduct({...state,products:state.products.filter(p=>p.code!==target.code)},{...target,...input,code},{editingCode:target.code});
