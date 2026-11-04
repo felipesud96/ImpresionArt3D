@@ -31,6 +31,12 @@ export async function postgresApi(req,res,pathname,{json,body}){
   if(!kind)fail('Sección no válida.',400);
   return json(res,200,{ok:true,record:await routeAct(kind,payload.data||{})});
  }
+ const productArchive=pathname.match(/^\/api\/catalog\/products\/(\d+)\/(archive|restore)$/);
+ if(productArchive&&req.method==='POST'){
+  const row=Number(productArchive[1]);
+  const action=productArchive[2]==='archive'?'archive-product':'restore-product';
+  return json(res,200,{ok:true,record:await routeAct(action,{row})});
+ }
  const patch=pathname.match(/^\/api\/items\/(products|orders|purchases)\/(\d+)$/);
  if(patch&&req.method==='PATCH'){
   const kind={products:'patch-product',orders:'patch-order',purchases:'patch-purchase'}[patch[1]];
