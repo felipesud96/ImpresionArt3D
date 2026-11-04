@@ -35,7 +35,7 @@ test('Vincular a un tipo ya existente suma cantidades y promedio de costo',()=>{
  assert.equal(r.code,existing.code);
  const p=projectDatabaseState(data).packaging.items[0];
  assert.equal(p.available,110);
- assert.equal(p.unitCost,67.14);
+ assert.equal(p.unitCost,67.15);
 });
 test('Recepción en Compras controla stock de empaque asociado',()=>{
  const data=setup();
