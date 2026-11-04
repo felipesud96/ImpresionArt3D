@@ -2,6 +2,7 @@
 import {readDatabase,changeDatabase} from './postgres-storage.js';
 import {projectDatabaseState,applyDatabaseAction,currentQuote} from './postgres-state.js';
 import {uploadProductImage} from './cloudinary.js';
+import {planProductImageUpload} from './product-image-upload.js';
 
 const fail=(message,status=404)=>{throw Object.assign(new Error(message),{status})};
 const routeAct=async(action,payload)=>{const x=await changeDatabase(data=>applyDatabaseAction(data,action,payload));return x.result;};
@@ -80,11 +81,15 @@ export async function postgresApi(req,res,pathname,{json,body}){
   return json(res,200,{ok:true,record:await routeAct('extras',await body(req))});
  }
  if(pathname==='/api/upload-image'&&req.method==='POST'){
-  const payload=await body(req),code=String(payload.productCode||'');
-  if(!code)fail('Ingresa el código del producto.',400);
-  const image=await uploadProductImage({dataUrl:payload.dataUrl,productCode:code});
-  await routeAct('upload-image',{code,...image});
-  return json(res,200,{ok:true,image});
+  const input=await body(req);
+  const {payload}=await readDatabase();
+  // Validar antes de contactar Cloudinary evita cargas costosas para SKUs incorrectos.
+  const plan=planProductImageUpload(payload.state?.products,input);
+  const image=await uploadProductImage({dataUrl:input.dataUrl,productCode:plan.code});
+  // Para un producto nuevo solo devolvemos la foto: el formulario la asociará
+  // cuando el usuario pulse «Guardar producto» y el registro realmente exista.
+  if(plan.attachToProduct)await routeAct('upload-image',{code:plan.code,...image});
+  return json(res,200,{ok:true,image,attached:plan.attachToProduct});
  }
  fail('Página no encontrada.');
 }
