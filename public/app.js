@@ -435,7 +435,7 @@ async function uploadCurrentProductImage(file){
  try{
   const dataUrl=await fileToDataURL(file);
   const response=await api('/api/upload-image',{method:'POST',data:{
-   productCode:code,dataUrl,attachToProduct:!isNew
+   productCode:code,dataUrl,attachToProduct:!isNew,...(!isNew?{productRow:Number(form.dataset.row)}:{})
   }});
   // Si se cerró este editor, no tocar campos de otro producto.
   if(!form.isConnected||$('#recordForm')!==form)return;
