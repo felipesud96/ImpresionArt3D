@@ -18,7 +18,7 @@ const uniqRows=list=>Math.max(5,...(list||[]).map(x=>N(x.row)))+1;
 const monthKey=source=>isoDate(source).slice(0,7);
 const inStock=(state,color)=>state.inventory.find(x=>x.color===color);
 const tariffFor=(data,date)=>activeElectricityTariff(data.energy?.tariffs||[],date+'T23:59:59Z');
-const priced=(data)=>N(data.energy?.averageWatts)>0 && Array.isArray(data.energy?.tariffs) && data.energy.tariffs.length>0;
+const priced=(data)=>{if(!(N(data.energy?.averageWatts)>0 && data.energy?.tariffs?.length))return false;try{tariffFor(data,dateChile());return true}catch{return false}};
 const roundPercent=(value)=>Math.round(value*100)/100;
 const summary=(month,state)=>{month.profitAfterPackaging=money(N(month.profit)-N(month.packagingCost));month.titheAfterPackaging=money(Math.max(0,month.profitAfterPackaging)*N(state.settings.tithePercent||.1));month.afterTitheAfterPackaging=money(month.profitAfterPackaging-month.titheAfterPackaging);month.tithe=money(Math.max(0,N(month.profit))*N(state.settings.tithePercent||.1));month.afterTithe=money(N(month.profit)-month.tithe);month.profitability=month.sales?month.profitAfterPackaging/(month.sales-month.vat||1):0};
 function monthRecord(state,date){
@@ -35,10 +35,19 @@ function monthRecord(state,date){
 function applyFinancial(state,order,direction){
  const m=monthRecord(state,order.date);m.sales=money(N(m.sales)+direction*N(order.gross));m.vat=money(N(m.vat)+direction*N(order.iva));m.production=money(N(m.production)+direction*N(order.cost));m.profit=money(N(m.profit)+direction*N(order.profit));m.packagingCost=money(N(m.packagingCost)+direction*N(order.packagingCost));summary(m,state);
 }
-function rebuildStock(state){
+function rebuildStock(state,data){
  for(const inv of state.inventory){
   const received=state.purchases.filter(x=>x.category==='Filamento'&&x.color===inv.color&&x.received);
   inv.purchases=money(received.reduce((a,x)=>a+N(x.grams),0));
+  // Promedio móvil: conserva el precio histórico de apertura y agrega únicamente compras nuevas.
+  const opening=data?.inventoryCostOpening?.[inv.color];
+  if(opening){
+   const recent=received.filter(x=>x.origin==='postgres');
+   const grams=recent.reduce((a,x)=>a+N(x.grams),0);
+   const cost=recent.reduce((a,x)=>a+N(x.total),0);
+   const baseGrams=N(opening.grams);
+   if(baseGrams+grams>0)inv.costPerGram=money((baseGrams*N(opening.clpPerGram)+cost)/(baseGrams+grams));
+  }
   inv.printed=0;inv.reserved=0;inv.waste=money((state.wasteLogs||[]).filter(x=>x.color===inv.color).reduce((a,x)=>a+N(x.grams),0));
   for(const order of state.sales){
    if(order.status==='Cancelado')continue;
@@ -106,12 +115,23 @@ export function projectDatabaseState(data){
  state.packaging||={enabled:true,items:[],purchases:[],assignments:[]};
  state.packaging.enabled=true;
  state.catalogCategories||=[...DEFAULT_CATEGORIES];
- rebuildStock(state);rebuildPackaging(state);recomputeGoal(state);calculateCurrentProductPrices(state,data);
+ rebuildStock(state,data);rebuildPackaging(state);recomputeGoal(state);calculateCurrentProductPrices(state,data);
  return businessInsights(state);
 }
 export function createImportedState(source){
  if(!Array.isArray(source?.products)||!Array.isArray(source?.sales)||!Array.isArray(source?.inventory)||!Array.isArray(source?.months))fail('La exportación no contiene los módulos necesarios.',400);
- return {state:structuredClone(source),energy:{averageWatts:null,tariffs:[]},lockedCosts:{},migration:{source:'Google Sheets',at:new Date().toISOString()},auditBaseline:structuredClone(source)};
+ const state=structuredClone(source);
+ state.extras||={enabled:true,payments:[],savings:[],expenses:[],cashByMonth:{}};
+ state.extras.savings||=[];
+ if(!state.extras.savings.length&&N(state.goal?.actualSaved)>N(state.goal?.initialSaved)){
+  state.extras.savings.push({type:'saving',id:'import-opening-savings',date:dateChile(),month:dateChile().slice(0,7),
+   amount:money(N(state.goal.actualSaved)-N(state.goal.initialSaved)),data:{kind:'Depósito',note:'Saldo anterior importado'}});
+ }
+ const inventoryCostOpening=Object.fromEntries(state.inventory.map(inv=>[inv.color,{
+  grams:N(inv.initial)+N(inv.purchases),clpPerGram:N(inv.costPerGram)
+ }]));
+ return {state,energy:{averageWatts:null,tariffs:[]},lockedCosts:{},inventoryCostOpening,
+  migration:{source:'Google Sheets',at:new Date().toISOString()},auditBaseline:structuredClone(source)};
 }
 function updatedGoal(state,input){
  for(const key of ['machine','price','initialSaved','estimatedMonthlySales','percent'])if(input[key]!==undefined){
@@ -119,8 +139,8 @@ function updatedGoal(state,input){
  }
  recomputeGoal(state);
 }
-function newProduct(state,input){
- const code=validateProductCode(input.code,state.products);
+function newProduct(state,input,{editingCode=null}={}){
+ const code=validateProductCode(input.code,state.products,editingCode);
  const colors=(input.colors||[]).filter(x=>x.color&&N(x.grams)>0);
  if(!colors.length||colors.length>3)fail('Registra de uno a tres colores con sus gramos.');
  if(new Set(colors.map(x=>x.color)).size!==colors.length)fail('No repitas colores.');
@@ -198,7 +218,7 @@ export function applyDatabaseAction(data,action,input={}){
  } else if(action==='patch-product'){
   const target=state.products.find(x=>x.row===N(input.row));if(!target)fail('Producto no encontrado.',404);
   validateProductCode(target.code,state.products,target.code);
-  const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code});
+  const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
   for(const key of ['name','dimensions','price','colors','grams','hours','magnets','extras','imageUrl','imagePublicId'])target[key]=merged[key];
   result={row:target.row};
  } else if(action==='category'){
@@ -212,13 +232,14 @@ export function applyDatabaseAction(data,action,input={}){
   let target=input.code?state.products.find(x=>x.code===input.code):null;
   const code=target?.code||String(base.code).replace(/[^A-Za-z0-9_-]/g,'').slice(0,30)+'-V'+String(state.products.filter(x=>x.baseCode===base.code).length+1).padStart(2,'0');
   if(!target){target=newProduct(state,{...base,...input,name:base.name+' · '+input.label,code,dimensions:base.dimensions,magnets:base.magnets,extras:base.extras});state.products.push(target);}
-  else{const replacement=newProduct({...state,products:state.products.filter(p=>p.code!==target.code)},{...target,...input,code});
+  else{const replacement=newProduct({...state,products:state.products.filter(p=>p.code!==target.code)},{...target,...input,code},{editingCode:target.code});
    for(const key of ['colors','grams','price','hours','unitCost'])if(key in replacement)target[key]=replacement[key];}
   Object.assign(target,{baseCode:base.code,isVariant:true,variantLabel:String(input.label||'Variante'),variantMode:input.mode==='FIJA'?'FIJA':'LIBRE',active:input.active!==false,category:base.category});
   result={code,baseCode:base.code};
  } else if(action==='create-order'){
   const {sale,quote:q}=validateOrder(state,input,data);
   if(!sale.client)fail('Ingresa el nombre del cliente.');
+  if(sale.status==='Cancelado')fail('No se puede crear un pedido directamente como cancelado.');
   state.sales.unshift(sale);applyFinancial(state,sale,1);
   if(Array.isArray(input.packaging)&&input.packaging.length)assignOrderPackaging(state,sale.row,input.packaging);
   data.lockedCosts||={};
@@ -240,7 +261,7 @@ export function applyDatabaseAction(data,action,input={}){
   const quantity=numeric(input.rolls,'cantidad');const total=numeric(input.total,'importe');
   const grams=category==='Filamento'?quantity*numeric(input.gramsPerRoll,'gramos por rollo'):0;
   if(category==='Filamento'&&!inStock(state,input.color))state.inventory.push({row:state.inventory.length+3,color:input.color,initial:0,costPerGram:total/grams,minimum:200});
-  const purchase={...input,row,category,received:!!input.received,rolls:quantity,total,grams,pricePerGram:grams?total/grams:0,paidQuotas:0,quotaBalance:total};
+  const purchase={...input,row,category,origin:'postgres',received:!!input.received,rolls:quantity,total,grams,pricePerGram:grams?total/grams:0,paidQuotas:0,quotaBalance:total};
   state.purchases.unshift(purchase);result={row};
  } else if(action==='patch-purchase'){
   const x=state.purchases.find(x=>x.row===N(input.row));if(!x)fail('Compra no encontrada.',404);
@@ -256,6 +277,7 @@ export function applyDatabaseAction(data,action,input={}){
   const name=String(input.name||'').trim();if(!name)fail('Escribe el nombre del empaque.');
   const code='PKG-'+String(state.packaging.items.length+1).padStart(3,'0');
   const item={code,name,minimum:N(input.minimum),initial:numeric(input.initial,'stock inicial',true),initialUnitCost:numeric(input.initialUnitCost,'costo inicial',true),active:true};
+  if(item.initial>0 && item.initialUnitCost<=0)fail('Indica el costo por unidad del stock inicial.');
   state.packaging.items.push(item);result={code};
  } else if(action==='package-purchase'){
   const item=state.packaging.items.find(x=>x.code===input.code);if(!item)fail('Empaque no registrado.');
@@ -303,7 +325,7 @@ export function applyDatabaseAction(data,action,input={}){
   const target=state.products.find(x=>x.code===input.code);if(!target)fail('Producto no encontrado.');
   target.imageUrl=String(input.imageUrl||'');target.imagePublicId=String(input.imagePublicId||'');result={code:target.code};
  } else fail('Acción desconocida.',404);
- rebuildStock(state);rebuildPackaging(state);recomputeGoal(state);
+ rebuildStock(state,data);rebuildPackaging(state);recomputeGoal(state);
  return result;
 }
 export function currentQuote(data,payload){
