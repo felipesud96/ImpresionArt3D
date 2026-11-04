@@ -1,6 +1,11 @@
 // Catálogo compacto y paginado. Categorías guardadas por producto base.
 export const MAIN_CATEGORIES=['Navidad','Juguetes','Templos','Iglesia','Decoración','Otros'];
 const PAGESIZE=12;
+// Diferencia comercial referencial: venta menos fabricación, sin IVA ni gastos no asignados.
+export function estimatedUnitGain(product){
+ const sale=Number(product?.price),cost=Number(product?.unitCost);
+ return Number.isFinite(sale)&&sale>0&&Number.isFinite(cost)&&cost>0?sale-cost:null;
+}
 const normalize=v=>String(v||'').toLocaleLowerCase('es-CL').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 export function browseCatalog(state,{query='',category='Todas',page=1,pageSize=PAGESIZE,favorites=[]}={}){
  const all=(state.products||[]).filter(p=>!p.isVariant);
@@ -40,6 +45,7 @@ export function compactCatalog(state,h){
        <span class="catalog-tile-name" title="${esc(p.name)}">${esc(p.name)}</span>
        <span class="catalog-tile-price">${clp(p.price)}</span>
        <span class="catalog-tile-cost">Costo ${p.unitCost>0?clp(p.unitCost):'sin cálculo'}</span>
+       <span class="catalog-tile-gain ${estimatedUnitGain(p)!==null&&estimatedUnitGain(p)<0?'negative':''}">Ganancia est. ${estimatedUnitGain(p)===null?'sin cálculo':clp(estimatedUnitGain(p))}</span>
        <span class="catalog-tile-category">${esc(p.category||'Sin categoría')}</span>
       </span>
     </button>
@@ -69,6 +75,7 @@ export function productDetail(state,code,h){
       <h3>${esc(p.name)}</h3><p>${esc(p.dimensions||'Sin medidas registradas')}</p>
       <div class="catalog-detail-price">${clp(p.price)} <small>precio de venta</small></div>
       <div class="catalog-detail-cost">Costo fabricación: <strong>${p.unitCost>0?clp(p.unitCost):'Sin cálculo'}</strong> / unidad</div>
+      <div class="catalog-detail-gain ${estimatedUnitGain(p)!==null&&estimatedUnitGain(p)<0?'negative':''}">Ganancia estimada: <strong>${estimatedUnitGain(p)===null?'Sin cálculo':clp(estimatedUnitGain(p))}</strong> / unidad</div>
       <button type="button" class="button small" data-detail-action="toggle-favorite" data-code="${esc(p.code)}">${favorites.includes(p.code)?'★ Quitar favorito':'☆ Marcar favorito'}</button>
     </div>
    </div>
@@ -92,6 +99,7 @@ export function productDetail(state,code,h){
         <div class="catalog-detail-variant-prices">
           <span>Venta <strong>${clp(v.price)}</strong></span>
           <span>Costo CLP <strong>${v.unitCost>0?clp(v.unitCost):'Sin cálculo'}</strong></span>
+          <span class="${estimatedUnitGain(v)!==null&&estimatedUnitGain(v)<0?'negative':'catalog-gain-positive'}">Ganancia estimada <strong>${estimatedUnitGain(v)===null?'Sin cálculo':clp(estimatedUnitGain(v))}</strong></span>
         </div>
         <div class="catalog-detail-variant-actions">
           <button class="button small primary" type="button" data-detail-action="quick-product-order" data-code="${esc(v.code)}">Pedido</button>
@@ -105,6 +113,6 @@ export function productDetail(state,code,h){
     <button class="button" type="button" data-detail-action="edit-product" data-row="${p.row}">Editar producto</button>
     <button class="button" type="button" data-detail-action="share-product" data-code="${esc(p.code)}">Compartir</button>
    </div>
-   <p class="catalog-cost-note">Los costos de fabricación provienen de tu Catálogo en Google Sheets. Si el cliente cambia el color, el costo final puede variar. No incluyen empaques, diezmo ni gastos no asignados.</p>
+   <p class="catalog-cost-note">Los costos de fabricación provienen de tu Catálogo en Google Sheets. Ganancia estimada = precio de venta menos costo de fabricación por unidad. No es utilidad neta: si el cliente cambia el color, el costo puede variar; no se han descontado IVA, empaques, diezmo ni otros gastos no asignados.</p>
  </section>`;
 }
