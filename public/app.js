@@ -362,7 +362,7 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
 
  if(kind==='product'||kind==='product-edit'){
  const p=kind==='product-edit'?state.products.find(x=>x.row===context.row):null;
- return {title:p?'Editar producto':'Nuevo producto',hint:p?'Los cambios de gramos o costos también pueden recalcular pedidos anteriores.':'Agrupa cada color junto a sus gramos, como en tu Catálogo.',form:`<div class="product-image-editor full"><div class="product-image-preview ${p?.imageUrl?'has-image':''}" id="imagePreview">${p?.imageUrl?`<img src="${esc(p.imageUrl)}" alt="${esc(p.name||'Producto')}">`:`${icon('package')}<span>Sin imagen</span>`}</div><input type="hidden" name="imageUrl" value="${esc(p?.imageUrl||'')}"><input type="hidden" name="imagePublicId" value="${esc(p?.imagePublicId||'')}"><input type="file" id="imageFile" accept="image/*" hidden><div class="image-actions"><button class="button" type="button" id="imageUploadBtn">${icon('plus')} Subir imagen</button><button class="button light" type="button" id="imageRemoveBtn">Quitar imagen</button></div><div class="hint" id="imageUploadState">La imagen se guardará de forma segura y se asociará a este producto.</div></div>${field('Código','code','text',{value:p?.code||'',required:true,readonly:!!p,placeholder:'Ej. ESFERA-01',hint:p?'Identificador de referencia. No se cambia para mantener vinculados pedidos y costos.':'Usa 2–42 caracteres: letras, números, guion (-) o guion bajo (_).'})}${field('Nombre del producto','name','text',{value:p?.name||'',required:true,placeholder:'Ej. Esfera navideña'})}${field('Medidas','dimensions','text',{value:p?.dimensions||'',placeholder:'Ej. 10 × 10 × 10 cm'})}${numberField('Precio de venta ($)','price',{value:p?.price||0,required:true,min:1,step:1,placeholder:'5000'})}<div class="form-section-title">Filamentos por unidad</div>${[0,1,2].map(i=>`${field('Color '+(i+1),'color'+i,'select',{optionsList:colors,value:p?.colors[i]?.color||''})}${numberField('Gramos '+(i+1),'grams'+i,{value:p?.colors[i]?.grams||'',placeholder:i?'Opcional':'Ej. 25',min:0,step:0.1})}`).join('')}<div class="form-summary" id="gramsSummary"><span>Gramos totales por unidad</span><strong>${amount(p?.grams||0)} g</strong></div><div class="form-section-title">Otros costos</div>${numberField('Horas de impresión','hours',{value:p?.hours||0,step:0.1})}${numberField('Imanes (unidades)','magnets',{value:p?.magnets||0,step:1})}${state.dataBackend==='postgres'?`${field('Empaque por unidad','packCode','select',{value:p?.defaultPackaging?.code||'',optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'})),hint:'Opcional. Se aplicará por cada unidad del producto.'})}${numberField('Unidades de empaque por producto','packQty',{value:p?.defaultPackaging?.quantityPerUnit||1,min:1,step:1})}`:numberField('Otros costos ($)','extras',{value:p?.extras||0,step:0.01,hint:'Insumos extra por unidad, distintos del filamento y los empaques.'})}${submitFooter(p?'Actualizar producto':'Guardar producto')}`};}
+ return {title:p?'Editar producto':'Nuevo producto',hint:p?'Los cambios de gramos o costos también pueden recalcular pedidos anteriores.':'Agrupa cada color junto a sus gramos, como en tu Catálogo.',form:`<div class="product-image-editor full"><div class="product-image-preview ${p?.imageUrl?'has-image':''}" id="imagePreview">${p?.imageUrl?`<img src="${esc(p.imageUrl)}" alt="${esc(p.name||'Producto')}">`:`${icon('package')}<span>Sin imagen</span>`}</div><input type="hidden" name="imageUrl" value="${esc(p?.imageUrl||'')}"><input type="hidden" name="imagePublicId" value="${esc(p?.imagePublicId||'')}"><input type="file" id="imageFile" accept="image/*" hidden><div class="image-actions"><button class="button" type="button" id="imageUploadBtn">${icon('plus')} Subir imagen</button><button class="button light" type="button" id="imageRemoveBtn">Quitar imagen</button></div><div class="hint" id="imageUploadState">Para un producto nuevo, sube la imagen y luego presiona Guardar producto. Si ya existe, puedes cambiar su foto aquí.</div></div>${field('Código','code','text',{value:p?.code||'',required:true,readonly:!!p,placeholder:'Ej. ESFERA-01',hint:p?'Identificador de referencia. No se cambia para mantener vinculados pedidos y costos.':'Usa 2–42 caracteres: letras, números, guion (-) o guion bajo (_).'})}${field('Nombre del producto','name','text',{value:p?.name||'',required:true,placeholder:'Ej. Esfera navideña'})}${field('Medidas','dimensions','text',{value:p?.dimensions||'',placeholder:'Ej. 10 × 10 × 10 cm'})}${numberField('Precio de venta ($)','price',{value:p?.price||0,required:true,min:1,step:1,placeholder:'5000'})}<div class="form-section-title">Filamentos por unidad</div>${[0,1,2].map(i=>`${field('Color '+(i+1),'color'+i,'select',{optionsList:colors,value:p?.colors[i]?.color||''})}${numberField('Gramos '+(i+1),'grams'+i,{value:p?.colors[i]?.grams||'',placeholder:i?'Opcional':'Ej. 25',min:0,step:0.1})}`).join('')}<div class="form-summary" id="gramsSummary"><span>Gramos totales por unidad</span><strong>${amount(p?.grams||0)} g</strong></div><div class="form-section-title">Otros costos</div>${numberField('Horas de impresión','hours',{value:p?.hours||0,step:0.1})}${numberField('Imanes (unidades)','magnets',{value:p?.magnets||0,step:1})}${state.dataBackend==='postgres'?`${field('Empaque por unidad','packCode','select',{value:p?.defaultPackaging?.code||'',optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'})),hint:'Opcional. Se aplicará por cada unidad del producto.'})}${numberField('Unidades de empaque por producto','packQty',{value:p?.defaultPackaging?.quantityPerUnit||1,min:1,step:1})}`:numberField('Otros costos ($)','extras',{value:p?.extras||0,step:0.01,hint:'Insumos extra por unidad, distintos del filamento y los empaques.'})}${submitFooter(p?'Actualizar producto':'Guardar producto')}`};}
  if(kind==='purchase-packaging-link'){
   const p=state.purchases.find(x=>x.row===Number(context.row));
   if(!p||p.category!=='Insumos')return {title:'Compra no encontrada',form:'<p>Selecciona una compra de Insumos válida.</p>'};
@@ -415,12 +415,53 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);$('#mo
 
 function renderImagePreview(url,name='Producto'){const box=$('#imagePreview');if(!box)return;box.classList.toggle('has-image',!!url);box.innerHTML=url?`<img src="${esc(url)}" alt="${esc(name)}">`:`${icon('package')}<span>Sin imagen</span>`;}
 function fileToDataURL(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('No se pudo leer la imagen.'));reader.readAsDataURL(file);});}
-async function uploadCurrentProductImage(file){const form=$('#recordForm');if(!form||!file)return;const code=String(form.elements.code?.value||'').trim().toUpperCase();if(!code){toast('Primero ingresa el código del producto.',true);return;}if(!file.type.startsWith('image/')){toast('Selecciona un archivo de imagen.',true);return;}if(file.size>4_500_000){toast('La imagen es demasiado pesada. Usa una menor a 4,5 MB.',true);return;}const stateEl=$('#imageUploadState');stateEl.textContent='Subiendo imagen…';try{const dataUrl=await fileToDataURL(file);const response=await api('/api/upload-image',{method:'POST',data:{productCode:code,dataUrl}});form.elements.imageUrl.value=response.image.imageUrl||'';form.elements.imagePublicId.value=response.image.imagePublicId||'';renderImagePreview(response.image.imageUrl,form.elements.name?.value||code);stateEl.textContent='Imagen cargada correctamente.';toast('Imagen subida correctamente.');}catch(e){stateEl.textContent=e.message;toast(e.message,true);}finally{const input=$('#imageFile');if(input)input.value='';}}
+async function uploadCurrentProductImage(file){
+ const form=$('#recordForm');
+ if(!form||!file||form.dataset.imageUploading==='true')return;
+ // No cambiar mayúsculas/minúsculas: los SKUs históricos deben coincidir exactamente.
+ const code=String(form.elements.code?.value||'').trim();
+ const isNew=form.dataset.kind==='product';
+ if(!code){toast('Primero ingresa el código del producto.',true);return;}
+ if(!String(file.type||'').startsWith('image/')){toast('Selecciona un archivo de imagen.',true);return;}
+ if(file.size>4_500_000){toast('La imagen es demasiado pesada. Usa una menor a 4,5 MB.',true);return;}
+ const stateEl=form.querySelector('#imageUploadState');
+ const uploadBtn=form.querySelector('#imageUploadBtn');
+ const saveBtn=form.querySelector('button[type="submit"]');
+ const removeBtn=form.querySelector('#imageRemoveBtn');
+ const fileInput=form.querySelector('#imageFile');
+ form.dataset.imageUploading='true';
+ for(const btn of [uploadBtn,saveBtn,removeBtn])if(btn)btn.disabled=true;
+ if(stateEl)stateEl.textContent='Subiendo imagen… No cierres el formulario.';
+ try{
+  const dataUrl=await fileToDataURL(file);
+  const response=await api('/api/upload-image',{method:'POST',data:{
+   productCode:code,dataUrl,attachToProduct:!isNew
+  }});
+  // Si se cerró este editor, no tocar campos de otro producto.
+  if(!form.isConnected||$('#recordForm')!==form)return;
+  form.elements.imageUrl.value=response.image.imageUrl||'';
+  form.elements.imagePublicId.value=response.image.imagePublicId||'';
+  renderImagePreview(response.image.imageUrl,form.elements.name?.value||code);
+  if(stateEl)stateEl.textContent=isNew
+   ?'Imagen cargada. Presiona Guardar producto para asociarla al nuevo producto.'
+   :'Imagen vinculada. Presiona Actualizar producto si también modificaste otros campos.';
+  toast(isNew?'Foto cargada. Guarda ahora el producto.':'Imagen subida correctamente.');
+ }catch(e){
+  if(form.isConnected&&$('#recordForm')===form){
+   if(stateEl)stateEl.textContent=e.message;
+   toast(e.message,true);
+  }
+ }finally{
+  delete form.dataset.imageUploading;
+  for(const btn of [uploadBtn,saveBtn,removeBtn])if(btn)btn.disabled=false;
+  if(fileInput)fileInput.value='';
+ }
+}
 function bindProductImageUpload(){const uploadBtn=$('#imageUploadBtn'),removeBtn=$('#imageRemoveBtn'),fileInput=$('#imageFile'),form=$('#recordForm');if(!form)return;uploadBtn?.addEventListener('click',()=>fileInput?.click());fileInput?.addEventListener('change',()=>uploadCurrentProductImage(fileInput.files?.[0]));removeBtn?.addEventListener('click',()=>{form.elements.imageUrl.value='';form.elements.imagePublicId.value='';renderImagePreview('',form.elements.name?.value||form.elements.code?.value||'Producto');const stateEl=$('#imageUploadState');if(stateEl)stateEl.textContent='La imagen se quitará al guardar el producto.';});form.elements.name?.addEventListener('input',()=>renderImagePreview(form.elements.imageUrl.value,form.elements.name.value||form.elements.code.value||'Producto'));}
 
 function orderPreview(){const f=$('#recordForm');if(!f)return;const p=state.products.find(x=>x.code===f.elements.code.value);if(!p)return;const qty=+f.elements.quantity.value||0;const select=f.elements;const productChanged=f.dataset.previewCode!==p.code;f.dataset.previewCode=p.code;for(let i=0;i<3;i++){const el=select['color'+(i+1)];if(el){el.parentElement.style.display=p.colors[i]?.grams>0?'':'none';if(productChanged)el.value=p.colors[i]?.color||'';el.disabled=p.variantMode==='FIJA';}}if(productChanged&&f.elements.price){f.elements.price.value=quotePreset?.code===p.code?quotePreset.unitPrice:p.price;if(quotePreset?.code===p.code){for(let j=0;j<3;j++){const e=select['color'+(j+1)];if(e&&quotePreset.colors?.[j])e.value=quotePreset.colors[j];}}}updateOrderSummary(f,{state,clp,amount,esc,percentage});}
 function closeModal(){document.body.classList.remove('modal-open');$('#modalRoot').innerHTML=''}
-async function submitForm(e){e.preventDefault();const f=e.currentTarget,k=f.dataset.kind,fd=new FormData(f),val=n=>String(fd.get(n)||''),num=n=>Number(fd.get(n)||0),check=n=>fd.has(n);
+async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dataset.imageUploading==='true')return toast('Espera a que termine de subir la imagen.',true);const k=f.dataset.kind,fd=new FormData(f),val=n=>String(fd.get(n)||''),num=n=>Number(fd.get(n)||0),check=n=>fd.has(n);
  if(k==='quote'){await calculateQuote(f);return;}
  const data={};let path='/api/items',method='POST';
  if(k==='purchase-packaging-link'){path='/api/packaging/link-purchase';Object.assign(data,{purchaseRow:Number(f.dataset.row),code:val('packagingCode'),name:val('packagingName'),units:num('packagingUnits')});}
