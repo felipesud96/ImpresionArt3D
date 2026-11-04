@@ -1,4 +1,5 @@
 import {productionPage,inventoryOverview,customersPage} from './boards.js';
+import {NAV,mobileNavigationGroups} from './navigation.js';
 import {searchResults} from './search.js';
 import {compactCatalog,productDetail} from './catalog.js';
 import {enhanceOrderWizard,updateOrderSummary,saveOrderDraft,clearOrderDraft} from './wizard.js';
@@ -35,7 +36,6 @@ const symbols={
 };
 const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${symbols[name]||symbols.package}</svg>`;
 document.querySelectorAll('[data-symbol]').forEach(e=>e.innerHTML=icon(e.dataset.symbol));
-const NAV=[['inicio','Inicio','home'],['pedidos','Pedidos','shopping'],['produccion','Producción','clock'],['catalogo','Catálogo','layers'],['inventario','Inventario','package'],['filamentos','Filamentos','droplet'],['empaques','Empaques','gift'],['clientes','Clientes','shopping'],['compras','Compras','wallet'],['finanzas','Finanzas','chart'],['ahorro','Ahorro','target'],['configuracion','Configuración','settings']];
 let state=null,csrf='',mode='demo',currentPage='inicio',filter='Todos',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1;
 const $=selector=>document.querySelector(selector);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,7 +59,7 @@ const productVisual=(product,className='product-visual')=>product?.imageUrl?`<di
 const sectionHref=k=>`href="#${k}"`;
 function toast(message,isError=false){const t=document.createElement('div');t.className='toast'+(isError?' error':'');t.innerHTML=`${icon(isError?'alert':'check')}<span>${esc(message)}</span>`;$('#toastRegion').append(t);setTimeout(()=>t.remove(),3800)}
 async function api(path,{method='GET',data}={}){const r=await fetch(path,{method,credentials:'same-origin',headers:{...(data?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':csrf}:{})},body:data?JSON.stringify(data):undefined});let result;try{result=await r.json()}catch{throw new Error('No se pudo leer la respuesta del servidor.')}if(!r.ok)throw new Error(result.error||'Error de conexión.');return result}
-async function init(){buildNav();globalSearchSetup();window.addEventListener('hashchange',()=>{currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');filter='Todos';search=pendingSearch||'';pendingSearch='';render()});$('#refreshBtn').addEventListener('click',()=>load(true));$('#loginForm').addEventListener('submit',login);document.querySelector('#quickFab')?.addEventListener('click',showQuick);try{const session=await api('/api/session');csrf=session.csrf;mode=session.mode;$('#loginRoot').hidden=true;await load()}catch(e){if(e.message.includes('Inicia sesión')){$('#loginRoot').hidden=false;$('#main').innerHTML='';}else{$('#main').innerHTML=`<div class="card panel-pad"><h2>No se pudo abrir ImpresionArt3D</h2><p class="subtle-note">${esc(e.message)}</p><button class="button primary" data-action="retry">Reintentar</button></div>`}}}
+async function init(){currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');buildNav();globalSearchSetup();window.addEventListener('hashchange',()=>{currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');filter='Todos';search=pendingSearch||'';pendingSearch='';render()});$('#refreshBtn').addEventListener('click',()=>load(true));$('#loginForm').addEventListener('submit',login);document.querySelector('#quickFab')?.addEventListener('click',showQuick);try{const session=await api('/api/session');csrf=session.csrf;mode=session.mode;$('#loginRoot').hidden=true;await load()}catch(e){if(e.message.includes('Inicia sesión')){$('#loginRoot').hidden=false;$('#main').innerHTML='';}else{$('#main').innerHTML=`<div class="card panel-pad"><h2>No se pudo abrir ImpresionArt3D</h2><p class="subtle-note">${esc(e.message)}</p><button class="button primary" data-action="retry">Reintentar</button></div>`}}}
 async function login(e){e.preventDefault();const fd=new FormData(e.target);$('#loginError').textContent='';try{const r=await api('/api/login',{method:'POST',data:{username:fd.get('username'),password:fd.get('password')}});csrf=r.csrf;mode='real';$('#loginRoot').hidden=true;await load();e.target.reset()}catch(err){$('#loginError').textContent=err.message}}
 async function load(force=false){const status=$('#syncStatus');status.classList.add('is-loading');status.innerHTML='<span class="sync-dot"></span> Actualizando';try{const s=await api(force?'/api/state?fresh=1':'/api/state');state=s;mode=s.mode;$('#demoBanner').hidden=(mode!=='demo');$('#sideMode').textContent=mode==='demo'?'Vista de demostración':'Conectado a Google Sheets';status.innerHTML='<span class="sync-dot"></span> Sincronizado';render()}catch(e){toast(e.message,true);if(!state)$('#main').innerHTML=`<div class="card panel-pad"><h2>No hay datos disponibles</h2><p class="subtle-note">${esc(e.message)}</p><button class="button" data-action="retry">Reintentar</button></div>`}finally{status.classList.remove('is-loading')}}
 async function mutation(path,method,data){if(busy)return null;busy=true;try{const result=await api(path,{method,data});await load();closeModal();toast('¡Guardado correctamente!');for(const w of (result.record?.warnings||[]))toast(w,true);return result}catch(e){toast(e.message,true);const x=$('#modalError');if(x)x.textContent=e.message;return null}finally{busy=false}}
@@ -113,8 +113,31 @@ function globalSearchSetup(){
  });
 }
 
-function buildNav(){const renderNav=(items,mobile)=>items.map(([route,label,symbol])=>`<a class="${mobile?'mobile-link':'nav-link'}" href="#${route}" data-nav="${route}">${icon(symbol)}<span>${label}</span></a>`).join('');$('#sideNav').innerHTML=renderNav(NAV,false);$('#mobileNav').innerHTML=renderNav(NAV.filter(([route])=>['inicio','pedidos','produccion','catalogo','inventario','clientes'].includes(route)),true)}
-function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';$('#currentSection').textContent=NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio';document.querySelectorAll('[data-nav]').forEach(n=>{n.classList.toggle('active',n.dataset.nav===currentPage);if(n.dataset.nav===currentPage)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,viewHelpers(),search),catalogo:catalog,inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=views[currentPage]();bindPage()}
+function buildNav(){
+ const renderNav=(items,mobile)=>items.map(([route,label,symbol])=>`<a class="${mobile?'mobile-link':'nav-link'}" href="#${route}" data-nav="${route}">${icon(symbol)}<span>${label}</span></a>`).join('');
+ const {primary}=mobileNavigationGroups();
+ $('#sideNav').innerHTML=renderNav(NAV,false);
+ $('#mobileNav').innerHTML=renderNav(primary,true)+`<button type="button" id="mobileMoreBtn" class="mobile-link" aria-label="Mostrar todas las secciones" aria-haspopup="dialog" aria-expanded="false">${icon('list')}<span>Más</span></button>`;
+ $('#mobileMoreBtn').addEventListener('click',showMoreNavigation);
+}
+function showMoreNavigation(){
+ hideQuick();
+ const root=$('#quickRoot');
+ if(!root)return;
+ const {more}=mobileNavigationGroups();
+ root.innerHTML=`<div class="quick-backdrop" id="mobileMoreBackdrop"><div class="quick-sheet" role="dialog" aria-modal="true" aria-label="Todas las secciones"><div class="quick-handle"></div><h2>Más secciones</h2><div class="quick-items">${more.map(([route,label,symbol])=>`<button type="button" data-mobile-route="${route}" ${route===currentPage?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span>${icon('chevron')}</button>`).join('')}</div><button class="button quick-cancel" id="mobileMoreClose">Cerrar</button></div></div>`;
+ root.querySelector('#mobileMoreBackdrop').addEventListener('click',e=>{if(e.target.id==='mobileMoreBackdrop')hideQuick()});
+ root.querySelector('#mobileMoreClose').addEventListener('click',hideQuick);
+ root.querySelectorAll('[data-mobile-route]').forEach(el=>el.addEventListener('click',()=>{
+  const route=el.dataset.mobileRoute;
+  hideQuick();location.hash=route;
+  if(currentPage===route)render();
+ }));
+ document.body.classList.add('quick-open');
+ $('#mobileMoreBtn').setAttribute('aria-expanded','true');
+ root.querySelector('[data-mobile-route]')?.focus();
+}
+function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const moreButton=$('#mobileMoreBtn');if(moreButton){const selected=mobileNavigationGroups().more.some(([route])=>route===currentPage);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio';document.querySelectorAll('[data-nav]').forEach(n=>{n.classList.toggle('active',n.dataset.nav===currentPage);if(n.dataset.nav===currentPage)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,viewHelpers(),search),catalogo:catalog,inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=views[currentPage]();bindPage()}
 function pageHead(title,sub,action=''){return `<div class="page-head"><div><div class="kicker">ImpresionArt3D / ${esc(currentPage)}</div><h1>${esc(title)}</h1><p class="page-subtitle">${esc(sub)}</p></div>${action?`<div class="head-actions">${action}</div>`:''}</div>`}
 function btn(label,action='new-order',symbol='plus',secondary=false){return `<button class="button ${secondary?'':'primary'}" data-action="${action}">${icon(symbol)}${esc(label)}</button>`}
 function metric(label,value,note,symbol,accent){return `<div class="card metric"><div class="metric-top"><span class="metric-label">${esc(label)}</span><span class="metric-icon ${accent||''}">${icon(symbol)}</span></div><div class="metric-value">${value}</div><div class="metric-note">${note}</div></div>`}
@@ -362,7 +385,7 @@ function showQuick(){const root=$('#quickRoot');if(!root)return;root.innerHTML=`
  root.querySelector('#quickCancel').addEventListener('click',hideQuick);
  root.querySelectorAll('[data-act]').forEach(el=>el.addEventListener('click',()=>{hideQuick();action(el.dataset.act)}));
  document.body.classList.add('quick-open');}
-function hideQuick(){const root=$('#quickRoot');if(root)root.innerHTML='';document.body.classList.remove('quick-open')}
+function hideQuick(){const root=$('#quickRoot');if(root)root.innerHTML='';document.body.classList.remove('quick-open');$('#mobileMoreBtn')?.setAttribute('aria-expanded','false')}
 async function activateExtras(){if(state.features?.extraStorage){toast('Ya está activado.');return}if(!confirm('Esto creará una pestaña privada y oculta «PiVe App» y conectará gastos y ahorro mensuales existentes al registro. Se conservarán los valores anteriores. ¿Continuar?'))return;
  await mutation('/api/extras/setup','POST',{});}
 function exportBackup(){if(!state)return;const safe={exportedAt:new Date().toISOString(),app:'ImpresionArt3D · PiVe',data:state};const file=new Blob([JSON.stringify(safe,null,2)],{type:'application/json'});const href=URL.createObjectURL(file),a=document.createElement('a');a.href=href;a.download='PiVe_respaldo_'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),2000);toast('Respaldo descargado. Guárdalo de forma privada.')}
