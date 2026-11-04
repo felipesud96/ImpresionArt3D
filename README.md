@@ -220,3 +220,16 @@ Esta versión añade:
 **Límites contables que siguen pendientes:** PiVe Costos guarda una *referencia* comercial al crear pedidos nuevos, no sustituye un libro mayor ni el FIFO histórico exacto. El Estado de Resultado de Google Sheets puede seguir recalculando pedidos antiguos; la conciliación fiscal y de IVA no está automatizada. Para un resultado contable certificado, hace falta una migración transaccional con costeo y conciliación. La aplicación sigue conectada a Google Sheets, no a PostgreSQL.
 
 **Seguridad:** primero probar con la planilla ImpresionArt3D - PRUEBAS en Render. Nunca subir JSON de Google ni claves de Cloudinary a GitHub.
+
+
+## Catálogo compacto y categorías (v0.7)
+
+En **Catálogo** la vista principal muestra tarjetas pequeñas con **imagen, nombre, precio de venta, costo en CLP y categoría**. Para evitar el desplazamiento infinito aparecen **12 productos por página**, con botones Anterior/Siguiente. Buscar acepta nombres, códigos y nombres de variantes.
+
+Los botones de categorías permiten filtrar por **Navidad, Juguetes, Templos, Iglesia, Decoración, Otros** y cualquier categoría personalizada. Los productos anteriores aparecen inicialmente en **Sin categoría**: esto es intencional para no clasificarlos sin confirmación del propietario.
+
+Para clasificar un producto, toca su tarjeta, escribe o elige una categoría y pulsa **Guardar**. También puedes crear una categoría nueva escribiendo su nombre. Sus variantes heredan automáticamente la misma categoría. Desde la ficha se pueden ver los gramos, colores, precios, costos en pesos chilenos, editar recetas, cotizar y crear pedidos.
+
+Los datos de clasificación quedan en la pestaña oculta **PiVe Categorías**, creada la primera vez que se clasifica un producto. No se modifican las fórmulas existentes en **Catálogo**, **Ventas** ni **Filamento**. Los filtros funcionan por navegador sin llamadas adicionales por cada tarjeta.
+
+Cuando Render despliega la nueva versión, la actualización de la caché de la aplicación permite verla en el celular.
