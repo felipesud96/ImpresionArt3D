@@ -442,10 +442,13 @@ async function uploadCurrentProductImage(file){
   form.elements.imageUrl.value=response.image.imageUrl||'';
   form.elements.imagePublicId.value=response.image.imagePublicId||'';
   renderImagePreview(response.image.imageUrl,form.elements.name?.value||code);
+  const attached=response.attached===true;
   if(stateEl)stateEl.textContent=isNew
    ?'Imagen cargada. Presiona Guardar producto para asociarla al nuevo producto.'
-   :'Imagen vinculada. Presiona Actualizar producto si también modificaste otros campos.';
-  toast(isNew?'Foto cargada. Guarda ahora el producto.':'Imagen subida correctamente.');
+   :attached
+    ?'Imagen vinculada. Presiona Actualizar producto si también modificaste otros campos.'
+    :'Imagen cargada. Presiona Actualizar producto para guardar la fotografía.';
+  toast(isNew?'Foto cargada. Guarda ahora el producto.':attached?'Imagen vinculada correctamente.':'Foto cargada. Actualiza el producto.');
  }catch(e){
   if(form.isConnected&&$('#recordForm')===form){
    if(stateEl)stateEl.textContent=e.message;
