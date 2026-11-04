@@ -1,16 +1,16 @@
 // Persistencia segura en Supabase/PostgreSQL mediante PostgREST (sin dependencia NPM).
-// El servidor usa service_role; nunca enviar este secreto al cliente ni registrarlo.
+// El servidor usa una clave secreta de Supabase; nunca enviarla al navegador ni registrarla.
 import {createHash} from 'node:crypto';
 const API=()=>String(process.env.SUPABASE_URL||'').replace(/\/$/,'');
-const KEY=()=>process.env.SUPABASE_SERVICE_ROLE_KEY||'';
+const KEY=()=>process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'';
 const fail=(message,status=503)=>{throw Object.assign(new Error(message),{status})};
 function configured(){
- if(!/^https:\/\/[a-z0-9.-]+$/i.test(API())||!KEY())fail('Configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Render.');
+ if(!/^https:\/\/[a-z0-9.-]+$/i.test(API())||!KEY())fail('Configura SUPABASE_URL y SUPABASE_SECRET_KEY en Render.');
 }
 async function req(method,query,{body,prefer}={}){
  configured();
  const response=await fetch(API()+'/rest/v1/pive_state'+query,{
-  method,headers:{apikey:KEY(),Authorization:'Bearer '+KEY(),'Content-Type':'application/json',
+  method,headers:{apikey:KEY(),...(KEY().startsWith('eyJ')?{Authorization:'Bearer '+KEY()}:{}),'Content-Type':'application/json',
    ...(prefer?{Prefer:prefer}:{})},body:body===undefined?undefined:JSON.stringify(body)
  });
  if(!response.ok){
