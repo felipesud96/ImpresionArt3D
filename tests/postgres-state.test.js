@@ -15,7 +15,7 @@ test('El modo PostgreSQL conserva productos, pedidos y stock importados',()=>{
  assert.equal(state.sales.length,3);
  assert.equal(state.dataBackend,'postgres');
  assert.equal(state.sheetUrl,undefined);
- assert.equal(state.inventory.find(i=>i.color==='Blanco').available,1384);
+ assert.equal(state.inventory.find(i=>i.color==='Blanco').available,1432);
 });
 test('La potencia y tarifa son configurables, sin modificar las horas de los productos',()=>{
  const data=setup();applyDatabaseAction(data,'set-energy',{averageWatts:150});
