@@ -100,7 +100,10 @@ function calculateCurrentProductPrices(state,data){
  for(const p of state.products){
   const cost=(p.colors||[]).reduce((sum,c)=>sum+N(c.grams)*N(inStock(state,c.color)?.costPerGram),0);
   p.filamentCost=money(cost);
-  p.unitCost=money(cost+(N(p.hours)>0?calculateElectricityCost({averageWatts:data.energy.averageWatts,hours:p.hours,clpPerKwh:tariff.clpPerKwh}).costClp:0));
+  p.electricityUnitCost=N(p.hours)>0?calculateElectricityCost({averageWatts:data.energy.averageWatts,hours:p.hours,clpPerKwh:tariff.clpPerKwh}).costClp:0;
+  const pkg=state.packaging.items.find(x=>x.code===p.defaultPackaging?.code);
+  p.packagingUnitCost=money(pkg?N(pkg.unitCost)*N(p.defaultPackaging?.quantityPerUnit):0);
+  p.unitCost=money(cost+p.electricityUnitCost+p.packagingUnitCost);
   p.profit=money(N(p.price)-p.unitCost);
   p.margin=p.price?p.profit/p.price:0;
   p.costIncomplete=!N(p.hours) || (p.colors||[]).some(c=>!N(inStock(state,c.color)?.costPerGram));
@@ -149,6 +152,10 @@ function newProduct(state,input,{editingCode=null}={}){
   price:numeric(input.price,'precio'),colors,grams:colors.reduce((sum,c)=>sum+N(c.grams),0),
   hours:numeric(input.hours,'horas de impresión',true),magnets:N(input.magnets),
   extras:N(input.extras),imageUrl:String(input.imageUrl||''),imagePublicId:String(input.imagePublicId||''),
+  defaultPackaging:input.defaultPackaging?.code?{
+   code:String(input.defaultPackaging.code),
+   quantityPerUnit:numeric(input.defaultPackaging.quantityPerUnit||1,'cantidad de empaque')
+  }:null,
   baseCode:code,variantLabel:'Principal · colores a elección',variantMode:'LIBRE',
   category:'Sin categoría',active:true,isVariant:false};
 }
@@ -159,7 +166,7 @@ function validateOrder(state,input,data){
  const quantity=numeric(input.quantity,'cantidad');if(!Number.isInteger(quantity))fail('Cantidad debe ser entera.');
  const actualColors=(product.colors||[]).filter(x=>N(x.grams)>0).map((c,i)=>({color:input.colors?.[i]||c.color,grams:N(c.grams)*quantity}));
  if(product.variantMode==='FIJA'&&actualColors.some((c,i)=>c.color!==product.colors[i].color))fail('La variante tiene colores fijos.');
- const q=quote(projectDatabaseState(data),{code:product.code,quantity,price:input.price,boleta:input.boleta,colors:actualColors.map(x=>x.color),packaging:input.packaging||[],hoursPerDay:10});
+ const q=currentQuote(data,{code:product.code,quantity,price:input.price,boleta:input.boleta,colors:actualColors.map(x=>x.color),packaging:input.packaging||[],hoursPerDay:10});
  const gross=q.gross,paid=input.payment==='Pagado'?gross:0;
  const sale={row:uniqRows(state.sales),date:displayDate(input.date||dateChile()),client:String(input.client||'').trim(),
   code:product.code,product:product.name,detail:String(input.detail||''),quantity,price:q.unitPrice,gross:q.gross,
@@ -218,7 +225,7 @@ export function applyDatabaseAction(data,action,input={}){
   const target=state.products.find(x=>x.row===N(input.row));if(!target)fail('Producto no encontrado.',404);
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
-  for(const key of ['name','dimensions','price','colors','grams','hours','magnets','extras','imageUrl','imagePublicId'])target[key]=merged[key];
+  for(const key of ['name','dimensions','price','colors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging'])target[key]=merged[key];
   result={row:target.row};
  } else if(action==='category'){
   const target=state.products.find(x=>x.code===input.code);if(!target)fail('Producto no encontrado.',404);
@@ -240,7 +247,7 @@ export function applyDatabaseAction(data,action,input={}){
   if(!sale.client)fail('Ingresa el nombre del cliente.');
   if(sale.status==='Cancelado')fail('No se puede crear un pedido directamente como cancelado.');
   state.sales.unshift(sale);applyFinancial(state,sale,1);
-  if(Array.isArray(input.packaging)&&input.packaging.length)assignOrderPackaging(state,sale.row,input.packaging);
+  if(q.packaging.length)assignOrderPackaging(state,sale.row,q.packaging.map(p=>({code:p.code,quantity:p.quantity})));
   data.lockedCosts||={};
   data.lockedCosts[sale.row]={cost:sale.cost+sale.packagingCost,createdAt:new Date().toISOString(),unitPrice:sale.price,quantity:sale.quantity,
    electricity:{averageWatts:data.energy.averageWatts,tariff:tariffFor(data,dateChile()),hoursPerUnit:state.products.find(p=>p.code===sale.code).hours}};
@@ -334,6 +341,15 @@ export function applyDatabaseAction(data,action,input={}){
 export function currentQuote(data,payload){
  if(!priced(data))fail('Configura potencia promedio y tarifa $/kWh en Configuración antes de cotizar.',409);
  const state=projectDatabaseState(data);
- const response=quote(state,payload);
+ const product=state.products.find(p=>p.code===payload.code);
+ if(!product)fail('Producto no encontrado.',404);
+ const explicit=Array.isArray(payload.packaging)?payload.packaging.filter(p=>p.code&&N(p.quantity)>0):[];
+ const defaultLines=product.defaultPackaging?.code?[{
+  code:product.defaultPackaging.code,quantity:N(product.defaultPackaging.quantityPerUnit)*N(payload.quantity)
+ }]:[];
+ const packaging=explicit.length?explicit:defaultLines;
+ // El cotizador suma el empaque aparte: se resta del costo visual para no contarlo dos veces.
+ for(const p of state.products)p.unitCost=money(N(p.unitCost)-N(p.packagingUnitCost));
+ const response=quote(state,{...payload,packaging});
  return {...response,pricing:priceGuidance(response,{targetMargin:payload.targetMargin??.35})};
 }
