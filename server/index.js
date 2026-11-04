@@ -15,6 +15,7 @@ import {readPackaging,packagingRecord,writePackagingRecord,withPackaging} from '
 import {quote} from './quote.js';
 import {businessInsights,priceGuidance} from './insights.js';
 import {readFrozenCosts,freezeCost,saveFrozenCost,withFrozenCosts} from './costs.js';
+import {validateProductCode} from './product-code.js';
 
 const PORT=Number(process.env.PORT||10000);
 const DEMO=(process.env.DEMO_MODE||'true').toLowerCase()==='true';
@@ -83,13 +84,10 @@ async function recordExtra(type,data,options,session){
  return appendExtra(type,data,options);
 }
 
-function isId(code){return /^[A-Za-z0-9_-]{2,42}$/.test(code)}
 function colorChoices(current){return current.inventory.map(x=>x.color)}
 function optionalNumber(v,label,max){return v===''||v==null?0:requireNumber(v,label,{allowZero:true,max})}
 function validateProduct(payload,current,{editingCode=null}={}){
- const code=ensureText(payload.code,'código',42).toUpperCase();if(!isId(code))throw error('El código solo admite letras, números y guiones.');
- if(current.products.some(x=>x.code.toUpperCase()===code && x.code!==editingCode))throw error('Ese código ya existe.',409);
- if(editingCode&&code!==String(editingCode).trim().toUpperCase())throw error('No se puede cambiar el código de un producto existente.');
+ const code=validateProductCode(payload.code,current.products,editingCode);
  const name=ensureText(payload.name,'nombre del producto',120),dimensions=ensureText(payload.dimensions||'','medidas',80,false);
  const colors=(payload.colors||[]).filter(x=>x&& (x.color||Number(x.grams)>0)).slice(0,3);
  if(!colors.length||colors.length>3)throw error('Ingresa entre 1 y 3 colores.');
