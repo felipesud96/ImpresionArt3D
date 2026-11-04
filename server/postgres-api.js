@@ -1,0 +1,81 @@
+// API de operación permanente contra PostgreSQL. No accede a Google Sheets.
+import {readDatabase,changeDatabase} from './postgres-storage.js';
+import {projectDatabaseState,applyDatabaseAction,currentQuote} from './postgres-state.js';
+import {uploadProductImage} from './cloudinary.js';
+
+const fail=(message,status=404)=>{throw Object.assign(new Error(message),{status})};
+const routeAct=async(action,payload)=>{const x=await changeDatabase(data=>applyDatabaseAction(data,action,payload));return x.result;};
+
+export async function postgresApi(req,res,pathname,{json,body}){
+ if(pathname==='/api/state'&&req.method==='GET'){
+  const {payload,revision}=await readDatabase();
+  return json(res,200,{...projectDatabaseState(payload),storageRevision:revision});
+ }
+ if(pathname==='/api/quote'&&req.method==='POST'){
+  const input=await body(req),{payload}=await readDatabase();
+  return json(res,200,currentQuote(payload,input));
+ }
+ if(pathname==='/api/settings/electricity'&&req.method==='POST'){
+  const input=await body(req);
+  const output=await routeAct('set-energy',input);
+  return json(res,200,{ok:true,record:output});
+ }
+ if(pathname==='/api/settings/electricity/tariffs'&&req.method==='POST'){
+  const input=await body(req);
+  const output=await routeAct('add-tariff',input);
+  return json(res,200,{ok:true,record:output});
+ }
+ if(pathname==='/api/items'&&req.method==='POST'){
+  const payload=await body(req);
+  const kind={products:'create-product',orders:'create-order',purchases:'create-purchase',waste:'waste'}[payload.kind];
+  if(!kind)fail('Sección no válida.',400);
+  return json(res,200,{ok:true,record:await routeAct(kind,payload.data||{})});
+ }
+ const patch=pathname.match(/^\/api\/items\/(products|orders|purchases)\/(\d+)$/);
+ if(patch&&req.method==='PATCH'){
+  const kind={products:'patch-product',orders:'patch-order',purchases:'patch-purchase'}[patch[1]];
+  return json(res,200,{ok:true,record:await routeAct(kind,{...(await body(req)),row:Number(patch[2])})});
+ }
+ const category=pathname.match(/^\/api\/categories\/products\/([^/]+)$/);
+ if(category&&req.method==='PATCH'){
+  const input=await body(req);
+  return json(res,200,{ok:true,category:await routeAct('category',{code:decodeURIComponent(category[1]),category:input.category})});
+ }
+ if(pathname==='/api/variants'&&req.method==='POST'){
+  return json(res,200,{ok:true,variant:await routeAct('variant',await body(req))});
+ }
+ const variant=pathname.match(/^\/api\/variants\/([^/]+)$/);
+ if(variant&&req.method==='PATCH'){
+  return json(res,200,{ok:true,variant:await routeAct('variant',{...(await body(req)),code:decodeURIComponent(variant[1])})});
+ }
+ if(pathname==='/api/packaging/items'&&req.method==='POST'){
+  return json(res,200,{ok:true,item:await routeAct('package-item',await body(req))});
+ }
+ if(pathname==='/api/packaging/purchases'&&req.method==='POST'){
+  return json(res,200,{ok:true,purchase:await routeAct('package-purchase',await body(req))});
+ }
+ const receive=pathname.match(/^\/api\/packaging\/purchases\/([^/]+)\/receive$/);
+ if(receive&&req.method==='PATCH'){
+  return json(res,200,{ok:true,purchase:await routeAct('package-receive',{id:receive[1]})});
+ }
+ const packageOrder=pathname.match(/^\/api\/packaging\/orders\/(\d+)$/);
+ if(packageOrder&&req.method==='PATCH'){
+  return json(res,200,{ok:true,assignment:await routeAct('package-order',{...(await body(req)),row:Number(packageOrder[1])})});
+ }
+ if(pathname==='/api/settings'&&req.method==='PATCH'){
+  return json(res,200,{ok:true,record:await routeAct('settings',await body(req))});
+ }
+ if(pathname==='/api/extras/setup'&&req.method==='POST')
+  return json(res,200,{ok:true,enabled:true,alreadyEnabled:true});
+ if(pathname==='/api/extras/entry'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('extras',await body(req))});
+ }
+ if(pathname==='/api/upload-image'&&req.method==='POST'){
+  const payload=await body(req),code=String(payload.productCode||'');
+  if(!code)fail('Ingresa el código del producto.',400);
+  const image=await uploadProductImage({dataUrl:payload.dataUrl,productCode:code});
+  await routeAct('upload-image',{code,...image});
+  return json(res,200,{ok:true,image});
+ }
+ fail('Página no encontrada.');
+}
