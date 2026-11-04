@@ -157,18 +157,23 @@ function variantSelectForForm(form){
 function catalog(){
  const q=search.toLowerCase();
  const list=baseProducts().filter(p=>[p.name,p.code,...state.products.filter(v=>v.baseCode===p.code).map(v=>v.variantLabel)].join(' ').toLowerCase().includes(q)).sort((a,b)=>Number(favoriteCodes.has(b.code))-Number(favoriteCodes.has(a.code)));
- return `${pageHead('Mis productos','Un producto puede tener varias combinaciones de colores y gramos.',btn('Nuevo producto','new-product'))}
+ return `${pageHead('Mis productos','Precio de venta y costo de fabricación por unidad, en CLP. Cada variante tiene su propio costo.',btn('Nuevo producto','new-product'))}
  <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar producto o variante" value="${esc(search)}"></div><small>${list.length} productos principales</small></div>
  <div class="product-grid">${list.map(p=>{
   const variants=state.products.filter(v=>v.isVariant&&v.baseCode===p.code);
   return `<article class="card product-card">${productVisual(p)}
    <div class="product-head"><div><button class="favorite-button ${favoriteCodes.has(p.code)?'is-favorite':''}" data-action="toggle-favorite" data-code="${esc(p.code)}" aria-label="${favoriteCodes.has(p.code)?'Quitar favorito':'Marcar favorito'}" title="Favorito">${favoriteCodes.has(p.code)?'★':'☆'}</button><strong>${esc(p.name)}</strong><small>${esc(p.code)} · ${esc(p.dimensions||'Sin medidas')}</small></div><div class="product-price">${clp(p.price)}</div></div>
    <div class="product-colors">${(p.colors||[]).map(c=>`<span class="color-tag">${dot(c.color)}${esc(c.color)} · ${amount(c.grams)} g</span>`).join('')}</div>
+   <div class="catalog-cost-summary" aria-label="Costo estimado por unidad en pesos chilenos">
+     <div><span>Costo de fabricación (CLP)</span><strong>${p.unitCost>0?clp(p.unitCost):'Sin cálculo'}</strong></div>
+     <div><span>Diferencia antes de IVA y otros gastos</span><strong>${p.unitCost>0?clp(p.price-p.unitCost):'—'}</strong></div>
+   </div>
    <div class="variant-title"><strong>Variantes disponibles</strong><span>${variants.length+1} recetas</span></div>
    <div class="variant-stack">
-    <div class="variant-item"><div><strong>${esc(p.variantLabel)}</strong><small>${p.variantMode==='FIJA'?'Colores fijos':'Colores a elección'} · ${amount(p.grams)} g</small></div><span class="variant-price">${clp(p.price)}</span></div>
-    ${variants.map(v=>`<div class="variant-item"><div><strong>${esc(v.variantLabel)}</strong><small>${v.variantMode==='FIJA'?'Colores fijos':'Colores a elección'} · ${amount(v.grams)} g${!v.active?' · Inactiva':''}</small></div><span class="variant-price">${clp(v.price)}</span><button class="button small" data-action="edit-variant" data-code="${esc(v.code)}">${icon('edit')}</button></div>`).join('')}
+    <div class="variant-item"><div><strong>${esc(p.variantLabel)}</strong><small>${p.variantMode==='FIJA'?'Colores fijos':'Colores a elección'} · ${amount(p.grams)} g</small></div><div class="variant-prices"><span>Venta ${clp(p.price)}</span><small>Costo ${p.unitCost>0?clp(p.unitCost):'sin cálculo'} CLP</small></div></div>
+    ${variants.map(v=>`<div class="variant-item"><div><strong>${esc(v.variantLabel)}</strong><small>${v.variantMode==='FIJA'?'Colores fijos':'Colores a elección'} · ${amount(v.grams)} g${!v.active?' · Inactiva':''}</small></div><div class="variant-prices"><span>Venta ${clp(v.price)}</span><small>Costo ${v.unitCost>0?clp(v.unitCost):'sin cálculo'} CLP</small></div><button class="button small" data-action="edit-variant" data-code="${esc(v.code)}">${icon('edit')}</button></div>`).join('')}
    </div>
+   <p class="catalog-cost-note">Costo referencial de producción según tu Catálogo de Google Sheets. Puede variar si el cliente elige otro color; no incluye empaque, diezmo ni gastos no asignados.</p>
    <div class="product-bottom"><button class="button small" data-action="quick-product-order" data-code="${esc(p.code)}">${icon('plus')} Pedido</button><button class="button small" data-action="quick-product-quote" data-code="${esc(p.code)}">${icon('calculator')} Cotizar</button><button class="button small" data-action="share-product" data-code="${esc(p.code)}">${icon('arrow')} Compartir</button><button class="button small" data-action="edit-product" data-row="${p.row}">${icon('edit')} Editar producto</button><button class="button small primary" data-action="new-variant" data-code="${esc(p.code)}">${icon('plus')} Nueva variante</button></div>
   </article>`}).join('')}</div>
  ${list.length?'':'<div class="card empty">No se encontraron productos.</div>'}`;
