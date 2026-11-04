@@ -84,3 +84,29 @@ test('Una tarifa futura no bloquea la pantalla de Configuración ni inventa un c
  assert.equal(projectDatabaseState(data).products.length,4);
  assert.throws(()=>currentQuote(data,{code:'DEMO-001',quantity:1,price:4500,colors:['Blanco','Dorado'],boleta:'No'}),/Configura potencia/);
 });
+
+test('Precio de producto incluye empaque predeterminado y no lo cuenta dos veces',()=>{
+ const data=setup();
+ applyDatabaseAction(data,'set-energy',{averageWatts:150});
+ applyDatabaseAction(data,'add-tariff',{effectiveFrom:'2026-11-01',clpPerKwh:200});
+ const pkg=applyDatabaseAction(data,'package-item',{name:'Bolsa',initial:10,initialUnitCost:80,minimum:0});
+ applyDatabaseAction(data,'create-product',{code:'ESFERA-RENO',name:'Esfera Reno',price:1500,
+  hours:1,colors:[{color:'Blanco',grams:6.8}],
+  defaultPackaging:{code:pkg.code,quantityPerUnit:1}});
+ const product=projectDatabaseState(data).products.find(p=>p.code==='ESFERA-RENO');
+ assert.equal(product.filamentCost,102);
+ assert.equal(product.packagingUnitCost,80);
+ assert.equal(product.electricityUnitCost,30);
+ assert.equal(product.unitCost,212);
+ const q=currentQuote(data,{code:product.code,quantity:2,price:1500,colors:['Blanco'],boleta:'No',hoursPerDay:10});
+ assert.equal(q.materialCost,204);
+ assert.equal(q.otherCost,60);
+ assert.equal(q.packagingCost,160);
+ assert.equal(q.cost,424);
+ const record=applyDatabaseAction(data,'create-order',{code:product.code,client:'Prueba',date:'2026-11-04',
+  quantity:2,price:1500,colors:['Blanco'],boleta:'No',status:'Por hacer',payment:'Pendiente'});
+ const newOrder=data.state.sales.find(s=>s.row===record.row);
+ assert.equal(newOrder.packagingCost,160);
+ assert.equal(data.lockedCosts[record.row].cost,424);
+ assert.equal(projectDatabaseState(data).packaging.items.find(x=>x.code===pkg.code).available,8);
+});
