@@ -202,7 +202,7 @@ function orders(){
     const visible=list.filter(x=>group.rows.includes(Number(x.row)));
     if(Number(o.row)!==Math.max(...visible.map(x=>Number(x.row))))return '';
     const members=group.rows.map(row=>state.sales.find(x=>Number(x.row)===Number(row))).filter(Boolean).sort((a,b)=>b.row-a.row);
-    return groupedOrderCard(group,members,{esc,clp,amount,pill,orderSelect,icon,extraStorage:state.features?.extraStorage});
+    return groupedOrderCard(group,members,{esc,clp,amount,pill,orderSelect,icon,dot,extraStorage:state.features?.extraStorage});
    }
    const wa=waUrl(o.phone),extra=state.features?.extraStorage;
    return `<article class="card order-card">${groupingOrders&&o.status!=='Cancelado'?`<label class="order-select-label"><input type="checkbox" data-select-order="${o.row}" ${selectedOrderRows.has(Number(o.row))?'checked':''}><span>Seleccionar pedido #${o.row-5}</span></label>`:''}<div class="order-card-head"><div><span class="eyebrow">Pedido #${o.row-5} · ${esc(dateDisplay(o.date))}</span><h3>${esc(o.product||o.code)}</h3><div class="muted">${esc(o.client)} · ${o.quantity} unidad${o.quantity===1?'':'es'}${o.variantLabel?' · '+esc(o.variantLabel):''}</div></div>${pill(o.status)}</div>
