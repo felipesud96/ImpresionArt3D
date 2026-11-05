@@ -5,6 +5,7 @@ import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {compactCatalog,productDetail} from './catalog.js';
 import {orderGroupingToolbar,groupedOrderCard} from './order-group-cards.js';
+import {sizeGroupWizardMarkup,bindSizeGroupWizard,readSizeGroupWizard} from './size-group-wizard.js';
 import {enhanceOrderWizard,updateOrderSummary,saveOrderDraft,clearOrderDraft} from './wizard.js';
 import {renderMultiOrderForm,bindMultiOrderForm,serializeMultiOrderForm,summarizeOrderItemColors,
  renderOrderPricingForm,bindOrderPricingForm,serializeOrderPricingForm} from './order-lines.js';
@@ -387,6 +388,11 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
     <p class="hint full">Estas observaciones no cambian precios, stock ni cobros.</p>
     ${submitFooter('Guardar observaciones')}`};
  }
+ if(kind==='group-size-wizard'){
+  return {title:'Agrupar productos por tamaño',
+   hint:'Une varios productos existentes que sean el mismo diseño, con medidas diferentes.',
+   form:sizeGroupWizardMarkup(state,{esc,field,numberField,submitFooter})};
+ }
  if(kind==='group-existing-size'){
   const base=state.products.find(p=>p.code===context.code&&!p.isVariant&&p.active!==false&&!p.archivedAt);
   if(!base)return {title:'Producto no encontrado',form:'<p>Vuelve al Catálogo.</p>'};
@@ -558,6 +564,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);$('#mo
  }else $('#recordForm').addEventListener('submit',submitForm);
  $('#recordForm').querySelector('[data-create-pack]')?.addEventListener('click',()=>{if(kind==='order')saveOrderDraft($('#recordForm'));openModal('packaging-item',{returnTo:kind==='packaging-purchase'?'packaging-purchase':'order'})});
  if(kind==='order-multi')bindMultiOrderForm($('#recordForm'),state,quotePreset||{},{esc,clp,amount});
+ if(kind==='group-size-wizard')bindSizeGroupWizard($('#recordForm'),state,esc);
  if(kind==='group-existing-size'){
   const form=$('#recordForm');
   form.elements.sourceCode.addEventListener('change',()=>{
@@ -650,6 +657,11 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
    const r=await mutation('/api/items','POST',{kind:'orders',data:payload});
    if(r){clearOrderDraft();quotePreset=null;}
   }catch(error){toast(error.message,true)}
+  return;
+ }
+ if(k==='group-size-wizard'){
+  try{const payload=readSizeGroupWizard(f);await mutation('/api/catalog/group-sizes','POST',payload)}
+  catch(error){toast(error.message,true);const x=$('#modalError');if(x)x.textContent=error.message}
   return;
  }
  if(k==='order-pricing'){
