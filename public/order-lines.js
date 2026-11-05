@@ -226,7 +226,8 @@ export function bindMultiOrderForm(form,state,preset={},h){
    }
   }
   cost=money(cost);
-  const shortages=[...grams].filter(([color,used])=>used>(Number(state.inventory.find(i=>i.color===color)?.available)||0)+0.001);
+   const originalColors=new Map((preset.originalColors||[]).map(c=>[c.color,Number(c.grams)||0]));
+   const shortages=[...grams].filter(([color,used])=>used>(Number(state.inventory.find(i=>i.color===color)?.available)||0)+(preset.editing?(originalColors.get(color)||0):0)+0.001);
   const bad=lines.some(l=>!l.valid);
   const formatted=lines.reduce((sum,l)=>sum+l.quantity,0);
   const totalGrams=[...grams.values()].reduce((sum,v)=>sum+v,0);
@@ -236,7 +237,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<div><small>Venta total</small><strong>'+clp(total.gross)+'</strong></div></div>'+
    '<div class="order-preview-finance"><span>Fabricación estimada '+clp(cost)+'</span><strong>Margen referencial '+clp(total.net-cost)+'</strong></div>'+
    (bad?'<p class="order-help-warning">Revisa la distribución de colores: debe sumar la cantidad de unidades.</p>':'')+
-   (shortages.length?'<p class="order-help-warning">Atención al stock: '+shortages.map(x=>esc(x[0])).join(', ')+'. Puedes revisar Filamentos antes de imprimir.</p>':'');
+    (shortages.length?'<p class="order-help-warning">Atención al stock: '+shortages.map(x=>esc(x[0])).join(', ')+'. Puedes revisar Filamentos antes de imprimir.</p>':'')+
+    (preset.editing?'<div class="order-edit-comparison">'+
+      '<div><small>Total anterior</small><strong>'+clp(preset.originalGross||0)+'</strong></div>'+
+      '<div><small>Nuevo total</small><strong>'+clp(total.gross)+'</strong></div>'+
+      '<div><small>Ya recibido</small><strong>'+clp(preset.alreadyPaid||0)+'</strong></div>'+
+      '<div><small>Nuevo saldo</small><strong>'+clp(Math.max(0,total.gross-(preset.alreadyPaid||0)))+'</strong></div></div>'+
+      (total.gross+0.01<(preset.alreadyPaid||0)?'<p class="order-help-warning">El nuevo total no puede ser menor que los pagos ya recibidos. Concilia la devolución antes de guardar.</p>':'')+
+      '<p class="order-small-help">Los costos de recetas antiguas sin cambios se conservarán. Los artículos nuevos usan costos actuales.</p>':'');
+   const submit=form.querySelector('[type=submit]');
+   if(submit)submit.disabled=bad||(preset.editing&&total.gross+0.01<(preset.alreadyPaid||0));
   add.disabled=mount.children.length>=maxItems;
  }
  function renumber(){
