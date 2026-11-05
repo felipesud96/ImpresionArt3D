@@ -6,6 +6,7 @@ import {priceGuidance,businessInsights} from './insights.js';
 import {calculateElectricityCost,activeElectricityTariff} from './cost-engine.js';
 import {validateProductCode} from './product-code.js';
 import {groupExistingProductsBySize,setGroupedProductSize,formatSizeCm} from './size-groups.js';
+import {groupOrders,ungroupOrders} from './order-groups.js';
 import {validateColorsFor} from '../public/color-options.js';
 import {linkPurchaseToPackaging,syncLinkedPurchaseReception} from './packaging-link.js';
 import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
@@ -337,6 +338,18 @@ export function applyDatabaseAction(data,action,input={}){
   const product=newProduct(state,input);state.products.push(product);result={row:product.row};
  } else if(action==='group-existing-sizes'){
   result=groupExistingProductsBySize(state,input);
+ } else if(action==='group-size-batch'){
+  const sources=Array.isArray(input.sources)?input.sources:[];
+  if(!sources.length||sources.length>20)fail('Selecciona entre 1 y 20 productos para agrupar por tamaño.');
+  if(new Set(sources.map(x=>x.code)).size!==sources.length)fail('Hay productos repetidos en la selección.');
+  // Agrupación atómica en una copia.
+  const trial=structuredClone(state);
+  const changes=sources.map(x=>groupExistingProductsBySize(trial,{
+   baseCode:input.baseCode,baseSizeCm:input.baseSizeCm,sourceCode:x.code,
+   sourceSizeCm:x.sizeCm,groupName:input.groupName
+  }));
+  state.products=trial.products;
+  result={baseCode:input.baseCode,grouped:changes.map(x=>x.sourceCode),count:changes.length};
  } else if(action==='archive-product'){
   const row=Number(input.row);
   if(!Number.isSafeInteger(row)||row<1)fail('Producto no válido.');
@@ -433,6 +446,10 @@ export function applyDatabaseAction(data,action,input={}){
     electricity:{averageWatts:data.energy.averageWatts,tariff:tariffFor(data,dateChile()),hoursPerUnit:state.products.find(p=>p.code===sale.code).hours}};
    result={row:sale.row};
   }
+ } else if(action==='group-orders'){
+  result=groupOrders(state,input);
+ } else if(action==='ungroup-orders'){
+  result=ungroupOrders(state,input);
  } else if(action==='patch-order-pricing'){
   const order=state.sales.find(x=>x.row===N(input.row));
   if(!order)fail('Pedido no encontrado.',404);
@@ -448,6 +465,10 @@ export function applyDatabaseAction(data,action,input={}){
    order.status=input.status;}
   if(input.payment!==undefined){if(!['Pendiente','Abono','Pagado'].includes(input.payment))fail('Estado de pago inválido.');order.payment=input.payment;}
   if(input.titheDone!==undefined)order.titheDone=Boolean(input.titheDone);
+  if(input.detail!==undefined){
+   if(typeof input.detail!=='string'||input.detail.length>3000)fail('Las observaciones deben tener un máximo de 3.000 caracteres.');
+   order.detail=input.detail.trim();
+  }
   result={row:order.row};
  } else if(action==='create-purchase'){
   const row=uniqRows(state.purchases),category=String(input.category||'');
