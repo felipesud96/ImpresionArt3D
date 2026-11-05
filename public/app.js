@@ -5,7 +5,7 @@ import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {compactCatalog,productDetail} from './catalog.js';
 import {enhanceOrderWizard,updateOrderSummary,saveOrderDraft,clearOrderDraft} from './wizard.js';
-import {renderMultiOrderForm,bindMultiOrderForm,serializeMultiOrderForm,
+import {renderMultiOrderForm,bindMultiOrderForm,serializeMultiOrderForm,summarizeOrderItemColors,
  renderOrderPricingForm,bindOrderPricingForm,serializeOrderPricingForm} from './order-lines.js';
 const symbols={
  home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/>',
@@ -196,13 +196,13 @@ function orders(){
  <div class="order-card-grid">${list.length?list.map(o=>{
    const wa=waUrl(o.phone),extra=state.features?.extraStorage;
    return `<article class="card order-card"><div class="order-card-head"><div><span class="eyebrow">Pedido #${o.row-5} · ${esc(dateDisplay(o.date))}</span><h3>${esc(o.product||o.code)}</h3><div class="muted">${esc(o.client)} · ${o.quantity} unidad${o.quantity===1?'':'es'}${o.variantLabel?' · '+esc(o.variantLabel):''}</div></div>${pill(o.status)}</div>
-   ${o.items?.length?`<div class="multi-order-summary"><strong>Productos del pedido</strong>${o.items.map(item=>`<div class="multi-order-summary-line"><span>${esc(item.product)} · ${amount(item.quantity)} un. × ${clp(item.unitPrice)}</span><strong>${clp(item.subtotal)}</strong></div>`).join('')}${o.rushFee>0?`<div class="multi-order-summary-line"><span>Recargo de urgencia ${o.urgencyNote?'· '+esc(o.urgencyNote):''}</span><strong>${clp(o.rushFee)}</strong></div>`:''}</div>`:''}
+   ${o.items?.length?`<div class="multi-order-summary order-items-detail"><strong>Detalle de productos y colores</strong>${summarizeOrderItemColors(o.items).map(item=>`<div class="order-item-detail-row"><div><strong>${esc(item.product)} · ${amount(item.quantity)} un.</strong><small>${item.colors?.length?item.colors.map(c=>amount(c.quantity)+' × '+esc(c.color)).join(' · '):esc(item.recipe||'Colores según receta')}</small><small>${amount(item.grams)} g estimados · ${clp(item.unitPrice)} c/u</small></div><strong>${clp(item.subtotal)}</strong></div>`).join('')}${o.rushFee>0?`<div class="multi-order-summary-line"><span>Recargo de urgencia ${o.urgencyNote?'· '+esc(o.urgencyNote):''}</span><strong>${clp(o.rushFee)}</strong></div>`:''}</div>`:''}
     <div class="order-costs"><div><small>Venta</small><strong>${clp(o.gross)}</strong></div><div><small>Ganancia estimada</small><strong>${clp(o.profitAfterPackaging??o.profit)}</strong></div><div><small>Filamento</small><strong>${amount(o.totalGrams)} g</strong></div></div>
    <div class="order-chips">${colorsSmall(o.colors)}${o.packaging?.length?`<span class="delivery-chip">${icon('gift')} ${o.packaging.map(x=>esc(x.name)+' ×'+x.quantity).join(', ')} · ${clp(o.packagingCost)}</span>`:''}${o.stockAlert&&o.stockAlert!=='OK'?pill(o.stockAlert):''}${o.delivery?`<span class="delivery-chip">${icon('calendar')} Entrega ${esc(dateDisplay(o.delivery))}</span>`:''}</div>
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
    <label>Pago${extra?`<div class="payment-indicator">${pill(o.payment)} <span>${o.paidAmount===null?'Abono sin monto':clp(o.paidAmount||0)+' recibido'}</span></div>`:orderSelect(o,'payment',['Pendiente','Abono','Pagado'])}</label></div>
    <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Cobrar ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
-   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&o.status!=='Cancelado'?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Empaque</button>
+   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&o.status!=='Cancelado'?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.length?' · '+o.packaging.reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
    <label class="tithe-mini"><input type="checkbox" data-tithe="${o.row}" ${o.titheDone?'checked':''} ${o.payment!=='Pagado'?'disabled':''}> Diezmo ${clp(o.tithe||0)} entregado</label></div>
    </article>`;
  }).join(''):'<div class="card empty">No hay pedidos con esos filtros. Puedes crear uno con el botón superior.</div>'}</div>`;
@@ -375,12 +375,12 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
  if(kind==='packaging-order'){
   const o=state.sales.find(x=>x.row===context.row),items=(state.packaging?.items||[]).filter(x=>x.active);
   if(!o)return {title:'Pedido no encontrado',form:'<p>Vuelve a la lista de pedidos.</p>'};
-  return {title:'Empaque del pedido #'+(o.row-5),hint:'Escoge las bolsas y cajas utilizadas para este pedido. Mientras esté pendiente se reservan; al marcarlo por entregar se descuentan del stock físico.',form:`
+  return {title:'Bolsas y cajas · Pedido #'+(o.row-5),hint:'Corrige cuántas bolsas y cajas realmente entregarás. El costo, la utilidad y el inventario se actualizan sin registrar una compra nueva.',form:`
    <div class="form-summary full"><span>${esc(o.product)}</span><strong>${esc(o.client)}</strong></div>
-   <div class="form-section-title">Empaques utilizados en todo el pedido</div>
-   ${[0,1,2].map(i=>`${field('Empaque '+(i+1),'packCode'+i,'select',{optionsList:items.map(x=>({value:x.code,label:x.name+' · '+amount(x.available+(o.packaging?.find(p=>p.code===x.code)?.quantity||0))+' libres'})),value:o.packaging?.[i]?.code||''})}${numberField('Unidades '+(i+1),'packQty'+i,{value:o.packaging?.[i]?.quantity||0,min:0,step:1,placeholder:i?'Opcional':'Ej. 1'})}`).join('')}
-   <div class="settings-note full">Si el pedido usa una caja y una bolsa, registra ambos. Si no utiliza empaque, deja las cantidades en 0 y guarda para liberar las reservas anteriores.</div>
-   ${submitFooter('Guardar empaques del pedido')}`};
+   <div class="order-pack-explainer full"><strong>${amount(o.quantity)} productos en el pedido</strong><p>Las bolsas no tienen que ser una por producto. Puedes entregar 4 productos en 1 bolsa o en 4 bolsas; registra la cantidad que usarás.</p><p>Asignadas actualmente: <strong>${o.packaging?.length?o.packaging.map(x=>amount(x.quantity)+' × '+esc(x.name)).join(' · '):'Ninguna'}</strong></p></div><div class="form-section-title">Bolsas y cajas asignadas</div>
+   ${[0,1,2].map(i=>`<div class="order-pack-entry full">${field('Tipo de empaque '+(i+1),'packCode'+i,'select',{optionsList:items.map(x=>({value:x.code,label:x.name+' · '+amount(x.available+(o.packaging?.find(p=>p.code===x.code)?.quantity||0))+' disponibles'})),value:o.packaging?.[i]?.code||''})}${numberField('Bolsas o cajas usadas','packQty'+i,{value:o.packaging?.[i]?.quantity||0,min:0,step:1,placeholder:i?'0':'Ej. 4'})}</div>`).join('')}
+   <div class="settings-note full">Ejemplo: si antes anotaste 1 bolsa y en realidad entregaste 4, cambia 1 por 4 y guarda. Solo se modifica este pedido. No cambian tus compras ni las 500 bolsas adquiridas.</div>
+   ${submitFooter('Actualizar bolsas del pedido')}`};
  }
 
  if(kind==='payment'){
@@ -424,7 +424,45 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
  if(kind==='quotas'){const p=state.purchases.find(x=>x.row===context.row);return {title:'Cuotas pagadas',hint:esc(p?.description),form:`${numberField('Número de cuotas pagadas','paidQuotas',{value:p?.paidQuotas||0,min:0,step:1,required:true,hint:`De un total de ${p?.quotas||0} cuotas.`})}<div class="form-summary"><span>Saldo actual</span><strong>${clp(p?.quotaBalance||0)}</strong></div>${submitFooter('Guardar cuotas')}`};}
  return {title:'Nuevo registro',form:''};
 }
-function openModal(kind,context={}){const conf=contentModal(kind,context);$('#modalRoot').innerHTML=`<div class="modal-overlay" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button class="close" data-modal-close aria-label="Cerrar">${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
+function enhanceProductEditor(form){
+ const grid=form.querySelector('.form-grid');
+ if(!grid)return;
+ const find=name=>form.querySelector('[name="'+name+'"]')?.closest('.field');
+ const build=(title,description,nodes)=>{
+  const section=document.createElement('section');section.className='product-form-section';
+  section.innerHTML='<div class="product-section-heading"><h3>'+title+'</h3><p>'+description+'</p></div>';
+  const body=document.createElement('div');body.className='product-section-fields';
+  nodes.filter(Boolean).forEach(node=>body.append(node));
+  section.append(body);grid.append(section);return section;
+ };
+ const image=grid.querySelector('.product-image-editor');
+ build('1. Información del producto','Fotografía, código, nombre y tamaño.',[
+  image,find('code'),find('name'),find('dimensions')
+ ]);
+ build('2. Precio de venta','Valor que utilizarás como sugerencia al crear pedidos.',[find('price')]);
+ const palette=grid.querySelector('.color-palette');
+ if(palette)build('3. Colores disponibles para vender','Estos son los colores que el cliente podrá seleccionar en sus pedidos.',[palette]);
+ const parts=recipe=>{};
+ const recipeRows=[];
+ for(let i=0;i<3;i++){
+  const color=find('color'+i),grams=find('grams'+i);
+  if(color||grams){
+   const row=document.createElement('div');row.className='product-recipe-row';
+   row.innerHTML='<strong>Parte '+(i+1)+'</strong>';
+   if(color)row.append(color);
+   if(grams)row.append(grams);
+   recipeRows.push(row);
+  }
+ }
+ build('4. Receta para calcular costo','Indica cuántos gramos consume cada parte de UNA unidad. No define cuántas unidades solicita el cliente.',[
+  ...recipeRows,grid.querySelector('#gramsSummary')
+ ]);
+ build('5. Tiempo y otros costos','Electricidad, imanes y empaque predeterminado por unidad.',[
+  find('hours'),find('magnets'),find('packCode'),find('packQty'),find('extras')
+ ]);
+ grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
+}
+function openModal(kind,context={}){const conf=contentModal(kind,context);$('#modalRoot').innerHTML=`<div class="modal-overlay" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':kind==='order-multi'?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button class="close" data-modal-close aria-label="Cerrar">${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
  if(kind==='catalog-detail'){
    const save=()=>{const category=$('#catalogDetailCategory')?.value||'';return mutation('/api/categories/products/'+encodeURIComponent(context.code),'PATCH',{category})};
    $('#recordForm').addEventListener('submit',e=>{e.preventDefault();save()});
@@ -454,7 +492,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);$('#mo
   form.elements.packagingUnits.addEventListener('input',update);
   update();
  }
- if(['product','product-edit','variant','variant-edit'].includes(kind)){$('#recordForm').querySelectorAll('input[name^="grams"]').forEach(el=>el.addEventListener('input',()=>{const f=$('#recordForm');let sum=0;for(let i=0;i<3;i++)sum+=+f.elements['grams'+i].value||0;$('#gramsSummary strong').textContent=amount(sum)+' g'}));if(kind==='product'||kind==='product-edit')bindProductImageUpload();}
+ if(['product','product-edit','variant','variant-edit'].includes(kind)){$('#recordForm').querySelectorAll('input[name^="grams"]').forEach(el=>el.addEventListener('input',()=>{const f=$('#recordForm');let sum=0;for(let i=0;i<3;i++)sum+=+f.elements['grams'+i].value||0;$('#gramsSummary strong').textContent=amount(sum)+' g'}));if(kind==='product'||kind==='product-edit'){enhanceProductEditor($('#recordForm'));bindProductImageUpload();}}
 }
 
 function renderImagePreview(url,name='Producto'){const box=$('#imagePreview');if(!box)return;box.classList.toggle('has-image',!!url);box.innerHTML=url?`<img src="${esc(url)}" alt="${esc(name)}">`:`${icon('package')}<span>Sin imagen</span>`;}
