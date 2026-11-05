@@ -20,7 +20,7 @@ export function crealityCloudCard({icon,esc,printerUrl=CREALITY_CLOUD_HOME}={}){
  const link=validateCrealityPanelUrl(printerUrl);
  return `<section class="card panel-pad creality-cloud-panel" aria-label="Acceso remoto a tu impresora Creality">
   <div class="section-head">
-   <h2>${icon('printer')} Mi impresora · ${esc(CREALITY_PRINTER_NAME)}</h2>
+   <h2>${icon('print')} Mi impresora · ${esc(CREALITY_PRINTER_NAME)}</h2>
    <span class="pill">Creality Cloud</span>
   </div>
   <p>Tu Ender-3 V3 KE ya está vinculada a Creality Cloud. Desde aquí puedes abrir su panel remoto sin usar un computador como puente.</p>
