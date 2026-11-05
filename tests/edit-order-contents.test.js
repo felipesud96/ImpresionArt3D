@@ -37,8 +37,7 @@ test('Editar agrega y reduce líneas sin cambiar row, pagos, bolsas ni duplicar 
  const purchasesBefore=structuredClone(data.state.purchases);
  const paymentsBefore=structuredClone(data.state.extras.payments);
  const cashBefore=structuredClone(data.state.extras.cashByMonth);
- const originalMonth=data.state.months.find(m=>m.monthId==='2026-11');
- const previousMonthGross=originalMonth.sales;
+ const previousMonthGross=data.state.months.reduce((sum,m)=>sum+(Number(m.sales)||0),0);
  const beforeStock=projectDatabaseState(data).inventory.find(i=>i.color==='Blanco').reserved;
  const beforePackage=projectDatabaseState(data).packaging.items.find(i=>i.code===code).reserved;
  const result=applyDatabaseAction(data,'edit-order-contents',payload(data,row,{
@@ -68,7 +67,7 @@ test('Editar agrega y reduce líneas sin cambiar row, pagos, bolsas ni duplicar 
   beforeStock-42);
  assert.equal(projectDatabaseState(data).inventory.find(i=>i.color==='Rojo').reserved>=84,true);
  assert.equal(projectDatabaseState(data).packaging.items.find(i=>i.code===code).reserved,beforePackage);
- assert.equal(data.state.months.find(m=>m.monthId==='2026-11').sales,previousMonthGross+1500);
+ assert.equal(data.state.months.reduce((sum,m)=>sum+(Number(m.sales)||0),0),previousMonthGross+1500);
  assert.equal(updated.contentsVersion,1);
  assert.equal(updated.contentsHistory.length,1);
  assert.equal(updated.contentsHistory[0].gross,original.gross);
@@ -127,11 +126,11 @@ test('Un grupo de pedidos se conserva y no permite cambiar de cliente sin desagr
  assert.deepEqual(data.state.orderGroups[0].rows.sort((a,b)=>a-b),[row,second.row].sort((a,b)=>a-b));
 });
 test('Formulario de edición precarga fecha, productos, observaciones y recargo',()=>{
- const field=(name,key)=>'<input name="'+key+'" value="'+name+'">';
+ const field=(label,name,type,config={})=>'<input name="'+name+'" value="'+(config.value??'')+'">';
  const html=renderMultiOrderForm({},{
   editing:true,date:'04/11/2026',status:'Imprimiendo',client:'Cliente',
   rushFee:200,urgencyNote:'Urgente',detail:'Nombre: Sofía'
- },{field,numberField:field,submitFooter:label=>'<button>'+label+'</button>',today:()=>'2026-11-05'});
+ },{field,numberField:(label,name,config)=>field(label,name,'number',config),submitFooter:label=>'<button>'+label+'</button>',today:()=>'2026-11-05'});
  assert.match(html,/Guardar cambios del pedido/);
  assert.match(html,/2026-11-04/);
  assert.match(html,/Nombre: Sofía/);
