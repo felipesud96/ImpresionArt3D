@@ -254,6 +254,127 @@ function validateMultiOrder(state,input,data){
  }))};
 }
 
+// Mantener el costo y consumo histórico de una combinación que ya existía.
+// Si el cliente cambia la cantidad, se escala su receta original. Solo las
+// líneas nuevas emplean los costos actuales. Evita recotizar pedidos antiguos.
+function originalOrderEntries(order){
+ if(Array.isArray(order.items)&&order.items.length)return order.items;
+ return [{code:order.code,quantity:order.quantity,unitPrice:order.price,
+   colors:order.colors||[],totalGrams:order.totalGrams,productionCost:order.cost,
+   hours:0,product:order.product}];
+}
+function orderRecipeKey(item){
+ return JSON.stringify([item.code,(item.colors||[]).map(c=>c.color)]);
+}
+function keepPriorLineCosts(previous,next){
+ const originals=new Map();
+ for(const old of originalOrderEntries(previous)){
+  const key=orderRecipeKey(old),qty=N(old.quantity);
+  if(qty<=0)continue;
+  if(!originals.has(key))originals.set(key,{quantity:0,cost:0,hours:0,grams:new Map()});
+  const entry=originals.get(key);
+  entry.quantity+=qty;entry.cost+=N(old.productionCost);
+  entry.hours+=N(old.hours);
+  for(const c of old.colors||[])
+   entry.grams.set(c.color,N(entry.grams.get(c.color))+N(c.grams));
+ }
+ for(const item of next.items){
+  const old=originals.get(orderRecipeKey(item));
+  if(!old||old.quantity<=0)continue;
+  const multiplier=N(item.quantity)/old.quantity;
+  item.productionCost=money(old.cost*multiplier);
+  item.hours=money(old.hours*multiplier);
+  item.colors=[...old.grams.entries()].map(([color,grams])=>({color,grams:money(grams*multiplier)}));
+  item.totalGrams=money(item.colors.reduce((s,c)=>s+N(c.grams),0));
+ }
+ const grouped=new Map();
+ next.cost=money(next.items.reduce((sum,item)=>sum+N(item.productionCost),0));
+ next.totalGrams=money(next.items.reduce((sum,item)=>sum+N(item.totalGrams),0));
+ for(const item of next.items)for(const c of item.colors||[])
+  grouped.set(c.color,money(N(grouped.get(c.color))+N(c.grams)));
+ next.colors=[...grouped.entries()].map(([color,grams])=>({color,grams}));
+ next.unitCost=next.quantity?money(next.cost/next.quantity):0;
+ next.profit=money(next.net-next.cost);
+ next.profitLocked=next.profit;
+ next.margin=next.net?next.profit/next.net:0;
+}
+// No se crean pagos ni pedidos nuevos. El registro original mantiene su ID,
+// los abonos, la bolsa asignada y su estado de producción.
+function editOrderContents(data,input){
+ const state=data.state,row=Number(input.row);
+ const original=state.sales.find(o=>Number(o.row)===row);
+ if(!original)fail('Pedido no encontrado.',404);
+ if(!['Por hacer','Imprimiendo'].includes(original.status))
+  fail('Solo puedes cambiar productos y cantidades antes de terminar la impresión. Para un pedido impreso o entregado, registra un pedido adicional y agrúpalos.',409);
+ if(original.titheDone)fail('El diezmo ya figura como entregado. Revisa la conciliación antes de cambiar este pedido.',409);
+ if(original.paidAmount===null||!Number.isFinite(Number(original.paidAmount)))
+  fail('Concilia primero los pagos históricos del pedido.',409);
+ if(original.payment==='Pagado'&&N(original.paidAmount)<N(original.gross)-.01)
+  fail('El pedido figura pagado, pero el monto recibido no está conciliado.',409);
+ if(Number(input.expectedVersion)!==N(original.contentsVersion)
+   ||Number(input.expectedGross)!==N(original.gross)
+   ||Number(input.expectedPaid)!==N(original.paidAmount)
+   ||String(input.expectedStatus)!==String(original.status))
+  fail('Este pedido cambió desde que abriste el editor. Cierra y vuelve a abrirlo para evitar sobrescribir cambios.',409);
+ const client=String(input.client||'').trim();
+ if(!client||client.length>150)fail('Ingresa un cliente válido (máximo 150 caracteres).');
+ if((state.orderGroups||[]).some(g=>g.rows.includes(row))&&
+    client.toLocaleLowerCase('es-CL')!==String(original.client).trim().toLocaleLowerCase('es-CL'))
+  fail('Para cambiar el cliente, desagrupa primero este pedido.',409);
+ if(typeof input.detail!=='string'||input.detail.length>3000)fail('Observaciones: máximo 3.000 caracteres.');
+ // Quitar temporalmente el pedido antiguo al cotizar libera sus reservas.
+ const trial=structuredClone(data);
+ trial.state.sales=trial.state.sales.filter(o=>Number(o.row)!==row);
+ // El empaque existente se conserva. No se asigna de nuevo el empaque
+ // predeterminado del catálogo ni se contabiliza otra compra.
+ for(const product of trial.state.products)product.defaultPackaging=null;
+ const next=validateMultiOrder(trial.state,{
+  ...input,boleta:original.boleta,date:isoDate(original.date),
+  status:original.status,payment:'Pendiente',packaging:[]
+ },trial).sale;
+ const paid=N(original.paidAmount);
+ if(next.gross+0.01<paid)
+  fail('El nuevo total ('+Math.round(next.gross)+' CLP) sería menor que lo ya pagado ('+
+    Math.round(paid)+' CLP). Registra o concilia la devolución antes de reducir el pedido.',409);
+ // Conservar valores históricos de recetas que no han cambiado de color/código.
+ keepPriorLineCosts(original,next);
+ const preserved=structuredClone(original);
+ const packageCost=N(original.packagingCost);
+ next.packaging=structuredClone(original.packaging||[]);
+ next.packagingCost=packageCost;
+ next.profitAfterPackaging=money(next.profit-packageCost);
+ next.tithe=money(Math.max(0,next.profit)*N(state.settings.tithePercent||.1));
+ next.titheAfterPackaging=money(Math.max(0,next.profitAfterPackaging)*N(state.settings.tithePercent||.1));
+ next.date=original.date;next.row=row;next.status=original.status;next.boleta=original.boleta;
+ next.paidAmount=paid;next.balance=Math.max(0,money(next.gross-paid));
+ next.payment=next.balance<.01?'Pagado':paid>0?'Abono':'Pendiente';
+ next.paymentInferred=original.paymentInferred;
+ next.titheDone=original.titheDone;
+ next.costFrozen=true;
+ next.contentsVersion=N(original.contentsVersion)+1;
+ next.contentsHistory=[...(original.contentsHistory||[]),{
+  changedAt:new Date().toISOString(),gross:original.gross,cost:original.cost,
+  quantity:original.quantity,items:structuredClone(originalOrderEntries(original)),
+  detail:original.detail||'',client:original.client
+ }].slice(-30);
+ next.priceHistory=original.priceHistory||[];
+ const costSnapshot=structuredClone(data.lockedCosts?.[row]||null);
+ applyFinancial(state,preserved,-1);
+ Object.assign(original,next);
+ applyFinancial(state,original,1);
+ data.lockedCosts||={};
+ data.lockedCosts[row]={
+  cost:money(next.cost+packageCost),createdAt:costSnapshot?.createdAt||new Date().toISOString(),
+  revisedAt:new Date().toISOString(),quantity:next.quantity,totalPrice:next.gross,
+  original:costSnapshot?.original??costSnapshot,
+  items:next.items.map(item=>({code:item.code,quantity:item.quantity,
+   unitPrice:item.unitPrice,colors:item.colors,cost:item.productionCost,hours:item.hours})),
+  electricity:costSnapshot?.electricity||{averageWatts:data.energy?.averageWatts}
+ };
+ return {row,gross:next.gross,quantity:next.quantity,balance:next.balance,
+  itemCount:next.items.length,contentsVersion:next.contentsVersion};
+}
+
 function changeOrderPricing(state,order,input){
  if(order.status==='Cancelado')fail('No se pueden modificar precios de un pedido cancelado.',409);
  if(order.titheDone)fail('Este pedido tiene el diezmo marcado como entregado. Revisa su conciliación antes de modificar precios.',409);
@@ -450,6 +571,8 @@ export function applyDatabaseAction(data,action,input={}){
   result=groupOrders(state,input);
  } else if(action==='ungroup-orders'){
   result=ungroupOrders(state,input);
+ } else if(action==='edit-order-contents'){
+  result=editOrderContents(data,input);
  } else if(action==='patch-order-pricing'){
   const order=state.sales.find(x=>x.row===N(input.row));
   if(!order)fail('Pedido no encontrado.',404);
