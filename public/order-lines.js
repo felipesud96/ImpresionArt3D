@@ -1,6 +1,7 @@
 // Formularios de pedidos con múltiples productos y precios acordados.
 // El Catálogo solo aporta valores predeterminados; los pedidos guardan el precio real.
 import {selectableColorsFor} from './color-options.js';
+import {optionalSupplyFor} from './optional-supply.js';
 const num=value=>Number(value);
 const money=value=>Math.round((num(value)+Number.EPSILON)*100)/100;
 export function orderTotal(lines,rushFee=0,boleta='No',ivaRate=.19){
@@ -42,10 +43,10 @@ export function summarizeOrderItemColors(items=[]){
   const colors=Array.isArray(item.colors)?item.colors.filter(c=>c.color):[];
   const unitPrice=Number(item.unitPrice)||0;
   const mono=colors.length===1;
-  const key=[item.code,unitPrice,mono?'one':JSON.stringify(colors.map(c=>c.color))].join('::');
+  const key=[item.code,unitPrice,mono?'one':JSON.stringify(colors.map(c=>c.color)),item.optionalSupply?.units||0].join('::');
   if(!groups.has(key))groups.set(key,{
    product:item.product||item.code,code:item.code,unitPrice,quantity:0,subtotal:0,grams:0,
-   colors:[],mono
+   colors:[],mono,optionalSupply:item.optionalSupply||null
   });
   const group=groups.get(key);
   group.quantity+=Number(item.quantity)||0;
@@ -114,11 +115,12 @@ export function bindMultiOrderForm(form,state,preset={},h){
  const inputMarkup=(role,label,value,min,step)=>'<label class="field"><span>'+label+'</span><input data-role="'+role+'" type="number" required min="'+min+'" step="'+step+'" value="'+esc(value)+'"></label>';
  const getProduct=row=>all.find(p=>p.code===row.querySelector('[data-role=code]')?.value);
  const recipe=p=>(p?.colors||[]).filter(c=>num(c.grams)>0);
+ const extraFor=row=>optionalSupplyFor(getProduct(row),state.products);
  const choices=row=>selectableColorsFor(getProduct(row),state.products,state.inventory);
  const colorMode=row=>row.querySelector('[data-role=color-mode]:checked')?.value||'same';
  const splitEntries=row=>[...row.querySelectorAll('.multi-color-entry')].map(e=>({
   color:e.querySelector('[data-role=split-color]').value,
-  quantity:num(e.querySelector('[data-role=split-qty]').value)
+  quantity:num(e.querySelector('[data-role=split-qty]').value),addOnUnits:num(e.querySelector('[data-role=split-addon]')?.value||0)
  }));
  const selectedColors=row=>[...row.querySelectorAll('[data-color-index]')].map(e=>e.value);
  const plural=(count,color)=>amount(count)+' '+color+(count===1?'':'');
@@ -128,11 +130,13 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const used=new Set(splitEntries(row).map(e=>e.color));
   const next=palette.find(c=>!used.has(c))||palette[0];
   const chosen=palette.includes(presetColor)?presetColor:next;
+  const opt=extraFor(row);
   const child=document.createElement('div');
   child.className='multi-color-entry';
   child.innerHTML='<label class="field"><span>Color</span><select data-role="split-color" aria-label="Color del grupo">'+
    palette.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></label>'+
    inputMarkup('split-qty','Unidades',presetQty,1,1)+
+   (opt?'<label class="field"><span>Con '+esc(opt.label.toLowerCase())+'</span><input type="number" data-role="split-addon" min="0" max="'+esc(presetQty)+'" step="1" value="0"></label>':'')+
    '<button class="button small" type="button" data-remove-color aria-label="Quitar este grupo de color">Quitar</button>';
   holder.append(child);
   child.querySelector('[data-role=split-color]').value=chosen;
@@ -144,6 +148,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
  }
  function displayColors(row,requested=[]){
   const p=getProduct(row),parts=recipe(p),palette=choices(row);
+  const opt=extraFor(row);
   const holder=row.querySelector('.multi-order-colors');
   holder.innerHTML=parts.map((part,i)=>{
    const selected=palette.includes(requested[i])?requested[i]:palette.includes(part.color)?part.color:palette[0]||part.color;
@@ -162,6 +167,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
   });
   row.querySelector('.multi-order-reference').textContent='Precio de Catálogo: '+clp(p.price)+' por unidad · '+amount(p.grams)+' g/un.';
   row.querySelector('.multi-color-entries').innerHTML='';
+  const section=row.querySelector('.order-optional-supply');
+  section.hidden=!opt;
+  if(opt){
+   const material=state.packaging?.items?.find(x=>x.code===opt.code);
+   row.querySelector('.order-optional-name').textContent=opt.label;
+   row.querySelector('.order-optional-description').textContent=
+    'Agrega '+clp(opt.pricePerSelection)+' por unidad y consume '+amount(opt.unitsPerSelection)+
+    ' unidad(es) de '+(material?.name||'insumo')+'. Si no lo lleva, indica cero.';
+  }
+  row.querySelector('[data-role=addon-qty]').value=0;
   row.querySelector('.order-allowed-colors').textContent=palette.length
    ?'Colores permitidos en el Catálogo: '+palette.join(', ')
    :'Este producto no tiene colores disponibles. Revisa su paleta en el Catálogo.';
@@ -176,7 +191,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const entries=splitEntries(row),assigned=entries.reduce((sum,e)=>sum+(Number.isFinite(e.quantity)?e.quantity:0),0);
   const expected=Number(row.querySelector('[data-role=quantity]').value)||0;
   const distinct=entries.every((e,i)=>entries.findIndex(other=>other.color===e.color)===i);
-  const valid=assigned===expected&&distinct&&entries.every(e=>Number.isSafeInteger(e.quantity)&&e.quantity>0);
+  const valid=assigned===expected&&distinct&&entries.every(e=>Number.isSafeInteger(e.quantity)&&e.quantity>0&&Number.isSafeInteger(e.addOnUnits)&&e.addOnUnits>=0&&e.addOnUnits<=e.quantity);
   counter.textContent='Asignadas: '+assigned+' de '+expected+' unidades'+(valid?' ✓':assigned<expected?' · faltan '+(expected-assigned):assigned>expected?' · sobran '+(assigned-expected):' · revisa los colores');
   if(!distinct)counter.textContent+=' · color repetido';
   counter.classList.toggle('neg',!valid);
@@ -187,10 +202,13 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const mixed=colorMode(row)==='mixed';
   row.querySelector('.multi-color-distribution').hidden=!mixed;
   row.querySelector('.multi-order-colors').hidden=mixed;
+  row.querySelector('.order-addon-same').hidden=mixed;
+  row.querySelector('.order-addon-mixed').hidden=!mixed;
   if(mixed&&!row.querySelector('.multi-color-entries').children.length){
    appendSplitRow(row,choices(row)[0],Math.max(1,num(row.querySelector('[data-role=quantity]').value)||1));
   }
   row.querySelectorAll('.multi-color-distribution input,.multi-color-distribution select').forEach(el=>el.disabled=!mixed);
+  row.querySelector('[data-role=addon-qty]').disabled=mixed||!extraFor(row);
   updateCounter(row);
  }
  function lineParts(row){
@@ -200,6 +218,18 @@ export function bindMultiOrderForm(form,state,preset={},h){
    return splitEntries(row).filter(x=>x.quantity>0).map(e=>({color:e.color,grams:e.quantity*num(recipe(p)[0]?.grams),quantity:e.quantity}));
   return selectedColors(row).map((color,i)=>({color,grams:q*num(recipe(p)[i]?.grams),quantity:q}));
  }
+ function countAddOns(row){
+  const opt=extraFor(row);
+  if(!opt)return {units:0,surcharge:0,cost:0,valid:true};
+  const total=Number(row.querySelector('[data-role=quantity]').value)||0;
+  const units=colorMode(row)==='mixed'
+   ?splitEntries(row).reduce((sum,x)=>sum+x.addOnUnits,0)
+   :Number(row.querySelector('[data-role=addon-qty]').value||0);
+  const valid=Number.isSafeInteger(units)&&units>=0&&units<=total;
+  const material=state.packaging?.items?.find(x=>x.code===opt.code);
+  return {units,surcharge:units*Number(opt.pricePerSelection||0),
+   cost:units*Number(opt.unitsPerSelection||0)*Number(material?.unitCost||0),valid};
+ }
  function refreshRow(row){
   updateCounter(row);
   const parts=lineParts(row),q=Number(row.querySelector('[data-role=quantity]').value)||0;
@@ -207,19 +237,30 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const grams=parts.reduce((sum,c)=>sum+c.grams,0);
   const other=Math.max(0,num(getProduct(row)?.unitCost)-num(getProduct(row)?.filamentCost))*q;
   const material=parts.reduce((sum,c)=>sum+c.grams*num(state.inventory.find(i=>i.color===c.color)?.costPerGram),0);
-  row.querySelector('.multi-color-line-summary').textContent='Pedido: '+groups+' · '+amount(grams)+' g · costo estimado '+clp(material+other);
+  const extra=countAddOns(row);
+  row.querySelector('.multi-color-line-summary').textContent='Pedido: '+groups+' · '+amount(grams)+' g'+
+   (extra.units?' · '+extra.units+' con '+extraFor(row).label.toLowerCase():'')+
+   ' · fabricación estimada '+clp(material+other+extra.cost);
+  row.querySelector('[data-role=addon-qty]').max=q;
+  for(const e of row.querySelectorAll('.multi-color-entry')){
+   const addon=e.querySelector('[data-role=split-addon]');
+   if(addon)addon.max=e.querySelector('[data-role=split-qty]')?.value||0;
+  }
   drawSummary();
  }
  function drawSummary(){
   const lines=[...mount.querySelectorAll('.multi-order-line')].map(row=>{
    const q=Number(row.querySelector('[data-role=quantity]')?.value)||0;
-   return {quantity:q,price:Number(row.querySelector('[data-role=price]')?.value)||0,product:getProduct(row),parts:lineParts(row),mode:colorMode(row),valid:colorMode(row)!=='mixed'||row.querySelector('.multi-color-counter')?.classList.contains('neg')!==true};
+   const extras=countAddOns(row);
+    return {quantity:q,price:(Number(row.querySelector('[data-role=price]')?.value)||0)+(q?extras.surcharge/q:0),
+     product:getProduct(row),parts:lineParts(row),mode:colorMode(row),extras,
+     valid:extras.valid&&(colorMode(row)!=='mixed'||row.querySelector('.multi-color-counter')?.classList.contains('neg')!==true)};
   });
   const extra=Number(form.elements.rushFee?.value)||0;
   const total=orderTotal(lines,extra,form.elements.boleta?.value,state.settings?.iva||.19);
   const grams=new Map();let cost=0;
   for(const line of lines){
-   cost+=Math.max(0,num(line.product?.unitCost)-num(line.product?.filamentCost))*line.quantity;
+   cost+=Math.max(0,num(line.product?.unitCost)-num(line.product?.filamentCost))*line.quantity+line.extras.cost;
    for(const part of line.parts){
     grams.set(part.color,(grams.get(part.color)||0)+part.grams);
     cost+=part.grams*num(state.inventory.find(i=>i.color===part.color)?.costPerGram);
@@ -276,11 +317,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<div class="multi-color-distribution" hidden><div class="multi-color-entries"></div>'+
    '<button type="button" class="button small" data-add-color>+ Agregar otro color</button>'+
    '<p class="multi-color-counter" aria-live="polite"></p></div>'+
-   '<div class="multi-color-line-summary" aria-live="polite"></div></div>';
+   '<div class="multi-color-line-summary" aria-live="polite"></div></div>'+
+   '<section class="order-optional-supply" hidden><h5 class="order-optional-name">Fotografía impresa</h5><p class="order-optional-description"></p>'+
+   '<div class="order-addon-same"><label class="field"><span>¿Cuántas unidades llevan este adicional?</span>'+
+   '<input type="number" data-role="addon-qty" min="0" step="1" value="0"></label></div>'+
+   '<p class="order-addon-mixed" hidden>En cada fila de color, indica cuántas unidades llevarán foto impresa.</p></section>';
   mount.append(row);
   row.querySelector('[data-role=base-code]').value=chosen.isVariant?chosen.baseCode:chosen.code;
   setupSizeOptions(row,chosen.code);
   displayColors(row,(presetLine.colors||[]).map(x=>typeof x==='string'?x:x.color));
+  row.querySelector('[data-role=addon-qty]').value=presetLine.optionalSupply?.units??presetLine.addOnUnits??0;
   row.querySelector('[data-role=base-code]').addEventListener('change',()=>{
    setupSizeOptions(row);
    const p=getProduct(row);
@@ -294,7 +340,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
    row.querySelector('[data-role=color-mode][value=same]').checked=true;
    displayColors(row);refreshRow(row);
   });
-  row.querySelectorAll('[data-role=price],[data-role=quantity]').forEach(el=>el.addEventListener('input',()=>{
+  row.querySelectorAll('[data-role=price],[data-role=quantity],[data-role=addon-qty]').forEach(el=>el.addEventListener('input',()=>{
    if(el.dataset.role==='quantity'&&colorMode(row)==='mixed'&&row.querySelector('.multi-color-entries').children.length===1)
     row.querySelector('[data-role=split-qty]').value=el.value;
    refreshRow(row);
