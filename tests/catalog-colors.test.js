@@ -54,6 +54,7 @@ test('Un mismo pedido divide una esfera roja amarilla y blanca, con stock indivi
  const sale=data.state.sales.find(x=>x.row===row),after=projectDatabaseState(data);
  assert.equal(data.state.sales.length,salesCount+1);
  assert.equal(sale.items.length,3);
+ assert.equal(sale.product,'Esfera Campana · 3 colores');
  assert.equal(sale.quantity,3);
  assert.equal(sale.gross,4500);
  assert.equal(sale.totalGrams,33);
