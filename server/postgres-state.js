@@ -11,6 +11,7 @@ import {validateColorsFor} from '../public/color-options.js';
 import {optionalSupplyFor,validateOptionalSupply,calculateOptionalSupply} from '../public/optional-supply.js';
 import {linkPurchaseToPackaging,syncLinkedPurchaseReception} from './packaging-link.js';
 import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
+import {validFilamentHex} from '../public/filament-colors.js';
 
 const N=x=>Number(x)||0;
 const money=x=>Math.round((Number(x)||0)*100)/100;
@@ -620,15 +621,33 @@ export function applyDatabaseAction(data,action,input={}){
    order.detail=input.detail.trim();
   }
   result={row:order.row};
+  } else if(action==='set-filament-color'){
+  const color=String(input.color||'').trim();
+  const item=inStock(state,color);
+  if(!item)fail('Filamento no registrado.',404);
+  if(!validFilamentHex(input.colorHex))fail('Selecciona un tono de color válido.');
+  item.colorHex=input.colorHex.toLowerCase();
+  result={color:item.color,colorHex:item.colorHex};
  } else if(action==='create-purchase'){
   const row=uniqRows(state.purchases),category=String(input.category||'');
   if(!['Filamento','Insumos','Equipo','Herramientas','Otros'].includes(category))fail('Categoría de compra inválida.');
   const quantity=numeric(input.rolls,'cantidad');const total=numeric(input.total,'importe');
   const grams=category==='Filamento'?quantity*numeric(input.gramsPerRoll,'gramos por rollo'):0;
-  if(category==='Filamento'&&!inStock(state,input.color)){
-   state.inventory.push({row:state.inventory.length+3,color:input.color,initial:0,costPerGram:total/grams,minimum:200});
-   data.inventoryCostOpening||={};
-   data.inventoryCostOpening[input.color]={grams:0,clpPerGram:0};
+  if(category==='Filamento'){
+   const color=String(input.color||'').trim();
+   if(!color||color.length>75)fail('Escribe el nombre del color del filamento.');
+   if(input.colorHex!==undefined&&input.colorHex!==''&&!validFilamentHex(input.colorHex))
+    fail('Selecciona un tono de color válido.');
+   const current=inStock(state,color);
+   if(!current){
+    state.inventory.push({row:state.inventory.length+3,color,initial:0,costPerGram:total/grams,
+     minimum:200,...(input.colorHex?{colorHex:input.colorHex.toLowerCase()}:{})});
+    data.inventoryCostOpening||={};
+    data.inventoryCostOpening[color]={grams:0,clpPerGram:0};
+   }else if(input.colorHex){
+    current.colorHex=input.colorHex.toLowerCase();
+   }
+   input={...input,color};
   }
   const purchase={...input,row,category,origin:'postgres',received:!!input.received,rolls:quantity,total,grams,pricePerGram:grams?total/grams:0,paidQuotas:0,quotaBalance:total};
   state.purchases.unshift(purchase);result={row};
