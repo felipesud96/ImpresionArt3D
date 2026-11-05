@@ -460,26 +460,6 @@ export function applyDatabaseAction(data,action,input={}){
   const count=numeric(input.quantity,'cantidad'),total=numeric(input.total,'total');
   const purchase={id:randomUUID(),code:item.code,name:item.name,date:displayDate(input.date||dateChile()),quantity:count,total,unitCost:total/count,received:!!input.received,supplier:String(input.supplier||''),note:String(input.note||'')};
   state.packaging.purchases.unshift(purchase);result=purchase;
- } else if(action==='package-adjust-quantity'){
-  const receipt=state.packaging.purchases.find(p=>p.id===input.id);
-  if(!receipt)fail('Compra de empaque no encontrada.',404);
-  const quantity=numeric(input.quantity,'cantidad real de empaques');
-  if(!Number.isSafeInteger(quantity)||quantity>1_000_000)fail('Indica un número entero de unidades (máximo 1.000.000).');
-  if(!Number.isFinite(Number(receipt.total))||N(receipt.total)<=0)fail('No se puede ajustar una compra sin importe válido.');
-  const previousQuantity=N(receipt.quantity);
-  receipt.quantity=quantity;
-  receipt.unitCost=N(receipt.total)/quantity;
-  if(receipt.sourcePurchaseRow){
-    const source=state.purchases.find(p=>N(p.row)===N(receipt.sourcePurchaseRow));
-    if(!source?.packagingLink||source.packagingLink.purchaseId!==receipt.id)
-      fail('La recepción no coincide con su compra original. Revisa la vinculación antes de ajustar.',409);
-    source.packagingLink.units=quantity;
-  }
-  rebuildPackaging(state);
-  if(state.packaging.items.some(item=>item.available<0))
-     fail('La cantidad corregida es menor que las bolsas ya utilizadas o reservadas. Revisa los pedidos antes de guardar.',409);
-  result={id:receipt.id,code:receipt.code,previousQuantity,quantity,
-    total:N(receipt.total),unitCost:receipt.unitCost};
  } else if(action==='package-receive'){
   const purchase=state.packaging.purchases.find(x=>x.id===input.id);if(!purchase)fail('Compra de empaque no encontrada.',404);
   purchase.received=true;result=purchase;
