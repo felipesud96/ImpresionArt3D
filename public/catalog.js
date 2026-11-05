@@ -93,6 +93,13 @@ export function productDetail(state,code,h){
     <p class="catalog-detail-help">Elige una categoría o escribe una nueva. Se aplicará a todas las variantes de este producto. Si la dejas vacía, quedará en «Sin categoría».</p>
    </div>
    <div class="catalog-detail-section">
+    <h4>Colores que puede elegir el cliente</h4>
+    <div class="catalog-detail-colors">${p.allowedColors?.length
+     ?p.allowedColors.map(c=>`<span class="catalog-detail-color">${esc(c)}</span>`).join('')
+     :'<span class="muted">Todos los colores del inventario (sin restricción)</span>'}</div>
+    <p class="catalog-detail-help">La receta define los gramos de cada parte; los colores disponibles indican en cuáles puede fabricarse. Se cambian en «Editar producto».</p>
+   </div>
+   <div class="catalog-detail-section">
     <div class="catalog-detail-section-heading"><h4>Recetas y variantes (${variants.length})</h4>
     ${archived?'':`<button class="button small" type="button" data-detail-action="new-variant" data-code="${esc(p.code)}">${icon('plus')} Variante</button>`}</div>
     <div class="catalog-detail-variants">

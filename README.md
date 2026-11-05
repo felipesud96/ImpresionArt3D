@@ -311,3 +311,13 @@ En cada pedido existente, **Editar precios** permite cambiar precios por product
 Compatibilidad: pedidos anteriores con solo `code`, `quantity` y `price` continúan siendo válidos; su precio también puede editarse. El modo Google Sheets conserva el formulario y comportamiento originales. El cambio no requiere migración SQL ni toca datos ya guardados.
 
 **Limitación operativa actual:** el estado de avance sigue siendo del pedido completo, no por línea. Si se imprimen algunos artículos antes que otros, usa el detalle del pedido para describirlo hasta que se implemente seguimiento separado de ítems.
+
+## Colores disponibles y cantidades mixtas
+
+**Catálogo → Editar producto → Colores disponibles:** selecciona la paleta que los compradores pueden elegir (por ejemplo, Rojo, Amarillo y Blanco). La receta de material se define aparte: una esfera de 11 g tiene **un solo color de impresión** por unidad, aunque pueda fabricarse en diferentes colores. Si no se marca ningún color, todos los colores existentes en Inventario quedan disponibles. Las variantes de receta **LIBRE** heredan la paleta del producto principal; las variantes **FIJA** mantienen sus colores configurados. Los colores elegidos se validan también desde el servidor.
+
+**Mis pedidos → Nuevo pedido:** por cada producto, introduce la cantidad (por ejemplo, tres esferas). En «¿Cómo quieres distribuir los colores?» elige:
+- «Todas las unidades del mismo color» y selecciona Rojo para fabricar tres rojas.
+- «Distintos colores dentro de esta cantidad», añade Rojo 1, Amarillo 1, Blanco 1. La suma debe ser exactamente la cantidad; el sistema registra tres sublíneas del **mismo pedido**, sin generar tres cobros.
+
+La distribución está disponible para las recetas **LIBRE de un solo material/color por unidad**. Para un producto multicolor de varias partes, crea líneas adicionales con el mismo código y cantidades diferentes. El máximo es 15 combinaciones por pedido. Los pedidos antiguos se conservan sin modificación. En celulares, los recursos HTML, JS y CSS se revalidan al abrir la app para evitar servir durante una hora una versión antigua del formulario.

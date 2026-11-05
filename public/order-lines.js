@@ -1,5 +1,6 @@
 // Formularios de pedidos con múltiples productos y precios acordados.
 // El Catálogo solo aporta valores predeterminados; los pedidos guardan el precio real.
+import {selectableColorsFor} from './color-options.js';
 const num=value=>Number(value);
 const money=value=>Math.round((num(value)+Number.EPSILON)*100)/100;
 export function orderTotal(lines,rushFee=0,boleta='No',ivaRate=.19){
@@ -14,7 +15,7 @@ export function renderMultiOrderForm(state,preset={},h){
  return '<div class="form-section-title full">Productos del pedido</div>'+
   '<div id="multiOrderLines" class="full multi-order-lines"></div>'+
   '<div class="full"><button type="button" class="button" id="multiAddLine">+ Agregar otro producto</button>'+
-  '<p class="hint">Cada producto puede tener una cantidad y precio distintos. El catálogo no se modifica.</p></div>'+
+  '<p class="hint">Puedes agregar distintos productos. Si varias unidades del mismo artículo llevan colores diferentes, utiliza «Distribuir entre colores» dentro de ese artículo. El Catálogo no se modifica.</p></div>'+
   '<div class="form-section-title full">Cliente y entrega</div>'+
   f('Nombre del cliente','client','text',{required:true,value:preset?.client||'',full:true})+
   f('Fecha del pedido','date','date',{required:true,value:h.today(),full:true})+
@@ -42,16 +43,64 @@ export function bindMultiOrderForm(form,state,preset={},h){
  const getProduct=row=>all.find(p=>p.code===row.querySelector('[data-role=code]')?.value);
  function updateColors(row,requested=[]){
   const p=getProduct(row),holder=row.querySelector('.multi-order-colors');
-  const inventory=(state.inventory||[]).map(x=>x.color);
   const inputs=(p?.colors||[]).filter(x=>num(x.grams)>0).map((x,i)=>{
-   const choices=[...new Set([x.color,...inventory])].filter(Boolean);
+   const choices=selectableColorsFor(p,state.products,state.inventory);
+   // Para recetas fijas, el selector se muestra bloqueado con los colores correctos.
    const preferred=requested[i]||x.color;
+   const selected=choices.includes(preferred)?preferred:choices[0]||x.color;
    return '<label class="field"><span>Color '+(i+1)+' · '+amount(x.grams)+' g/un.</span><select data-color-index="'+i+'" '+(p?.variantMode==='FIJA'?'disabled':'')+'>'+
-      choices.map(c=>'<option value="'+esc(c)+'" '+(c===preferred?'selected':'')+'>'+esc(c)+'</option>').join('')+
+      choices.map(c=>'<option value="'+esc(c)+'" '+(c===selected?'selected':'')+'>'+esc(c)+'</option>').join('')+
       '</select></label>';
   });
   holder.innerHTML=inputs.join('')||'<small>Este producto no tiene colores configurados.</small>';
+  const canSplit=p?.variantMode!=='FIJA'&&(p?.colors||[]).filter(x=>num(x.grams)>0).length===1;
+  const mode=row.querySelector('[data-role=color-mode]'),modeArea=row.querySelector('.multi-order-mode');
+  modeArea.hidden=!canSplit;
+  if(!canSplit)mode.value='same';
+  updateSplitMode(row);
   row.querySelector('.multi-order-reference').textContent='Catálogo: '+clp(p?.price||0)+' por unidad';
+ }
+ function splitChoices(row){
+  const product=getProduct(row);
+  return selectableColorsFor(product,state.products,state.inventory);
+ }
+ function appendSplitRow(row,presetColor='',presetQty=1){
+  const holder=row.querySelector('.multi-color-entries'),choices=splitChoices(row);
+  if(!choices.length||holder.children.length>=15)return;
+  const child=document.createElement('div');
+  child.className='multi-color-entry';
+  child.innerHTML='<label class="field"><span>Color de la esfera</span><select data-role="split-color">'+
+   choices.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+
+   '</select></label>'+
+   '<label class="field"><span>Unidades</span><input type="number" data-role="split-qty" required min="1" step="1" value="'+esc(presetQty)+'"></label>'+
+   '<button class="button small" type="button" data-remove-color aria-label="Quitar este color">Quitar</button>';
+  holder.append(child);
+  child.querySelector('[data-role=split-color]').value=choices.includes(presetColor)?presetColor:choices[Math.min(holder.children.length-1,choices.length-1)];
+  child.querySelector('[data-remove-color]').addEventListener('click',()=>{if(holder.children.length>1)child.remove();updateSplitCounter(row);summary()});
+  child.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{updateSplitCounter(row);summary()}));
+  updateSplitCounter(row);
+ }
+ function updateSplitCounter(row){
+  const holder=row.querySelector('.multi-color-entries');
+  const total=[...holder.querySelectorAll('[data-role=split-qty]')].reduce((sum,e)=>sum+(Number(e.value)||0),0);
+  const expected=Number(row.querySelector('[data-role=quantity]').value)||0;
+  const summaryNode=row.querySelector('.multi-color-counter');
+  summaryNode.textContent=total+' de '+expected+' unidades distribuidas'+(total===expected?' ✓':' · faltan '+Math.max(0,expected-total));
+  summaryNode.classList.toggle('neg',total!==expected);
+ }
+ function updateSplitMode(row){
+  const mixed=row.querySelector('[data-role=color-mode]').value==='mixed';
+  const split=row.querySelector('.multi-color-distribution');
+  split.hidden=!mixed;
+  row.querySelector('.multi-order-colors').hidden=mixed;
+  if(mixed&&!row.querySelector('.multi-color-entries').children.length){
+   const total=Number(row.querySelector('[data-role=quantity]').value)||1;
+   const choices=splitChoices(row);
+   appendSplitRow(row,choices[0],Math.max(1,total));
+  }
+  row.querySelectorAll('.multi-color-distribution input,.multi-color-distribution select')
+   .forEach(el=>{el.disabled=!mixed});
+  updateSplitCounter(row);
  }
  function summary(){
   const lines=[...mount.querySelectorAll('.multi-order-line')].map(row=>({
@@ -81,7 +130,15 @@ export function bindMultiOrderForm(form,state,preset={},h){
      inputMarkup('quantity','Cantidad',presetLine.quantity||1,1,1)+
      inputMarkup('price','Precio acordado por unidad ($)',presetLine.unitPrice??preferred.price,1,1)+
     '</div><p class="hint multi-order-reference"></p>'+
-    '<div class="multi-order-colors multi-order-pair"></div>';
+    '<div class="multi-order-mode"><label class="field full"><span>¿Cómo quieres distribuir los colores?</span><select data-role="color-mode">'+
+      '<option value="same">Todas las unidades del mismo color</option>'+
+      '<option value="mixed">Distintos colores dentro de esta cantidad</option></select></label></div>'+
+    '<div class="multi-order-colors multi-order-pair"></div>'+
+    '<div class="multi-color-distribution" hidden><div class="multi-color-entries"></div>'+
+      '<button type="button" class="button small" data-add-color>+ Agregar color</button>'+
+      '<small class="multi-color-counter"></small>'+
+      '<p class="hint">Ejemplo: 3 unidades = 1 roja + 1 amarilla + 1 blanca.</p>'+
+    '</div>';
   mount.append(row);
   row.querySelector('[data-role=code]').value=preferred.code;
   updateColors(row,(presetLine.colors||[]).map(x=>typeof x==='string'?x:x.color));
@@ -90,7 +147,18 @@ export function bindMultiOrderForm(form,state,preset={},h){
    row.querySelector('[data-role=price]').value=p?.price||0;
    updateColors(row);summary();
   });
-  row.querySelectorAll('[data-role=price],[data-role=quantity]').forEach(el=>el.addEventListener('input',summary));
+  row.querySelectorAll('[data-role=price],[data-role=quantity]').forEach(el=>el.addEventListener('input',()=>{updateSplitCounter(row);summary()}));
+  row.querySelector('[data-role=color-mode]').addEventListener('change',()=>{updateSplitMode(row);summary()});
+  row.querySelector('[data-add-color]').addEventListener('click',()=>{
+   const first=[...row.querySelectorAll('[data-role=split-qty]')].find(el=>Number(el.value)>1);
+   if(first)first.value=Number(first.value)-1;
+   appendSplitRow(row,'',1);summary();
+  });
+  row.querySelector('[data-role=code]').addEventListener('change',()=>{
+   row.querySelector('[data-role=color-mode]').value='same';
+   row.querySelector('.multi-color-entries').innerHTML='';
+   updateSplitMode(row);summary();
+  });
   row.querySelector('[data-remove-order-line]').addEventListener('click',()=>{
    if(mount.children.length===1)return;
    row.remove();numberLines();summary();
@@ -121,15 +189,29 @@ export function bindMultiOrderForm(form,state,preset={},h){
 export function serializeMultiOrderForm(form){
  const rows=[...form.querySelectorAll('.multi-order-line')];
  if(!rows.length||rows.length>15)throw new Error('Agrega entre 1 y 15 productos.');
- const items=rows.map((row,i)=>{
+ const items=rows.flatMap((row,i)=>{
   const code=row.querySelector('[data-role=code]')?.value;
   const quantity=num(row.querySelector('[data-role=quantity]')?.value);
   const price=num(row.querySelector('[data-role=price]')?.value);
   if(!code||!Number.isSafeInteger(quantity)||quantity<1||!Number.isFinite(price)||price<=0)
-   throw new Error('Revisa el producto, cantidad y precio de la línea '+(i+1)+'.');
-  return {code,quantity,price,
-   colors:[...row.querySelectorAll('[data-color-index]')].map(x=>x.value)};
+   throw new Error('Revisa el producto, cantidad y precio del artículo '+(i+1)+'.');
+  if(row.querySelector('[data-role=color-mode]').value==='mixed'){
+   const splits=[...row.querySelectorAll('.multi-color-entry')].map(child=>({
+    code,price,quantity:num(child.querySelector('[data-role=split-qty]').value),
+    colors:[child.querySelector('[data-role=split-color]').value]
+   }));
+   if(splits.length<1||splits.some(x=>!x.colors[0]||!Number.isSafeInteger(x.quantity)||x.quantity<1))
+    throw new Error('Indica un color y cantidad válida para cada grupo del artículo '+(i+1)+'.');
+   if(new Set(splits.map(x=>x.colors[0])).size!==splits.length)
+    throw new Error('No repitas un color en la distribución del artículo '+(i+1)+'.');
+   if(splits.reduce((sum,x)=>sum+x.quantity,0)!==quantity)
+    throw new Error('Los colores del artículo '+(i+1)+' deben sumar exactamente '+quantity+' unidades.');
+   return splits;
+  }
+  return [{code,quantity,price,
+   colors:[...row.querySelectorAll('[data-color-index]')].map(x=>x.value)}];
  });
+ if(items.length>15)throw new Error('El pedido admite como máximo 15 combinaciones de productos y colores.');
  const rushFee=num(form.elements.rushFee.value);
  if(!Number.isFinite(rushFee)||rushFee<0)throw new Error('El recargo de urgencia debe ser 0 o mayor.');
  return {items,client:form.elements.client.value.trim(),date:form.elements.date.value,

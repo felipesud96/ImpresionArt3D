@@ -5,6 +5,7 @@ import {quote} from './quote.js';
 import {priceGuidance,businessInsights} from './insights.js';
 import {calculateElectricityCost,activeElectricityTariff} from './cost-engine.js';
 import {validateProductCode} from './product-code.js';
+import {validateColorsFor} from '../public/color-options.js';
 import {linkPurchaseToPackaging,syncLinkedPurchaseReception} from './packaging-link.js';
 import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
 
@@ -145,12 +146,15 @@ function updatedGoal(state,input,data){
 function newProduct(state,input,{editingCode=null}={}){
  const code=validateProductCode(input.code,state.products,editingCode);
  const colors=(input.colors||[]).filter(x=>x.color&&N(x.grams)>0);
+ const allowedColors=Array.isArray(input.allowedColors)?
+  [...new Set(input.allowedColors.map(c=>String(c||'').trim()).filter(Boolean))]:[];
+ for(const c of allowedColors)if(!inStock(state,c))fail('El color disponible '+c+' no está registrado en el inventario.');
  if(!colors.length||colors.length>3)fail('Registra de uno a tres colores con sus gramos.');
  if(new Set(colors.map(x=>x.color)).size!==colors.length)fail('No repitas colores.');
  for(const c of colors){if(!inStock(state,c.color))fail('El color '+c.color+' no está registrado.');numeric(c.grams,'gramos');}
  const name=String(input.name||'').trim();if(!name)fail('Ingresa el nombre del producto.');
  return {row:uniqRows(state.products),code,name,dimensions:String(input.dimensions||''),
-  price:numeric(input.price,'precio'),colors,grams:colors.reduce((sum,c)=>sum+N(c.grams),0),
+  price:numeric(input.price,'precio'),colors,allowedColors,grams:colors.reduce((sum,c)=>sum+N(c.grams),0),
   hours:numeric(input.hours,'horas de impresión',true),magnets:N(input.magnets),
   extras:N(input.extras),imageUrl:String(input.imageUrl||''),imagePublicId:String(input.imagePublicId||''),
   defaultPackaging:input.defaultPackaging?.code?{
@@ -167,6 +171,7 @@ function validateOrder(state,input,data){
  const quantity=numeric(input.quantity,'cantidad');if(!Number.isInteger(quantity))fail('Cantidad debe ser entera.');
  const actualColors=(product.colors||[]).filter(x=>N(x.grams)>0).map((c,i)=>({color:input.colors?.[i]||c.color,grams:N(c.grams)*quantity}));
  if(product.variantMode==='FIJA'&&actualColors.some((c,i)=>c.color!==product.colors[i].color))fail('La variante tiene colores fijos.');
+ validateColorsFor(product,state.products,actualColors.map(x=>x.color));
  const q=currentQuote(data,{code:product.code,quantity,price:input.price,boleta:input.boleta,colors:actualColors.map(x=>x.color),packaging:input.packaging||[],hoursPerDay:10});
  const gross=q.gross,paid=input.payment==='Pagado'?gross:0;
  const sale={row:uniqRows(state.sales),date:displayDate(input.date||dateChile()),client:String(input.client||'').trim(),
@@ -361,7 +366,7 @@ export function applyDatabaseAction(data,action,input={}){
   if(target.archivedAt)fail('Restaura el producto antes de editarlo.',409);
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
-  for(const key of ['name','dimensions','price','colors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging'])target[key]=merged[key];
+  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging'])target[key]=merged[key];
   result={row:target.row};
  } else if(action==='category'){
   const target=state.products.find(x=>x.code===input.code);if(!target)fail('Producto no encontrado.',404);
