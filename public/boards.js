@@ -28,22 +28,22 @@ export function inventoryOverview(state,h){
  const {pageHead,icon,esc,amount,clp,pill}=h;
  const color=state.inventory||[],packing=state.packaging?.items||[],needs=state.insights?.reorder||[];
  const budget=needs.reduce((v,x)=>v+x.buy*x.costPerUnit,0);
- return `${pageHead('Inventario general','Materiales, bolsas y cajas en un panel, con alertas y sugerencias de compra.')}
+ return `${pageHead('Inventario general','Filamentos, insumos y empaques, con alertas y sugerencias de compra.')}
  <div class="cards-four">
  <div class="card metric"><span class="metric-label">Colores</span><div class="metric-value">${color.length}</div></div>
- <div class="card metric"><span class="metric-label">Tipos de empaque</span><div class="metric-value">${packing.length}</div></div>
+ <div class="card metric"><span class="metric-label">Tipos de materiales</span><div class="metric-value">${packing.length}</div></div>
  <div class="card metric"><span class="metric-label">Alertas</span><div class="metric-value">${needs.length}</div></div>
  <div class="card metric"><span class="metric-label">Presupuesto de reposición</span><div class="metric-value">${clp(budget)}</div><small>Solo hasta los mínimos registrados</small></div></div>
  <div class="content-split section-space">
  <section class="card panel-pad"><div class="section-head"><h2>Filamentos</h2><a class="section-link" href="#filamentos">Detalle ${icon('chevron')}</a></div>
  ${color.map(x=>`<div class="pnl-row"><span>${esc(x.color)} · ${amount(x.available)} g</span>${pill(x.available<(x.minimum??200)?'STOCK BAJO':'OK')}</div>`).join('')}</section>
- <section class="card panel-pad"><div class="section-head"><h2>Empaques</h2><a class="section-link" href="#empaques">Detalle ${icon('chevron')}</a></div>
+ <section class="card panel-pad"><div class="section-head"><h2>Insumos y empaques</h2><a class="section-link" href="#empaques">Detalle ${icon('chevron')}</a></div>
  ${packing.map(x=>`<div class="pnl-row"><span>${esc(x.name)} · ${amount(x.available)} un.</span>${pill(x.status)}</div>`).join('')}
- ${packing.length?'':'<p class="subtle-note">Aún no has creado empaques.</p>'}</section></div>
+ ${packing.length?'':'<p class="subtle-note">Aún no has registrado insumos ni empaques.</p>'}</section></div>
  <section class="card panel-pad section-space"><div class="section-head"><h2>Qué comprar</h2><span class="subtle-note">Según stock disponible y mínimos</span></div>
  ${needs.map(x=>`<div class="pnl-row"><span>${esc(x.name)} · ${esc(x.type)}<br><small>Hay ${amount(x.available)} ${esc(x.unit)}, mínimo ${amount(x.minimum)}</small></span><strong>Comprar ${amount(x.buy)} ${esc(x.unit)} · ${clp(x.buy*x.costPerUnit)}</strong></div>`).join('')}
  ${needs.length?'':'<p class="subtle-note">Todo está por encima de los mínimos.</p>'}
- <p class="subtle-note">Los imanes y otros insumos todavía se registran como costo por producto, no como stock físico por unidad. No estamos suponiendo cantidades inexistentes.</p></section>`;
+ <p class="subtle-note">Los insumos opcionales se descuentan al incluirlos en pedidos; los empaques se asignan a cada entrega.</p></section>`;
 }
 export function customersPage(state,h,search=''){
  const {pageHead,icon,esc,amount,clp}=h;

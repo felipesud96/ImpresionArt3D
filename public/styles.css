@@ -547,3 +547,16 @@
  .multi-color-entry:has([data-role="split-addon"]){grid-template-columns:repeat(2,minmax(0,1fr))}
  .multi-color-entry:has([data-role="split-addon"]) [data-remove-color]{grid-column:1/-1}
 }
+
+/* Iconos de carretes de filamento: el devanado muestra el color real seleccionado. */
+.filament-spool{width:64px;height:64px;display:block;flex:none;filter:drop-shadow(0 4px 4px rgba(21,37,54,.16))}
+.stock-title .filament-spool{width:56px;height:56px;margin:-9px 3px -9px -4px}
+.material-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
+.material-tab{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:16px 20px;border:1px solid #dae4eb;background:white;color:#22384d;border-radius:16px;transition:border-color .15s,background .15s,box-shadow .15s}
+.material-tab strong{font-size:16px}.material-tab span{font-size:12px;color:#73869a}
+.material-tab:hover,.material-tab:focus-visible{border-color:#38b39b;outline:none}
+.material-tab.active{background:#edf9f5;border-color:#20a88b;box-shadow:0 0 0 2px rgba(24,169,142,.11)}
+.material-tab.active strong{color:#087e67}
+.material-tab-description{margin:13px 0 15px;font-size:13px;color:#65798c}
+.material-change-type{margin-top:15px}
+@media(max-width:600px){.material-tabs{gap:8px}.material-tab{padding:13px 12px}.material-tab strong{font-size:14px}.stock-title .filament-spool{width:48px;height:48px;margin:-8px 2px -8px -4px}}
