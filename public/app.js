@@ -598,6 +598,7 @@ function enhanceProductEditor(form){
   find('optionalSupplyCode'),find('optionalSupplyLabel'),find('optionalSupplyQty'),find('optionalSupplyPrice')
  ]);
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
+ const footer=grid.querySelector('.form-foot');if(footer)grid.append(footer);
 }
 function openModal(kind,context={}){const conf=contentModal(kind,context);$('#modalRoot').innerHTML=`<div class="modal-overlay" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':(kind==='order-multi'||kind==='order-edit')?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button class="close" data-modal-close aria-label="Cerrar">${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
  if(kind==='catalog-detail'){
