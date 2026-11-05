@@ -429,3 +429,9 @@
  .product-form-section .image-actions{grid-template-columns:minmax(0,1fr)}
  .order-mode-choice{padding:12px}
 }
+
+/* La propiedad hidden prevalece sobre los displays de los selectores de colores. */
+.multi-order-mode[hidden],
+.multi-order-colors[hidden],
+.multi-color-distribution[hidden]{display:none!important}
+.order-allowed-colors{color:#186b57;background:#eff9f4;border:1px solid #d1ecde;padding:10px 13px;border-radius:11px;font-size:13px;line-height:1.45;margin:0;font-weight:600}
