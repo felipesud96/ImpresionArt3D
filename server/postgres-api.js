@@ -32,6 +32,16 @@ export async function postgresApi(req,res,pathname,{json,body}){
   if(!kind)fail('Sección no válida.',400);
   return json(res,200,{ok:true,record:await routeAct(kind,payload.data||{})});
  }
+ if(pathname==='/api/catalog/group-sizes'&&req.method==='POST'){
+  return json(res,200,{ok:true,group:await routeAct('group-size-batch',await body(req))});
+ }
+ if(pathname==='/api/orders/groups'&&req.method==='POST'){
+  return json(res,200,{ok:true,group:await routeAct('group-orders',await body(req))});
+ }
+ const orderGroup=pathname.match(/^\/api\/orders\/groups\/(\d+)$/);
+ if(orderGroup&&req.method==='DELETE'){
+  return json(res,200,{ok:true,group:await routeAct('ungroup-orders',{id:Number(orderGroup[1])})});
+ }
  if(pathname==='/api/catalog/group-size'&&req.method==='POST'){
   return json(res,200,{ok:true,group:await routeAct('group-existing-sizes',await body(req))});
  }
