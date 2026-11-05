@@ -5,6 +5,7 @@ import {quote} from './quote.js';
 import {priceGuidance,businessInsights} from './insights.js';
 import {calculateElectricityCost,activeElectricityTariff} from './cost-engine.js';
 import {validateProductCode} from './product-code.js';
+import {groupExistingProductsBySize,setGroupedProductSize,formatSizeCm} from './size-groups.js';
 import {validateColorsFor} from '../public/color-options.js';
 import {linkPurchaseToPackaging,syncLinkedPurchaseReception} from './packaging-link.js';
 import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
@@ -334,6 +335,8 @@ export function applyDatabaseAction(data,action,input={}){
   data.energy.tariffs.push(entry);result=entry;
  } else if(action==='create-product'){
   const product=newProduct(state,input);state.products.push(product);result={row:product.row};
+ } else if(action==='group-existing-sizes'){
+  result=groupExistingProductsBySize(state,input);
  } else if(action==='archive-product'){
   const row=Number(input.row);
   if(!Number.isSafeInteger(row)||row<1)fail('Producto no válido.');
@@ -369,6 +372,11 @@ export function applyDatabaseAction(data,action,input={}){
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
   for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging'])target[key]=merged[key];
+  if(target.sizeVariantGroup){
+   if(input.sizeCm!==undefined)setGroupedProductSize(state,target,input.sizeCm);
+   for(const variant of state.products.filter(p=>p.isVariant&&p.baseCode===target.code&&p.sizeVariantGroup))
+    variant.name=target.name+' '+formatSizeCm(variant.sizeCm);
+  }
   result={row:target.row};
  } else if(action==='category'){
   const target=state.products.find(x=>x.code===input.code);if(!target)fail('Producto no encontrado.',404);
@@ -381,11 +389,27 @@ export function applyDatabaseAction(data,action,input={}){
   if(base.active===false||base.archivedAt)fail('Restaura el producto antes de editar sus variantes.',409);
   let target=input.code?state.products.find(x=>x.code===input.code):null;
   if(target?.archivedAt)fail('La variante fue eliminada del catálogo. Restaura primero el producto.',409);
+  if(target&&(!target.isVariant||target.baseCode!==base.code))fail('La variante no pertenece a este producto.',409);
+  if(base.sizeVariantGroup&&target&&!target.sizeVariantGroup)
+   fail('La variante no es un tamaño de este producto.',409);
   const code=target?.code||String(base.code).replace(/[^A-Za-z0-9_-]/g,'').slice(0,30)+'-V'+String(state.products.filter(x=>x.baseCode===base.code).length+1).padStart(2,'0');
-  if(!target){target=newProduct(state,{...base,...input,name:base.name+' · '+input.label,code,dimensions:base.dimensions,magnets:base.magnets,extras:base.extras});state.products.push(target);}
-  else{const replacement=newProduct({...state,products:state.products.filter(p=>p.code!==target.code)},{...target,...input,code},{editingCode:target.code});
-   for(const key of ['colors','grams','price','hours','unitCost'])if(key in replacement)target[key]=replacement[key];}
-  Object.assign(target,{baseCode:base.code,isVariant:true,variantLabel:String(input.label||'Variante'),variantMode:input.mode==='FIJA'?'FIJA':'LIBRE',active:input.active!==false,category:base.category});
+  const requestedSize=base.sizeVariantGroup?(input.sizeCm??target?.sizeCm):null;
+  const label=base.sizeVariantGroup?'Tamaño':String(input.label||'Variante');
+  if(!target){
+   target=newProduct(state,{...base,...input,name:base.name+' · '+label,code,
+    dimensions:input.dimensions||base.dimensions,magnets:base.magnets,extras:base.extras});
+   state.products.push(target);
+  }else{
+   const replacement=newProduct({...state,products:state.products.filter(p=>p.code!==target.code)},
+    {...target,...input,code},{editingCode:target.code});
+   for(const key of ['colors','grams','price','hours','dimensions','unitCost'])if(key in replacement)target[key]=replacement[key];
+  }
+  Object.assign(target,{baseCode:base.code,isVariant:true,
+   variantLabel:label,variantMode:input.mode==='FIJA'?'FIJA':'LIBRE',active:input.active!==false,category:base.category});
+  if(base.sizeVariantGroup){
+   target.sizeVariantGroup=true;
+   setGroupedProductSize(state,target,requestedSize);
+  }
   result={code,baseCode:base.code};
  } else if(action==='create-order'){
   if(Array.isArray(input.items)){
