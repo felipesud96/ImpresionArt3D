@@ -52,13 +52,14 @@ test('No mezcla clientes, repite pedidos ni incluye cancelados',()=>{
  assert.throws(()=>ungroupOrders(state,{id:88}),/No se encontró/);
 });
 test('Mostrar comentarios tal como fueron registrados sin cambiar cobros',()=>{
- const data={state:{sales:makeSales(),orderGroups:[]}};
+ const data=createImportedState(makeDemoStore().snapshot());
+ const row=data.state.sales[0].row;
  const original=structuredClone(data.state.sales[0]);
- applyDatabaseAction(data,'patch-order',{row:9,detail:'Nombre: Sofía\nColor blanco'});
+ applyDatabaseAction(data,'patch-order',{row,detail:'Nombre: Sofía\nColor blanco'});
  assert.equal(data.state.sales[0].detail,'Nombre: Sofía\nColor blanco');
  for(const key of ['gross','status','payment','totalGrams','balance','paidAmount','packaging'])
   assert.deepEqual(data.state.sales[0][key],original[key]);
- assert.throws(()=>applyDatabaseAction(data,'patch-order',{row:9,detail:'x'.repeat(3001)}),/3.000/);
+ assert.throws(()=>applyDatabaseAction(data,'patch-order',{row,detail:'x'.repeat(3001)}),/3.000/);
 });
 test('La tarjeta agrupada mantiene observaciones y todos los accesos individuales',()=>{
  const a=makeSales();
@@ -127,7 +128,7 @@ test('Agrupación inválida de tamaños no deja una conversión parcial',()=>{
 test('El Catálogo muestra un botón visible para agrupar sin entrar a la ficha',()=>{
  const state=projectDatabaseState(fixture());
  const html=compactCatalog(state,{
-  pageHead:()=>'',icon:()=>'',esc:String,clp:String,search:'',category:'Todas',page:1,favorites:[]
+  pageHead:(a,b,actions)=>actions,icon:()=>'',esc:String,clp:String,search:'',category:'Todas',page:1,favorites:[]
  });
  assert.match(html,/data-action="group-size-wizard"/);
  assert.match(html,/Agrupar productos por tamaño/);
