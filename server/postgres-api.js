@@ -43,6 +43,13 @@ export async function postgresApi(req,res,pathname,{json,body}){
   return json(res,200,{ok:true,record:await routeAct('patch-order-pricing',{
    ...(await body(req)),row:Number(pricing[1])})});
  }
+ const adjustPackagingQuantity=pathname.match(/^\/api\/packaging\/purchases\/([^/]+)\/quantity$/);
+ if(adjustPackagingQuantity&&req.method==='PATCH'){
+  const data=await body(req);
+  return json(res,200,{ok:true,record:await routeAct('package-adjust-quantity',{
+   id:decodeURIComponent(adjustPackagingQuantity[1]),quantity:data.quantity
+  })});
+ }
  const patch=pathname.match(/^\/api\/items\/(products|orders|purchases)\/(\d+)$/);
  if(patch&&req.method==='PATCH'){
   const kind={products:'patch-product',orders:'patch-order',purchases:'patch-purchase'}[patch[1]];
