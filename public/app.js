@@ -359,7 +359,9 @@ function editOrderPreset(order){
   colors:item.colors||[]
  })),client:order.client,date:order.date,delivery:order.delivery||'',phone:order.phone||'',
   boleta:order.boleta||'No',status:order.status,rushFee:Number(order.rushFee)||0,
-  urgencyNote:order.urgencyNote||'',detail:order.detail||''};
+  urgencyNote:order.urgencyNote||'',detail:order.detail||'',
+  originalGross:Number(order.gross)||0,alreadyPaid:Number(order.paidAmount)||0,
+  originalColors:(order.colors||[]).map(c=>({color:c.color,grams:Number(c.grams)||0}))};
 }
 async function openEditOrder(row){
  try{
