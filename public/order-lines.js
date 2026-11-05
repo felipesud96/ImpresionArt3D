@@ -146,6 +146,9 @@ export function bindMultiOrderForm(form,state,preset={},h){
   });
   row.querySelector('.multi-order-reference').textContent='Precio de Catálogo: '+clp(p.price)+' por unidad · '+amount(p.grams)+' g/un.';
   row.querySelector('.multi-color-entries').innerHTML='';
+  row.querySelector('.order-allowed-colors').textContent=palette.length
+   ?'Colores permitidos en el Catálogo: '+palette.join(', ')
+   :'Este producto no tiene colores disponibles. Revisa su paleta en el Catálogo.';
   row.querySelector('.recipe-hint').textContent=parts.length>1
    ?'Esta receta usa varios colores en una sola pieza. Para pedir combinaciones distintas, agrega otra tarjeta del mismo producto.'
    :p.variantMode==='FIJA'?'Variante con color fijo: elige otra variante para cambiar el color.'
@@ -238,7 +241,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<div class="multi-order-pair">'+inputMarkup('quantity','Cantidad total',presetLine.quantity||1,1,1)+
    inputMarkup('price','Precio por unidad ($)',presetLine.unitPrice??chosen.price,1,1)+'</div>'+
    '<p class="multi-order-reference"></p>'+
-   '<div class="multi-order-color-section"><h5>¿De qué colores los quiere el cliente?</h5><p class="recipe-hint"></p>'+
+   '<div class="multi-order-color-section"><h5>¿De qué colores los quiere el cliente?</h5><p class="order-allowed-colors"></p><p class="recipe-hint"></p>'+
    '<div class="multi-order-mode">'+
    '<label class="order-mode-choice"><input type="radio" data-role="color-mode" name="'+id+'" value="same" checked><span><strong>Todas iguales</strong><small>Un solo color para todas las unidades</small></span></label>'+
    '<label class="order-mode-choice"><input type="radio" data-role="color-mode" name="'+id+'" value="mixed"><span><strong>Repartidas por color</strong><small>Ej.: 2 blancas, 1 roja y 1 amarilla</small></span></label></div>'+
@@ -288,7 +291,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
  drawSummary();
 }
 
-export function serializeMultiOrderForm(form){
+export function serializeMultiOrderForm(form,state=null){
  const rows=[...form.querySelectorAll('.multi-order-line')];
  if(!rows.length||rows.length>15)throw new Error('Agrega entre 1 y 15 productos.');
  const items=rows.flatMap((row,i)=>{
@@ -302,8 +305,18 @@ export function serializeMultiOrderForm(form){
    color:g.querySelector('[data-role=split-color]').value,
    quantity:Number(g.querySelector('[data-role=split-qty]').value)
   }));
-  const palette=mode==='mixed'?groups.map(x=>x.color):fields;
-  try{return buildColorDistribution({code,quantity,price,mode,colors:fields,groups,recipeParts:parts,availableColors:palette})}
+  // Si tenemos el estado cargado, la paleta del Catálogo prevalece sobre
+  // cualquier opción manipulada o antigua que quede en el formulario.
+  const product=state?.products?.find(p=>p.code===code&&p.active!==false&&!p.archivedAt);
+  if(state&&!product)throw new Error('Artículo '+(i+1)+': el producto ya no está disponible. Vuelve a abrir el pedido.');
+  const palette=state?selectableColorsFor(product,state.products,state.inventory)
+    :(mode==='mixed'?groups.map(x=>x.color):fields);
+  if(state&&!palette.length)throw new Error('Artículo '+(i+1)+': configura colores disponibles en el Catálogo.');
+  try{return buildColorDistribution({
+   code,quantity,price,mode,colors:fields,groups,
+   recipeParts:state?(product.colors||[]).filter(c=>Number(c.grams)>0).length:parts,
+   fixed:state?product.variantMode==='FIJA':false,availableColors:palette
+  })}
   catch(e){throw new Error('Artículo '+(i+1)+': '+e.message)}
  });
  if(items.length>15)throw new Error('El pedido admite máximo 15 grupos de productos y colores.');
