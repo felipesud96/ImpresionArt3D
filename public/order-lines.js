@@ -63,29 +63,30 @@ export function summarizeOrderItemColors(items=[]){
  return [...groups.values()];
 }
 
+const dateForOrderInput=value=>{const s=String(value||'').trim();return /^\d{2}\/\d{2}\/\d{4}$/.test(s)?s.slice(6)+'-'+s.slice(3,5)+'-'+s.slice(0,2):/^\d{4}-\d{2}-\d{2}$/.test(s)?s:'';};
 export function renderMultiOrderForm(state,preset={},h){
  const f=h.field,n=h.numberField,footer=h.submitFooter;
- return '<section class="order-editor-section order-products-section"><div class="order-section-heading"><span class="step-number">1</span><div><h3>Productos y colores</h3><p>Agrega los artículos y decide cuántos quieres de cada color.</p></div></div>'+
+  return '<section class="order-editor-section order-products-section"><div class="order-section-heading"><span class="step-number">1</span><div><h3>Productos y colores</h3><p>'+(preset.editing?'Agrega productos, quita los que ya no quiere o ajusta las cantidades y los colores.':'Agrega los artículos y decide cuántos quieres de cada color.')+'</p></div></div>'+
   '<div id="multiOrderLines" class="multi-order-lines"></div>'+
   '<button type="button" class="button order-add-product" id="multiAddLine">+ Agregar otro producto</button>'+
   '<p class="order-small-help">Si el cliente pide cuatro esferas, usa una sola tarjeta y reparte sus cuatro unidades entre los colores.</p></section>'+
   '<section class="order-editor-section order-customer-section"><div class="order-section-heading"><span class="step-number">2</span><div><h3>Cliente y entrega</h3><p>Una sola ficha y un solo cobro para el pedido completo.</p></div></div>'+
   '<div class="order-section-fields">'+
   f('Nombre del cliente','client','text',{required:true,value:preset.client||'',full:true,placeholder:'Nombre y apellido'})+
-  f('Fecha del pedido','date','date',{required:true,value:h.today()})+
+   f('Fecha del pedido','date','date',{required:true,value:dateForOrderInput(preset.date)||h.today(),hint:preset.editing?'Se conserva la fecha original para no alterar meses anteriores.':''})+
   f('Fecha de entrega acordada','delivery','date',{value:preset.delivery||''})+
   f('WhatsApp (opcional)','phone','tel',{value:preset.phone||'',placeholder:'56912345678'})+
   f('Boleta','boleta','select',{value:preset.boleta||'No',optionsList:['No','Sí']})+
-  f('Avance inicial','status','select',{value:'Por hacer',optionsList:['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado']})+
+   f('Avance del pedido','status','select',{value:preset.status||'Por hacer',optionsList:['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado']})+
   '</div></section>'+
   '<section class="order-editor-section order-total-section"><div class="order-section-heading"><span class="step-number">3</span><div><h3>Precio final y resumen</h3><p>Comprobamos unidades, filamento y montos antes de guardar.</p></div></div>'+
   '<div class="order-section-fields">'+
-  n('Recargo por urgencia ($)','rushFee',{value:0,min:0,step:1,full:true,hint:'Opcional: se aplica una sola vez al pedido.'})+
-  f('Motivo del recargo (opcional)','urgencyNote','text',{full:true,placeholder:'Ej. Entrega en el mismo día'})+
+   n('Recargo por urgencia ($)','rushFee',{value:preset.rushFee||0,min:0,step:1,full:true,hint:'Opcional: se aplica una sola vez al pedido.'})+
+   f('Motivo del recargo (opcional)','urgencyNote','text',{value:preset.urgencyNote||'',full:true,placeholder:'Ej. Entrega en el mismo día'})+
   f('Observaciones del pedido','detail','textarea',{value:preset.detail||'',full:true,placeholder:'Nombres, personalizaciones y detalles especiales'})+
   '</div><div id="multiOrderSummary" class="order-total-preview" role="status" aria-live="polite">Completa el pedido para revisar el total.</div>'+
-  '<p class="order-small-help">Los precios y materiales de este pedido quedarán registrados. El Catálogo no cambia.</p></section>'+
-  footer('Guardar pedido completo');
+   '<p class="order-small-help">'+(preset.editing?'Conservaremos el número, los abonos y los empaques ya asignados. Corrige las bolsas por separado con «Editar bolsas».':'Los precios y materiales de este pedido quedarán registrados. El Catálogo no cambia.')+'</p></section>'+
+   footer(preset.editing?'Guardar cambios del pedido':'Guardar pedido completo');
 }
 
 export function bindMultiOrderForm(form,state,preset={},h){
@@ -225,7 +226,8 @@ export function bindMultiOrderForm(form,state,preset={},h){
    }
   }
   cost=money(cost);
-  const shortages=[...grams].filter(([color,used])=>used>(Number(state.inventory.find(i=>i.color===color)?.available)||0)+0.001);
+   const originalColors=new Map((preset.originalColors||[]).map(c=>[c.color,Number(c.grams)||0]));
+   const shortages=[...grams].filter(([color,used])=>used>(Number(state.inventory.find(i=>i.color===color)?.available)||0)+(preset.editing?(originalColors.get(color)||0):0)+0.001);
   const bad=lines.some(l=>!l.valid);
   const formatted=lines.reduce((sum,l)=>sum+l.quantity,0);
   const totalGrams=[...grams.values()].reduce((sum,v)=>sum+v,0);
@@ -235,7 +237,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<div><small>Venta total</small><strong>'+clp(total.gross)+'</strong></div></div>'+
    '<div class="order-preview-finance"><span>Fabricación estimada '+clp(cost)+'</span><strong>Margen referencial '+clp(total.net-cost)+'</strong></div>'+
    (bad?'<p class="order-help-warning">Revisa la distribución de colores: debe sumar la cantidad de unidades.</p>':'')+
-   (shortages.length?'<p class="order-help-warning">Atención al stock: '+shortages.map(x=>esc(x[0])).join(', ')+'. Puedes revisar Filamentos antes de imprimir.</p>':'');
+    (shortages.length?'<p class="order-help-warning">Atención al stock: '+shortages.map(x=>esc(x[0])).join(', ')+'. Puedes revisar Filamentos antes de imprimir.</p>':'')+
+    (preset.editing?'<div class="order-edit-comparison">'+
+      '<div><small>Total anterior</small><strong>'+clp(preset.originalGross||0)+'</strong></div>'+
+      '<div><small>Nuevo total</small><strong>'+clp(total.gross)+'</strong></div>'+
+      '<div><small>Ya recibido</small><strong>'+clp(preset.alreadyPaid||0)+'</strong></div>'+
+      '<div><small>Nuevo saldo</small><strong>'+clp(Math.max(0,total.gross-(preset.alreadyPaid||0)))+'</strong></div></div>'+
+      (total.gross+0.01<(preset.alreadyPaid||0)?'<p class="order-help-warning">El nuevo total no puede ser menor que los pagos ya recibidos. Concilia la devolución antes de guardar.</p>':'')+
+      '<p class="order-small-help">Los costos de recetas antiguas sin cambios se conservarán. Los artículos nuevos usan costos actuales.</p>':'');
+   const submit=form.querySelector('[type=submit]');
+   if(submit)submit.disabled=bad||(preset.editing&&total.gross+0.01<(preset.alreadyPaid||0));
   add.disabled=mount.children.length>=maxItems;
  }
  function renumber(){
@@ -303,6 +314,11 @@ export function bindMultiOrderForm(form,state,preset={},h){
  add.addEventListener('click',()=>createLine());
  const entries=preset?.items?.length?preset.items:preset?.code?[preset]:[{}];
  entries.slice(0,maxItems).forEach(createLine);
+  if(preset.editing){
+   if(form.elements.date)form.elements.date.readOnly=true;
+   if(form.elements.boleta)form.elements.boleta.disabled=true;
+   if(form.elements.status)form.elements.status.disabled=true;
+  }
  const customer=form.elements.client;
  const datalist=document.createElement('datalist');datalist.id='multiCustomerSuggestions';
  datalist.innerHTML=(state.insights?.customers||[]).map(c=>'<option value="'+esc(c.name)+'"></option>').join('');

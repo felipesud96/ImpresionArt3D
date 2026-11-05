@@ -215,7 +215,7 @@ function orders(){
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
    <label>Pago${extra?`<div class="payment-indicator">${pill(o.payment)} <span>${o.paidAmount===null?'Abono sin monto':clp(o.paidAmount||0)+' recibido'}</span></div>`:orderSelect(o,'payment',['Pendiente','Abono','Pagado'])}</label></div>
    <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Cobrar ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
-   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&o.status!=='Cancelado'?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.length?' · '+o.packaging.reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
+   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Impreso','Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.length?' · '+o.packaging.reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
    <label class="tithe-mini"><input type="checkbox" data-tithe="${o.row}" ${o.titheDone?'checked':''} ${o.payment!=='Pagado'?'disabled':''}> Diezmo ${clp(o.tithe||0)} entregado</label></div>
    </article>`;
  }).join(''):'<div class="card empty">No hay pedidos con esos filtros. Puedes crear uno con el botón superior.</div>'}</div>`;
@@ -351,17 +351,49 @@ async function ungroupSelectedOrders(id){
  if(!confirm('¿Desagrupar estos pedidos? Volverán a aparecer por separado, sin cambiar sus valores ni pagos.'))return;
  await mutation('/api/orders/groups/'+id,'DELETE',{});
 }
+function editOrderPreset(order){
+ const legacy=Array.isArray(order.items)&&order.items.length?order.items:
+  [{code:order.code,quantity:order.quantity,unitPrice:order.price,colors:order.colors||[]}];
+ return {editing:true,code:order.code,items:legacy.map(item=>({
+  code:item.code,quantity:Number(item.quantity)||1,unitPrice:Number(item.unitPrice??item.price??order.price),
+  colors:item.colors||[]
+ })),client:order.client,date:order.date,delivery:order.delivery||'',phone:order.phone||'',
+  boleta:order.boleta||'No',status:order.status,rushFee:Number(order.rushFee)||0,
+  urgencyNote:order.urgencyNote||'',detail:order.detail||'',
+  originalGross:Number(order.gross)||0,alreadyPaid:Number(order.paidAmount)||0,
+  originalColors:(order.colors||[]).map(c=>({color:c.color,grams:Number(c.grams)||0}))};
+}
+async function openEditOrder(row){
+ try{
+  const latest=await api('/api/state?fresh=1');
+  const order=latest.sales?.find(o=>Number(o.row)===row);
+  if(!order)throw new Error('Pedido no encontrado.');
+  if(!['Por hacer','Imprimiendo'].includes(order.status))
+   throw new Error('Solo es posible cambiar productos antes de finalizar la impresión. Para una venta ya impresa, agrega un pedido nuevo.');
+  if(order.titheDone)throw new Error('Este pedido tiene el diezmo marcado como entregado. Revisa la conciliación.');
+  if(order.paidAmount===null)throw new Error('Concilia primero los abonos históricos de este pedido.');
+  state=latest;
+  openModal('order-edit',{row});
+ }catch(error){toast(error.message,true)}
+}
 function action(id,data={}){switch(id){case 'configure-creality-link':return configureCrealityLink();case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
-case 'group-existing-size':return openModal('group-existing-size',{code:data.code});case 'new-product':return openModal('product');case 'edit-product':return openModal('product-edit',{row:Number(data.row)});case 'new-variant':return openModal('variant',{baseCode:data.code});case 'edit-variant':return openModal('variant-edit',{code:data.code});case 'new-purchase':return openModal('purchase');case 'link-packaging':return openModal('purchase-packaging-link',{row:Number(data.row)});case 'new-pack-item':return openModal('packaging-item');case 'new-pack-purchase':return openModal('packaging-purchase');case 'assign-pack':return openModal('packaging-order',{row:Number(data.row)});case 'receive-packaging':return mutation('/api/packaging/purchases/'+encodeURIComponent(data.id)+'/receive','PATCH',{});case 'goto-empaques':location.hash='empaques';return;case 'new-waste':return openModal('waste');case 'quote':return openModal('quote');case 'goto-compras':location.hash='compras';return;case 'goto-configuracion':location.hash='configuracion';return;case 'payment':return openModal('payment',{row:+data.row});case 'saving-deposit':return openModal('saving',{kind:'Depósito'});case 'saving-withdraw':return openModal('saving',{kind:'Retiro'});case 'expense':return openModal('expense');case 'threshold':return openModal('threshold');case 'order-meta':return openModal('order-meta',{row:+data.row});case 'order-pricing':return openModal('order-pricing',{row:+data.row});case 'extras-setup':return activateExtras();case 'export':return exportBackup();case 'logout':return logoutApp();case 'goal-settings':return openModal('goal');case 'edit-month':return openModal('month');case 'paid-quotas':return openModal('quotas',{row:+data.row});case 'retry':return load()}}
+case 'group-existing-size':return openModal('group-existing-size',{code:data.code});case 'new-product':return openModal('product');case 'edit-product':return openModal('product-edit',{row:Number(data.row)});case 'new-variant':return openModal('variant',{baseCode:data.code});case 'edit-variant':return openModal('variant-edit',{code:data.code});case 'new-purchase':return openModal('purchase');case 'link-packaging':return openModal('purchase-packaging-link',{row:Number(data.row)});case 'new-pack-item':return openModal('packaging-item');case 'new-pack-purchase':return openModal('packaging-purchase');case 'assign-pack':return openModal('packaging-order',{row:Number(data.row)});case 'receive-packaging':return mutation('/api/packaging/purchases/'+encodeURIComponent(data.id)+'/receive','PATCH',{});case 'goto-empaques':location.hash='empaques';return;case 'new-waste':return openModal('waste');case 'quote':return openModal('quote');case 'goto-compras':location.hash='compras';return;case 'goto-configuracion':location.hash='configuracion';return;case 'payment':return openModal('payment',{row:+data.row});case 'saving-deposit':return openModal('saving',{kind:'Depósito'});case 'saving-withdraw':return openModal('saving',{kind:'Retiro'});case 'expense':return openModal('expense');case 'threshold':return openModal('threshold');case 'order-meta':return openModal('order-meta',{row:+data.row});case 'edit-order':return openEditOrder(Number(data.row));case 'order-pricing':return openModal('order-pricing',{row:+data.row});case 'extras-setup':return activateExtras();case 'export':return exportBackup();case 'logout':return logoutApp();case 'goal-settings':return openModal('goal');case 'edit-month':return openModal('month');case 'paid-quotas':return openModal('quotas',{row:+data.row});case 'retry':return load()}}
 const options=(values,chosen='',placeholder='Seleccionar')=>`<option value="">${esc(placeholder)}</option>${values.map(v=>{const key=typeof v==='string'?v:v.value;const label=typeof v==='string'?v:v.label;return `<option value="${esc(key)}" ${String(key)===String(chosen)?'selected':''}>${esc(label)}</option>`}).join('')}`;
 const field=(label,name,type='text',{value='',required=false,placeholder='',min='',step='',full=false,hint='',optionsList=null,readonly=false}={})=>`<label class="field ${full?'full':''}"><span>${esc(label)}</span>${optionsList?`<select name="${name}" ${required?'required':''}>${options(optionsList,value)}</select>`:type==='textarea'?`<textarea name="${name}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`:`<input type="${type}" name="${name}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${required?'required':''} ${readonly?'readonly':''} ${min!==''?`min="${min}"`:''} ${step!==''?`step="${step}"`:''}>`}${hint?`<span class="hint">${esc(hint)}</span>`:''}</label>`;
 const colorsDrop=()=>state.inventory.map(i=>i.color);
 const numberField=(label,name,config={})=>field(label,name,'number',{min:'0',step:'any',...config});
 const submitFooter=(label)=>`<div class="form-foot"><button class="button" type="button" data-modal-close>Cancelar</button><button class="button primary" type="submit">${icon('check')}${label}</button></div><div class="form-error" id="modalError"></div>`;
 function contentModal(kind,context){const colors=colorsDrop();const g=state.goal;
+ if(kind==='order-edit'){
+  const order=state.sales.find(o=>Number(o.row)===Number(context.row));
+  if(!order)return {title:'Pedido no encontrado',form:'<p>Vuelve a Mis pedidos.</p>'};
+  return {title:'Editar pedido #'+(order.row-5)+' · '+esc(order.client),
+   hint:'Agrega o quita artículos, cambia cantidades, colores y precios. Se conservarán el número de pedido, los abonos y los empaques asignados.',
+   form:renderMultiOrderForm(state,editOrderPreset(order),{field,numberField,submitFooter,today})};
+ }
  if(kind==='order-multi')return {
   title:'Nuevo pedido · varios productos',
   hint:'Agrega todos los artículos del cliente, sus cantidades y precios acordados. Un solo cobro y número de pedido.',
@@ -555,7 +587,7 @@ function enhanceProductEditor(form){
  ]);
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
 }
-function openModal(kind,context={}){const conf=contentModal(kind,context);$('#modalRoot').innerHTML=`<div class="modal-overlay" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':kind==='order-multi'?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button class="close" data-modal-close aria-label="Cerrar">${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
+function openModal(kind,context={}){const conf=contentModal(kind,context);$('#modalRoot').innerHTML=`<div class="modal-overlay" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':(kind==='order-multi'||kind==='order-edit')?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button class="close" data-modal-close aria-label="Cerrar">${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
  if(kind==='catalog-detail'){
    const save=()=>{const category=$('#catalogDetailCategory')?.value||'';return mutation('/api/categories/products/'+encodeURIComponent(context.code),'PATCH',{category})};
    $('#recordForm').addEventListener('submit',e=>{e.preventDefault();save()});
@@ -563,7 +595,10 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);$('#mo
    $('#modalRoot').querySelectorAll('[data-detail-action]').forEach(btn=>btn.addEventListener('click',()=>action(btn.dataset.detailAction,btn.dataset)));
  }else $('#recordForm').addEventListener('submit',submitForm);
  $('#recordForm').querySelector('[data-create-pack]')?.addEventListener('click',()=>{if(kind==='order')saveOrderDraft($('#recordForm'));openModal('packaging-item',{returnTo:kind==='packaging-purchase'?'packaging-purchase':'order'})});
- if(kind==='order-multi')bindMultiOrderForm($('#recordForm'),state,quotePreset||{},{esc,clp,amount});
+ if(kind==='order-multi'||kind==='order-edit'){
+   const preset=kind==='order-edit'?editOrderPreset(state.sales.find(o=>Number(o.row)===Number(context.row))):quotePreset||{};
+   bindMultiOrderForm($('#recordForm'),state,preset,{esc,clp,amount});
+  }
  if(kind==='group-size-wizard')bindSizeGroupWizard($('#recordForm'),state,esc);
  if(kind==='group-existing-size'){
   const form=$('#recordForm');
@@ -651,6 +686,21 @@ function orderPreview(){const f=$('#recordForm');if(!f)return;const p=state.prod
 function closeModal(){document.body.classList.remove('modal-open');$('#modalRoot').innerHTML=''}
 async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dataset.imageUploading==='true')return toast('Espera a que termine de subir la imagen.',true);const k=f.dataset.kind,fd=new FormData(f),val=n=>String(fd.get(n)||''),num=n=>Number(fd.get(n)||0),check=n=>fd.has(n);
  if(k==='quote'){await calculateQuote(f);return;}
+ if(k==='order-edit'){
+  try{
+   const order=state.sales.find(o=>Number(o.row)===Number(f.dataset.row));
+   if(!order)throw new Error('Pedido no encontrado.');
+   const payload=serializeMultiOrderForm(f,state);
+   // Cambiar la composición no implica cambiar avance, fecha ni boleta.
+   Object.assign(payload,{
+    expectedVersion:Number(order.contentsVersion)||0,expectedGross:Number(order.gross),
+    expectedPaid:Number(order.paidAmount),expectedStatus:order.status
+   });
+   const saved=await mutation('/api/items/orders/'+Number(f.dataset.row)+'/contents','PATCH',payload);
+   if(saved)toast('Se actualizó el pedido original sin cambiar los pagos recibidos.');
+  }catch(error){toast(error.message,true);const n=$('#modalError');if(n)n.textContent=error.message}
+  return;
+ }
  if(k==='order-multi'){
   try{
    const payload=serializeMultiOrderForm(f,state);

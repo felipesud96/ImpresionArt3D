@@ -25,6 +25,7 @@ export function groupedOrderCard(group,members,{esc,clp,amount,pill,orderSelect,
      <strong>${clp(item.gross)}</strong></div>
     ${item.detail?.trim()?`<div class="order-bundle-note"><strong>Personalización / observaciones:</strong><p>${esc(item.detail)}</p></div>`:''}
     <div class="order-bundle-actions">
+     ${['Por hacer','Imprimiendo'].includes(item.status)?`<button class="button small light" type="button" data-action="edit-order" data-row="${item.row}">${icon('edit')} Editar pedido</button>`:''}
      <button class="button small light" type="button" data-action="order-note" data-row="${item.row}">${icon('edit')} Observaciones</button>
      <button class="button small light" type="button" data-action="assign-pack" data-row="${item.row}">${icon('gift')} Bolsas</button>
      ${extraStorage&&Number(item.balance)>0?`<button class="button small primary" type="button" data-action="payment" data-row="${item.row}">Cobrar ${clp(item.balance)}</button>`:''}
