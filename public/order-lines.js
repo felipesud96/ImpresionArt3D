@@ -94,7 +94,22 @@ export function bindMultiOrderForm(form,state,preset={},h){
  const mount=form.querySelector('#multiOrderLines'),add=form.querySelector('#multiAddLine');
  const maxItems=15,esc=h.esc,clp=h.clp,amount=h.amount;
  let lineCounter=0;
- const codes=all.map(p=>'<option value="'+esc(p.code)+'">'+esc(p.name+(p.isVariant?' · '+(p.variantLabel||'Variante'):''))+'</option>').join('');
+ const bases=all.filter(p=>!p.isVariant);
+ const baseCodes=bases.map(p=>'<option value="'+esc(p.code)+'">'+esc(p.name)+'</option>').join('');
+ const members=baseCode=>all.filter(p=>p.code===baseCode||(p.isVariant&&p.baseCode===baseCode))
+  .sort((a,b)=>Number(a.sizeCm||0)-Number(b.sizeCm||0));
+ const setupSizeOptions=(row,wanted)=>{
+  const baseCode=row.querySelector('[data-role=base-code]').value;
+  const root=bases.find(p=>p.code===baseCode);
+  const variants=members(baseCode);
+  const select=row.querySelector('[data-role=code]'),wrap=select.closest('.order-variant-field');
+  wrap.hidden=variants.length<=1;
+  wrap.querySelector('span').textContent=root?.sizeVariantGroup?'Tamaño':'Variante / receta';
+  select.innerHTML=variants.map(p=>'<option value="'+esc(p.code)+'">'+
+   esc(root?.sizeVariantGroup?(p.variantLabel||p.dimensions):p.variantLabel||'Principal')+
+   ' · '+clp(p.price)+'</option>').join('');
+  select.value=variants.some(v=>v.code===wanted)?wanted:variants[0]?.code||'';
+ };
  const inputMarkup=(role,label,value,min,step)=>'<label class="field"><span>'+label+'</span><input data-role="'+role+'" type="number" required min="'+min+'" step="'+step+'" value="'+esc(value)+'"></label>';
  const getProduct=row=>all.find(p=>p.code===row.querySelector('[data-role=code]')?.value);
  const recipe=p=>(p?.colors||[]).filter(c=>num(c.grams)>0);
@@ -237,7 +252,8 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const row=document.createElement('section');
   row.className='multi-order-line';
   row.innerHTML='<div class="multi-order-line-head"><h4 class="multi-order-number">Artículo</h4><button class="button small" type="button" data-remove-order-line>Quitar</button></div>'+
-   '<label class="field full"><span>Producto o variante</span><select data-role="code" required>'+codes+'</select></label>'+
+   '<div class="order-product-selector"><label class="field"><span>Producto</span><select data-role="base-code" required>'+baseCodes+'</select></label>'+
+   '<label class="field order-variant-field"><span>Tamaño / variante</span><select data-role="code" required></select></label></div>'+
    '<div class="multi-order-pair">'+inputMarkup('quantity','Cantidad total',presetLine.quantity||1,1,1)+
    inputMarkup('price','Precio por unidad ($)',presetLine.unitPrice??chosen.price,1,1)+'</div>'+
    '<p class="multi-order-reference"></p>'+
@@ -251,8 +267,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<p class="multi-color-counter" aria-live="polite"></p></div>'+
    '<div class="multi-color-line-summary" aria-live="polite"></div></div>';
   mount.append(row);
-  row.querySelector('[data-role=code]').value=chosen.code;
+  row.querySelector('[data-role=base-code]').value=chosen.isVariant?chosen.baseCode:chosen.code;
+  setupSizeOptions(row,chosen.code);
   displayColors(row,(presetLine.colors||[]).map(x=>typeof x==='string'?x:x.color));
+  row.querySelector('[data-role=base-code]').addEventListener('change',()=>{
+   setupSizeOptions(row);
+   const p=getProduct(row);
+   row.querySelector('[data-role=price]').value=p.price;
+   row.querySelector('[data-role=color-mode][value=same]').checked=true;
+   displayColors(row);refreshRow(row);
+  });
   row.querySelector('[data-role=code]').addEventListener('change',()=>{
    const p=getProduct(row);
    row.querySelector('[data-role=price]').value=p.price;
