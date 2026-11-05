@@ -405,8 +405,9 @@ export function applyDatabaseAction(data,action,input={}){
  } else if(action==='patch-order-pricing'){
   const order=state.sales.find(x=>x.row===N(input.row));
   if(!order)fail('Pedido no encontrado.',404);
-  applyFinancial(state,order,-1);
+  const before=structuredClone(order);
   result=changeOrderPricing(state,order,input);
+  applyFinancial(state,before,-1);
   applyFinancial(state,order,1);
  } else if(action==='patch-order'){
   const order=state.sales.find(x=>x.row===N(input.row));if(!order)fail('Pedido no encontrado.',404);
