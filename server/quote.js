@@ -1,5 +1,6 @@
 // Cotizador: usa costos comerciales por color. No pretende ser una liquidación FIFO histórica.
 import {requireNumber,safeChoice} from './schema.js';
+import {validateColorsFor} from '../public/color-options.js';
 
 const money=n=>Math.round((n+Number.EPSILON)*100)/100;
 const todayChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -14,6 +15,8 @@ export function quote(state,payload){
   const boleta=safeChoice(payload.boleta||'No',['Sí','No'],'Boleta');
   const hoursPerDay=requireNumber(payload.hoursPerDay??10,'horas de impresión al día',{max:24});
   const given=Array.isArray(payload.colors)?payload.colors:[];
+  validateColorsFor(product,state.products,
+    product.colors.filter(c=>Number(c.grams)>0).map((c,i)=>given[i]||c.color));
   let material=0;const used=new Set(),materials=[];
   for(const [index,c] of product.colors.entries()){
     if(c.grams<=0)continue;
