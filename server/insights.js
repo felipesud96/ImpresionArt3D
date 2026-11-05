@@ -42,7 +42,8 @@ export function computeProduction(sales=[],products=[],date=''){
   if(overdue)late++;
   column.orders.push({row:o.row,client:o.client,code:o.code,product:o.product||product?.name||o.code,
     quantity:o.quantity,date:o.date,delivery:due,hours:decimal(hours),overdue,status:o.status,variant:o.variantLabel||'',
-    items:Array.isArray(o.items)?o.items.map(item=>({code:item.code,product:item.product,quantity:item.quantity,hours:item.hours})):[]});
+    items:Array.isArray(o.items)?o.items.map(item=>({code:item.code,product:item.product,quantity:item.quantity,hours:item.hours,
+      unitPrice:item.unitPrice,subtotal:item.subtotal,totalGrams:item.totalGrams,colors:item.colors})):[]});
  }
  for(const c of columns)c.orders.sort((a,b)=>(b.overdue-a.overdue)||String(a.delivery||'9999').localeCompare(String(b.delivery||'9999'))||b.row-a.row);
  return {columns,late,pendingHours:decimal(pendingHours),pendingOrders:columns.reduce((sum,c)=>sum+c.orders.length,0)};
