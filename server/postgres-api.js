@@ -26,6 +26,11 @@ export async function postgresApi(req,res,pathname,{json,body}){
   const output=await routeAct('add-tariff',input);
   return json(res,200,{ok:true,record:output});
  }
+ const filamentColor=pathname.match(/^\/api\/filaments\/([^/]+)\/color$/);
+ if(filamentColor&&req.method==='PATCH'){
+  return json(res,200,{ok:true,record:await routeAct('set-filament-color',{
+   ...(await body(req)),color:decodeURIComponent(filamentColor[1])})});
+ }
  if(pathname==='/api/items'&&req.method==='POST'){
   const payload=await body(req);
   const kind={products:'create-product',orders:'create-order',purchases:'create-purchase',waste:'waste'}[payload.kind];
