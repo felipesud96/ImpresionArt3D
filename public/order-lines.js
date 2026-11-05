@@ -98,6 +98,8 @@ export function bindMultiOrderForm(form,state,preset={},h){
    const choices=splitChoices(row);
    appendSplitRow(row,choices[0],Math.max(1,total));
   }
+  row.querySelectorAll('.multi-color-distribution input,.multi-color-distribution select')
+   .forEach(el=>{el.disabled=!mixed});
   updateSplitCounter(row);
  }
  function summary(){
@@ -147,7 +149,11 @@ export function bindMultiOrderForm(form,state,preset={},h){
   });
   row.querySelectorAll('[data-role=price],[data-role=quantity]').forEach(el=>el.addEventListener('input',()=>{updateSplitCounter(row);summary()}));
   row.querySelector('[data-role=color-mode]').addEventListener('change',()=>{updateSplitMode(row);summary()});
-  row.querySelector('[data-add-color]').addEventListener('click',()=>{appendSplitRow(row);summary()});
+  row.querySelector('[data-add-color]').addEventListener('click',()=>{
+   const first=[...row.querySelectorAll('[data-role=split-qty]')].find(el=>Number(el.value)>1);
+   if(first)first.value=Number(first.value)-1;
+   appendSplitRow(row,'',1);summary();
+  });
   row.querySelector('[data-role=code]').addEventListener('change',()=>{
    row.querySelector('[data-role=color-mode]').value='same';
    row.querySelector('.multi-color-entries').innerHTML='';
