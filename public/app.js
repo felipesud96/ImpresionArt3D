@@ -215,7 +215,7 @@ function orders(){
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
    <label>Pago${extra?`<div class="payment-indicator">${pill(o.payment)} <span>${o.paidAmount===null?'Abono sin monto':clp(o.paidAmount||0)+' recibido'}</span></div>`:orderSelect(o,'payment',['Pendiente','Abono','Pagado'])}</label></div>
    <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Cobrar ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
-   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Impreso','Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.length?' · '+o.packaging.reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
+   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Impreso','Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
    <label class="tithe-mini"><input type="checkbox" data-tithe="${o.row}" ${o.titheDone?'checked':''} ${o.payment!=='Pagado'?'disabled':''}> Diezmo ${clp(o.tithe||0)} entregado</label></div>
    </article>`;
  }).join(''):'<div class="card empty">No hay pedidos con esos filtros. Puedes crear uno con el botón superior.</div>'}</div>`;
@@ -355,8 +355,8 @@ function editOrderPreset(order){
  const legacy=Array.isArray(order.items)&&order.items.length?order.items:
   [{code:order.code,quantity:order.quantity,unitPrice:order.price,colors:order.colors||[]}];
  return {editing:true,code:order.code,items:legacy.map(item=>({
-  code:item.code,quantity:Number(item.quantity)||1,unitPrice:Number(item.unitPrice??item.price??order.price),
-  colors:item.colors||[]
+  code:item.code,quantity:Number(item.quantity)||1,unitPrice:Number(item.baseUnitPrice??item.unitPrice??item.price??order.price),
+  colors:item.colors||[],optionalSupply:item.optionalSupply||null
  })),client:order.client,date:order.date,delivery:order.delivery||'',phone:order.phone||'',
   boleta:order.boleta||'No',status:order.status,rushFee:Number(order.rushFee)||0,
   urgencyNote:order.urgencyNote||'',detail:order.detail||'',
