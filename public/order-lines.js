@@ -36,6 +36,33 @@ export function buildColorDistribution({code,quantity,price,mode='same',colors=[
  return [{code,quantity:q,price:unitPrice,colors}];
 }
 
+export function summarizeOrderItemColors(items=[]){
+ const groups=new Map();
+ for(const item of items){
+  const colors=Array.isArray(item.colors)?item.colors.filter(c=>c.color):[];
+  const unitPrice=Number(item.unitPrice)||0;
+  const mono=colors.length===1;
+  const key=[item.code,unitPrice,mono?'one':JSON.stringify(colors.map(c=>c.color))].join('::');
+  if(!groups.has(key))groups.set(key,{
+   product:item.product||item.code,code:item.code,unitPrice,quantity:0,subtotal:0,grams:0,
+   colors:[],mono
+  });
+  const group=groups.get(key);
+  group.quantity+=Number(item.quantity)||0;
+  group.subtotal+=Number(item.subtotal)||0;
+  group.grams+=Number(item.totalGrams)||0;
+  if(mono){
+   const color=colors[0].color;
+   const target=group.colors.find(c=>c.color===color);
+   if(target)target.quantity+=Number(item.quantity)||0;
+   else group.colors.push({color,quantity:Number(item.quantity)||0});
+  }else if(colors.length){
+   group.recipe=colors.map(c=>c.color).join(' + ');
+  }
+ }
+ return [...groups.values()];
+}
+
 export function renderMultiOrderForm(state,preset={},h){
  const f=h.field,n=h.numberField,footer=h.submitFooter;
  return '<section class="order-editor-section order-products-section"><div class="order-section-heading"><span class="step-number">1</span><div><h3>Productos y colores</h3><p>Agrega los artículos y decide cuántos quieres de cada color.</p></div></div>'+
@@ -167,7 +194,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
  function drawSummary(){
   const lines=[...mount.querySelectorAll('.multi-order-line')].map(row=>{
    const q=Number(row.querySelector('[data-role=quantity]')?.value)||0;
-   return {quantity:q,price:Number(row.querySelector('[data-role=price]')?.value)||0,product:getProduct(row),parts:lineParts(row),mode:colorMode(row),valid:row.querySelector('.multi-color-counter')?.classList.contains('neg')!==true};
+   return {quantity:q,price:Number(row.querySelector('[data-role=price]')?.value)||0,product:getProduct(row),parts:lineParts(row),mode:colorMode(row),valid:colorMode(row)!=='mixed'||row.querySelector('.multi-color-counter')?.classList.contains('neg')!==true};
   });
   const extra=Number(form.elements.rushFee?.value)||0;
   const total=orderTotal(lines,extra,form.elements.boleta?.value,state.settings?.iva||.19);
