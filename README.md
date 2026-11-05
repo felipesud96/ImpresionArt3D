@@ -295,3 +295,19 @@ En el modo `DATA_BACKEND=postgres`, las compras de **Insumos** pueden vincularse
 **Aviso:** Si ya habías cargado esas mismas bolsas como *stock inicial*, corrige/concílialo antes de vincularlas, de otro modo duplicarías las existencias. Esta primera versión permite asociar una compra de Insumos con **un tipo de empaque**; si una factura agrupa varios tipos de empaques, sepárala cuidadosamente en líneas antes de migrarla.
 
 Para compras nuevas de empaques, sigue utilizando la sección Empaques; no registres la misma adquisición en Compras y Empaques por separado.
+
+## Pedidos multiproducto y precios de venta (PostgreSQL)
+
+En **Mis pedidos → Nuevo pedido**, un cliente puede comprar entre 1 y 15 artículos del catálogo, cada uno con:
+- Producto o variante, colores, cantidad y **precio unitario acordado** independiente del precio del Catálogo.
+- Un único número de pedido, estado, cliente, contacto, fecha comprometida y saldo por cobrar.
+- Recargo opcional de urgencia en CLP aplicado **una vez** al total, con nota descriptiva.
+- IVA calculado sobre el importe total (incluido el recargo cuando existe boleta).
+- Stock de filamentos sumado por color de todas las líneas, empaques predeterminados consolidados por tipo y costos de producción históricos congelados.
+- Costo y margen estimado por pedido, pagos y resumen mensual **sin generar ventas duplicadas**.
+
+En cada pedido existente, **Editar precios** permite cambiar precios por producto y recargo sin modificar el Catálogo, los costos congelados ni los registros de otros pedidos. Se mantiene historial de importes; el total no puede quedar por debajo de abonos efectivamente registrados. Tampoco se permiten cambios a pedidos cancelados ni con diezmo marcado como entregado sin conciliación.
+
+Compatibilidad: pedidos anteriores con solo `code`, `quantity` y `price` continúan siendo válidos; su precio también puede editarse. El modo Google Sheets conserva el formulario y comportamiento originales. El cambio no requiere migración SQL ni toca datos ya guardados.
+
+**Limitación operativa actual:** el estado de avance sigue siendo del pedido completo, no por línea. Si se imprimen algunos artículos antes que otros, usa el detalle del pedido para describirlo hasta que se implemente seguimiento separado de ítems.
