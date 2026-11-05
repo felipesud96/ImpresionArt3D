@@ -229,7 +229,9 @@ function validateMultiOrder(state,input,data){
  const first=items[0];
  const sale={row:uniqRows(state.sales),date:displayDate(input.date||dateChile()),
   client:String(input.client||'').trim(),code:first.code,
-  product:items.length===1?first.product:'Pedido de '+items.length+' productos',
+  product:items.length===1?first.product
+   :new Set(items.map(i=>i.code)).size===1?first.product+' · '+items.length+' colores'
+   :'Pedido de '+new Set(items.map(i=>i.code)).size+' productos',
   detail:String(input.detail||''),quantity:totalQuantity,price:first.unitPrice,
   items,subtotal,rushFee,urgencyNote:String(input.urgencyNote||'').trim().slice(0,180),
   gross,boleta,iva,net,unitCost:totalQuantity?money(productionCost/totalQuantity):0,
