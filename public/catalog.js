@@ -103,7 +103,7 @@ export function productDetail(state,code,h){
    </div>
    <div class="catalog-detail-section">
     <div class="catalog-detail-section-heading"><h4>Tamaños y variantes (${variants.length})</h4>
-    ${archived?'':`<button class="button small" type="button" data-detail-action="new-variant" data-code="${esc(p.code)}">${icon('plus')} Variante</button>`}</div>
+    ${archived?'':`<button class="button small" type="button" data-detail-action="new-variant" data-code="${esc(p.code)}">${icon('plus')} ${p.sizeVariantGroup?'Nuevo tamaño':'Variante'}</button>`}</div>
     <div class="catalog-detail-variants">
       ${variants.map(v=>`<article class="catalog-detail-variant">
         <div class="catalog-detail-variant-heading"><strong>${esc(v.variantLabel||'Principal · colores a elección')}</strong><span>${amount(v.grams)} g</span></div>
@@ -120,7 +120,7 @@ export function productDetail(state,code,h){
         <div class="catalog-detail-variant-actions">
           ${archived?'':`<button class="button small primary" type="button" data-detail-action="quick-product-order" data-code="${esc(v.code)}">Pedido</button>
           <button class="button small" type="button" data-detail-action="quick-product-quote" data-code="${esc(v.code)}">Cotizar</button>
-           ${v.isVariant?`<button class="button small" type="button" data-detail-action="edit-variant" data-code="${esc(v.code)}">${p.sizeVariantGroup?'Editar tamaño':'Editar variante'}</button>`:p.sizeVariantGroup?`<button class="button small" type="button" data-detail-action="edit-product" data-row="${v.row}">Editar tamaño</button>`:''}}
+           ${v.isVariant?`<button class="button small" type="button" data-detail-action="edit-variant" data-code="${esc(v.code)}">${p.sizeVariantGroup?'Editar tamaño':'Editar variante'}</button>`:p.sizeVariantGroup?`<button class="button small" type="button" data-detail-action="edit-product" data-row="${v.row}">Editar tamaño</button>`:''}`}
         </div>
       </article>`).join('')}
     </div>
