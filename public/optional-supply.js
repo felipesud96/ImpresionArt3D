@@ -17,7 +17,7 @@ export function validateOptionalSupply(input,resources=[]){
  if(!supply)reject('El insumo adicional debe existir y estar activo en Empaques e insumos.');
  const quantity=Number(input.unitsPerSelection);
  const surcharge=Number(input.pricePerSelection??0);
- if(!Number.isFinite(quantity)||quantity<=0||quantity>100||Math.round(quantity*10000)!==quantity*10000)
+ if(!Number.isFinite(quantity)||quantity<=0||quantity>100||Math.abs(Math.round(quantity*10000)-quantity*10000)>0.000001)
   reject('El consumo por fotografía debe ser mayor que cero y tener como máximo cuatro decimales.');
  if(!Number.isFinite(surcharge)||surcharge<0||surcharge>100000000)
   reject('El precio adicional no puede ser negativo.');
