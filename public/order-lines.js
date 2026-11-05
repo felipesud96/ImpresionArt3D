@@ -389,7 +389,8 @@ export function serializeMultiOrderForm(form,state=null){
   const parts=fields.length;
   const groups=[...row.querySelectorAll('.multi-color-entry')].map(g=>({
    color:g.querySelector('[data-role=split-color]').value,
-   quantity:Number(g.querySelector('[data-role=split-qty]').value)
+   quantity:Number(g.querySelector('[data-role=split-qty]').value),
+   addOnUnits:Number(g.querySelector('[data-role=split-addon]')?.value||0)
   }));
   // Si tenemos el estado cargado, la paleta del Catálogo prevalece sobre
   // cualquier opción manipulada o antigua que quede en el formulario.
@@ -398,12 +399,26 @@ export function serializeMultiOrderForm(form,state=null){
   const palette=state?selectableColorsFor(product,state.products,state.inventory)
     :(mode==='mixed'?groups.map(x=>x.color):fields);
   if(state&&!palette.length)throw new Error('Artículo '+(i+1)+': configura colores disponibles en el Catálogo.');
-  try{return buildColorDistribution({
-   code,quantity,price,mode,colors:fields,groups,
-   recipeParts:state?(product.colors||[]).filter(c=>Number(c.grams)>0).length:parts,
-   fixed:state?product.variantMode==='FIJA':false,availableColors:palette
-  })}
-  catch(e){throw new Error('Artículo '+(i+1)+': '+e.message)}
+  try{
+   const lines=buildColorDistribution({
+    code,quantity,price,mode,colors:fields,groups,
+    recipeParts:state?(product.colors||[]).filter(c=>Number(c.grams)>0).length:parts,
+    fixed:state?product.variantMode==='FIJA':false,availableColors:palette
+   });
+   const option=state?optionalSupplyFor(product,state.products):null;
+   if(mode==='mixed'){
+    return lines.map((line,n)=>{
+     const selected=Number(groups[n].addOnUnits||0);
+     if(!Number.isSafeInteger(selected)||selected<0||selected>line.quantity)
+      throw new Error('La cantidad con fotografía no puede superar las unidades del color.');
+     return {...line,addOnUnits:option?selected:0};
+    });
+   }
+   const selected=Number(row.querySelector('[data-role=addon-qty]')?.value||0);
+   if(!Number.isSafeInteger(selected)||selected<0||selected>quantity)
+    throw new Error('Revisa la cantidad de fotografías: máximo '+quantity+'.');
+   return lines.map(line=>({...line,addOnUnits:option?selected:0}));
+  }catch(e){throw new Error('Artículo '+(i+1)+': '+e.message)}
  });
  if(items.length>15)throw new Error('El pedido admite máximo 15 grupos de productos y colores.');
  const rushFee=Number(form.elements.rushFee.value);
