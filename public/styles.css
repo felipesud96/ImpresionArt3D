@@ -560,3 +560,20 @@
 .material-tab-description{margin:13px 0 15px;font-size:13px;color:#65798c}
 .material-change-type{margin-top:15px}
 @media(max-width:600px){.material-tabs{gap:8px}.material-tab{padding:13px 12px}.material-tab strong{font-size:14px}.stock-title .filament-spool{width:48px;height:48px;margin:-8px 2px -8px -4px}}
+
+/* Selector visual de tonos de filamento: sin imágenes externas ni servicios IA. */
+.filament-tone-editor{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:center;border:1px solid #dce9ef;border-radius:16px;background:#f7fbfd;padding:16px;min-width:0}
+.filament-tone-preview{min-width:0;display:grid;place-items:center;padding:10px;border-radius:14px;background:#fff;border:1px solid #e1e9ee}
+.filament-tone-preview .filament-spool{width:90px;height:90px}
+.filament-tone-controls{min-width:0;display:grid;gap:8px}
+.filament-tone-controls>strong{color:#203449;font-size:14px}
+.filament-tone-help{font-size:12px;color:#647b8d;line-height:1.5}
+.filament-tone-choice{display:flex;align-items:center;flex-wrap:wrap;gap:12px;font-size:12px;color:#3c5264}
+.filament-tone-choice input[type=color]{padding:3px;width:56px;height:42px;min-height:42px;border-radius:10px;border:1px solid #d4e2eb;background:white;cursor:pointer}
+.filament-tone-choice output{font-family:ui-monospace,monospace;font-weight:700;color:#51677a}
+.filament-tone-palette{display:flex;flex-wrap:wrap;gap:7px}
+.filament-palette-choice{width:27px;height:27px;border:2px solid #f5f7f9;outline:1px solid #cdd9e2;background:var(--palette-color);border-radius:50%;padding:0}
+.filament-palette-choice:hover,.filament-palette-choice:focus-visible{outline:2px solid #149c83;outline-offset:2px}
+.filament-edit-tone{display:inline-flex;gap:6px;align-items:center;align-self:start;margin-top:12px}
+.filament-edit-tone svg{width:15px;height:15px}
+@media(max-width:560px){.filament-tone-editor{grid-template-columns:1fr}.filament-tone-preview{padding:8px}.filament-tone-preview .filament-spool{height:76px;width:76px}}
