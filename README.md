@@ -332,3 +332,21 @@ La distribución está disponible para las recetas **LIBRE de un solo material/c
 **Pendiente de una API segura/documentada:** la web de Creality Cloud usa autenticación de sesión; no se encontró un flujo público de OAuth delegado ni una API estable y documentada para consultar la impresora desde Render. No se recomienda copiar cookies, tokens ni contraseña de Creality a la app, GitHub o al chat, ni automatizar el inicio de sesión de una cuenta personal con scrapers frágiles. Una integración de lectura interna requerirá un canal autorizado y estable con renovación de credenciales y consulta de dispositivos, manteniendo todo secreto en el backend.
 
 **Referencias externas para contexto:** documentación de Creality Cloud sobre Workbench y desarrollo del plugin Creality Cloud para Cura. La funcionalidad existente aquí es solo navegación a Creality Cloud.
+
+
+## Fotografía impresa opcional e insumos adicionales
+
+En **Empaques e insumos** crea un material con tipo **Insumo**. Ejemplo: **Papel fotográfico A4 brillante**. Indica el stock inicial solo si todavía no registraste esa compra; de lo contrario regístrala una sola vez desde Compras, luego utiliza **Vincular a Empaques** con clasificación **Insumo** y número total de hojas recibidas, o compra directamente desde Empaques e insumos sin volver a anotar el mismo pago. El costo medio por hoja sale de compras e inventario inicial.
+
+En **Catálogo → Editar producto → Extra opcional para el cliente** elige ese insumo y configura:
+- Nombre: **Fotografía impresa**.
+- Consumo por fotografía en unidades de insumo: **1** si ocupas una hoja completa, o **0,25** si de una hoja A4 obtienes cuatro fotografías. Redondeo a cuatro decimales.
+- Precio adicional por fotografía: una cantidad CLP o **0** si ya va incluida en el precio del producto.
+
+En **Nuevo pedido**, la tarjeta del producto muestra cuántas unidades llevarán la foto. Si hay reparto por colores, la cantidad con foto se asigna dentro de **cada grupo de color**. Cuando nadie la pide, la cantidad queda en cero y no se reserva papel ni se cobra el adicional. La app aumenta el importe de la venta y registra por separado el costo del papel mediante el mismo mecanismo de existencias/reservas que los empaques. Los precios base del catálogo no cambian.
+
+El costo adicional y el precio de venta se congelan en el pedido. **Editar bolsas** conserva las hojas de papel asignadas; **Editar pedido** permite modificar cuántos ejemplares llevan fotografía sin borrar las bolsas ya ajustadas. No se convierte la compra del papel en otro gasto al entregarlo. Los pedidos existentes no cambian retroactivamente.
+
+Esta primera versión admite **un tipo de extra opcional por producto**. No administra la impresión física ni el diseño/recorte de las fotos. Si el papel consumido es fraccionario, registra cuántas unidades rinde cada hoja teniendo en cuenta tus cortes reales; para desperdicios, aún no hay un movimiento específico de merma de papel.
+
+**Advertencia:** El precio del material por hoja no incluye automáticamente tinta fotográfica, mermas o el tiempo de manipulación. Puedes incorporar esos costos en el precio adicional o registrarlos por separado cuando corresponda.

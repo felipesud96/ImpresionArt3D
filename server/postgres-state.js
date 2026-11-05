@@ -8,6 +8,7 @@ import {validateProductCode} from './product-code.js';
 import {groupExistingProductsBySize,setGroupedProductSize,formatSizeCm} from './size-groups.js';
 import {groupOrders,ungroupOrders} from './order-groups.js';
 import {validateColorsFor} from '../public/color-options.js';
+import {optionalSupplyFor,validateOptionalSupply,calculateOptionalSupply} from '../public/optional-supply.js';
 import {linkPurchaseToPackaging,syncLinkedPurchaseReception} from './packaging-link.js';
 import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
 
@@ -163,6 +164,7 @@ function newProduct(state,input,{editingCode=null}={}){
    code:String(input.defaultPackaging.code),
    quantityPerUnit:numeric(input.defaultPackaging.quantityPerUnit||1,'cantidad de empaque')
   }:null,
+  optionalSupply:validateOptionalSupply(input.optionalSupply,state.packaging?.items||[]),
   baseCode:code,variantLabel:'Principal · colores a elección',variantMode:'LIBRE',
   category:'Sin categoría',active:true,isVariant:false};
 }
@@ -205,7 +207,10 @@ function validateMultiOrder(state,input,data){
   if(!entry||typeof entry!=='object')fail('Producto '+(index+1)+' inválido.');
   const source=state.products.find(p=>p.code===entry.code&&p.active!==false&&!p.archivedAt);
   if(!source)fail('El producto '+(index+1)+' no está disponible.',409);
-  const {sale,quote:q}=validateOrder(state,{...input,...entry,boleta,packaging:[]},data);
+  const option=optionalSupplyFor(source,state.products);
+  const extra=calculateOptionalSupply(option,entry.addOnUnits??0,entry.quantity,state.packaging?.items||[]);
+  const adjustedPrice=numeric(entry.price,'precio unitario')+extra.price/Number(entry.quantity);
+  const {sale,quote:q}=validateOrder(state,{...input,...entry,price:adjustedPrice,boleta,packaging:[]},data);
   subtotal=money(subtotal+q.gross);productionCost=money(productionCost+sale.cost);
   totalQuantity+=sale.quantity;
   const hours=N(source.hours)*sale.quantity;totalHours+=hours;
@@ -215,12 +220,21 @@ function validateMultiOrder(state,input,data){
    const previous=packages.get(p.code)||{code:p.code,quantity:0};
    previous.quantity+=N(p.quantity);packages.set(p.code,previous);
   }
+  if(extra.consumed>0){
+   const previous=packages.get(extra.code)||{code:extra.code,quantity:0};
+   previous.quantity=money(previous.quantity+extra.consumed);
+   packages.set(extra.code,previous);
+  }
   items.push({code:source.code,product:source.name,variantLabel:source.variantLabel||'',
    quantity:sale.quantity,unitPrice:q.unitPrice,catalogUnitPrice:N(source.price),
    subtotal:q.gross,productionCost:sale.cost,colors:entryColors,totalGrams:sale.totalGrams,
-   hours,priceAdjusted:Math.abs(q.unitPrice-N(source.price))>.001});
+   hours,priceAdjusted:Math.abs(q.unitPrice-N(source.price))>.001,
+   baseUnitPrice:N(entry.price),optionalSupply:extra.selected?{
+    code:extra.code,label:extra.label,units:extra.selected,consumed:extra.consumed,
+    saleAmount:extra.price
+   }:null});
  }
- if(packages.size>3)fail('El pedido utiliza más de 3 tipos de empaque predeterminados. Revisa los productos.',409);
+ if(packages.size>6)fail('El pedido utiliza más de seis tipos de empaques e insumos. Revisa los productos.',409);
  const rushFee=input.rushFee===undefined||input.rushFee===''?0:numeric(input.rushFee,'recargo de urgencia',true);
  if(rushFee>100000000)fail('El recargo de urgencia excede el máximo.');
  const gross=money(subtotal+rushFee);
@@ -250,7 +264,7 @@ function validateMultiOrder(state,input,data){
  return {sale,packaging:[...packages.values()],snapshots:items.map(item=>({
   code:item.code,unitPrice:item.unitPrice,catalogUnitPrice:item.catalogUnitPrice,
   quantity:item.quantity,cost:item.productionCost,hours:item.hours,
-  colors:item.colors
+  colors:item.colors,optionalSupply:item.optionalSupply
  }))};
 }
 
@@ -328,10 +342,11 @@ function editOrderContents(data,input){
  // El empaque existente se conserva. No se asigna de nuevo el empaque
  // predeterminado del catálogo ni se contabiliza otra compra.
  for(const product of trial.state.products)product.defaultPackaging=null;
- const next=validateMultiOrder(trial.state,{
+ const nextValidation=validateMultiOrder(trial.state,{
   ...input,boleta:original.boleta,date:isoDate(original.date),
   status:original.status,payment:'Pendiente',packaging:[]
- },trial).sale;
+ },trial);
+ const next=nextValidation.sale;
  const paid=N(original.paidAmount);
  if(next.gross+0.01<paid)
   fail('El nuevo total ('+Math.round(next.gross)+' CLP) sería menor que lo ya pagado ('+
@@ -340,6 +355,10 @@ function editOrderContents(data,input){
  keepPriorLineCosts(original,next);
  const preserved=structuredClone(original);
  const packageCost=N(original.packagingCost);
+ const previousBags=(original.packaging||[]).filter(p=>
+  state.packaging.items.find(x=>x.code===p.code)?.kind!=='insumo');
+ const nextSupplies=nextValidation.packaging.filter(p=>
+  state.packaging.items.find(x=>x.code===p.code)?.kind==='insumo');
  next.packaging=structuredClone(original.packaging||[]);
  next.packagingCost=packageCost;
  next.profitAfterPackaging=money(next.profit-packageCost);
@@ -362,9 +381,10 @@ function editOrderContents(data,input){
  applyFinancial(state,preserved,-1);
  Object.assign(original,next);
  applyFinancial(state,original,1);
+ assignOrderPackaging(state,row,[...previousBags,...nextSupplies]);
  data.lockedCosts||={};
  data.lockedCosts[row]={
-  cost:money(next.cost+packageCost),createdAt:costSnapshot?.createdAt||new Date().toISOString(),
+  cost:money(next.cost+N(original.packagingCost)),createdAt:costSnapshot?.createdAt||new Date().toISOString(),
   revisedAt:new Date().toISOString(),quantity:next.quantity,totalPrice:next.gross,
   original:costSnapshot?.original??costSnapshot,
   items:next.items.map(item=>({code:item.code,quantity:item.quantity,
@@ -420,10 +440,17 @@ function changeOrderPricing(state,order,input){
 function assignOrderPackaging(state,row,lines){
  const order=state.sales.find(x=>x.row===row);if(!order)fail('Pedido no encontrado.',404);
  const old=N(order.packagingCost),newLines=[];
- for(const l of (lines||[]).filter(x=>x.code&&N(x.quantity)>0).slice(0,3)){
+ const positive=(lines||[]).filter(x=>x.code&&N(x.quantity)>0);
+ if(positive.length>6||new Set(positive.map(x=>x.code)).size!==positive.length)
+  fail('Revisa los materiales: máximo seis tipos distintos por pedido.');
+ for(const l of positive){
   const item=state.packaging.items.find(x=>x.code===l.code&&x.active!==false);
   if(!item)fail('Empaque no encontrado.');
-  const quantity=numeric(l.quantity,'cantidad de empaque');if(!Number.isInteger(quantity))fail('Cantidad de empaque debe ser entera.');
+  const quantity=numeric(l.quantity,'cantidad de material');
+  if(item.kind==='insumo'){
+   if(Math.abs(quantity*10000-Math.round(quantity*10000))>.000001)
+    fail('La cantidad del insumo admite máximo cuatro decimales.');
+  }else if(!Number.isInteger(quantity))fail('La cantidad del empaque debe ser entera.');
   newLines.push({code:item.code,name:item.name,quantity,unitCost:N(item.unitCost)});
  }
  order.packaging=newLines;
@@ -505,7 +532,7 @@ export function applyDatabaseAction(data,action,input={}){
   if(target.archivedAt)fail('Restaura el producto antes de editarlo.',409);
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
-  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging'])target[key]=merged[key];
+  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','optionalSupply'])target[key]=merged[key];
   if(target.sizeVariantGroup){
    if(input.sizeCm!==undefined)setGroupedProductSize(state,target,input.sizeCm);
    for(const variant of state.products.filter(p=>p.isVariant&&p.baseCode===target.code&&p.sizeVariantGroup))
@@ -618,9 +645,10 @@ export function applyDatabaseAction(data,action,input={}){
   const waste={row:uniqRows(state.wasteLogs),date:displayDate(input.date||dateChile()),color,reason:String(input.reason||'Prueba'),grams,notes:String(input.notes||''),cost};
   state.wasteLogs.unshift(waste);const m=monthRecord(state,waste.date);m.waste=money(N(m.waste)+cost);m.profit=money(N(m.profit)-cost);summary(m,state);result={row:waste.row};
  } else if(action==='package-item'){
-  const name=String(input.name||'').trim();if(!name)fail('Escribe el nombre del empaque.');
+  const name=String(input.name||'').trim();if(!name)fail('Escribe el nombre del material.');
+  const kind=String(input.kind||'empaque');if(!['empaque','insumo'].includes(kind))fail('Tipo de material inválido.');
   const code='PKG-'+String(state.packaging.items.length+1).padStart(3,'0');
-  const item={code,name,minimum:N(input.minimum),initial:numeric(input.initial,'stock inicial',true),initialUnitCost:numeric(input.initialUnitCost,'costo inicial',true),active:true};
+  const item={code,name,kind,minimum:N(input.minimum),initial:numeric(input.initial,'stock inicial',true),initialUnitCost:numeric(input.initialUnitCost,'costo inicial',true),active:true};
   if(item.initial>0 && item.initialUnitCost<=0)fail('Indica el costo por unidad del stock inicial.');
   state.packaging.items.push(item);result={code};
  } else if(action==='package-purchase'){
@@ -632,7 +660,11 @@ export function applyDatabaseAction(data,action,input={}){
   const purchase=state.packaging.purchases.find(x=>x.id===input.id);if(!purchase)fail('Compra de empaque no encontrada.',404);
   purchase.received=true;result=purchase;
  } else if(action==='package-order'){
-  result=assignOrderPackaging(state,N(input.row),input.lines||[]);
+  const old=state.sales.find(x=>N(x.row)===N(input.row));
+  if(!old)fail('Pedido no encontrado.',404);
+  const supplies=(old.packaging||[]).filter(p=>
+   state.packaging.items.find(x=>x.code===p.code)?.kind==='insumo');
+  result=assignOrderPackaging(state,N(input.row),[...(input.lines||[]),...supplies]);
  } else if(action==='settings'){
   updatedGoal(state,input,data);
   if(input.monthIndex!==undefined){const m=state.months[N(input.monthIndex)];if(!m)fail('Mes inválido.');

@@ -7,7 +7,7 @@ const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status
 const asNumber=value=>Number(value);
 const maxUnits=1_000_000;
 
-export function linkPurchaseToPackaging(state,{purchaseRow,code='',name='',units}={}){
+export function linkPurchaseToPackaging(state,{purchaseRow,code='',name='',units,kind='empaque'}={}){
  const row=Number(purchaseRow);
  if(!Number.isInteger(row)||row<1)fail('Selecciona una compra válida.');
  const purchase=(state.purchases||[]).find(p=>Number(p.row)===row);
@@ -29,7 +29,8 @@ export function linkPurchaseToPackaging(state,{purchaseRow,code='',name='',units
    fail('Ese empaque ya existe. Selecciónalo en lugar de crear otro.',409);
   const occupied=new Set(pack.items.map(p=>p.code));
   let index=1;while(occupied.has('PKG-'+String(index).padStart(3,'0')))index++;
-  item={code:'PKG-'+String(index).padStart(3,'0'),name:itemName,initial:0,initialUnitCost:0,minimum:0,active:true};
+  if(!['empaque','insumo'].includes(kind))fail('Tipo de material inválido.');
+  item={code:'PKG-'+String(index).padStart(3,'0'),name:itemName,kind,initial:0,initialUnitCost:0,minimum:0,active:true};
   pack.items.push(item);
  }else{
   item=pack.items.find(p=>p.code===code&&p.active!==false);
