@@ -51,6 +51,11 @@ export async function postgresApi(req,res,pathname,{json,body}){
   const action=productArchive[2]==='archive'?'archive-product':'restore-product';
   return json(res,200,{ok:true,record:await routeAct(action,{row})});
  }
+ const contents=pathname.match(/^\/api\/items\/orders\/(\d+)\/contents$/);
+ if(contents&&req.method==='PATCH'){
+  return json(res,200,{ok:true,record:await routeAct('edit-order-contents',{
+   ...(await body(req)),row:Number(contents[1])})});
+ }
  const pricing=pathname.match(/^\/api\/items\/orders\/(\d+)\/pricing$/);
  if(pricing&&req.method==='PATCH'){
   return json(res,200,{ok:true,record:await routeAct('patch-order-pricing',{
