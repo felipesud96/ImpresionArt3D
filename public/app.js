@@ -4,6 +4,7 @@ import {NAV,mobileNavigationGroups} from './navigation.js';
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {compactCatalog,productDetail} from './catalog.js';
+import {orderGroupingToolbar,groupedOrderCard} from './order-group-cards.js';
 import {enhanceOrderWizard,updateOrderSummary,saveOrderDraft,clearOrderDraft} from './wizard.js';
 import {renderMultiOrderForm,bindMultiOrderForm,serializeMultiOrderForm,summarizeOrderItemColors,
  renderOrderPricingForm,bindOrderPricingForm,serializeOrderPricingForm} from './order-lines.js';
@@ -40,7 +41,7 @@ const symbols={
 };
 const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${symbols[name]||symbols.package}</svg>`;
 document.querySelectorAll('[data-symbol]').forEach(e=>e.innerHTML=icon(e.dataset.symbol));
-let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false;
+let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set();
 const $=selector=>document.querySelector(selector);
 const CREALITY_PANEL_KEY='pive_creality_cloud_panel_url';
 function getCrealityPanelUrl(){
@@ -192,11 +193,22 @@ function orders(){
  const tabNames=['Todos','Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'];
  const query=search.toLowerCase();const list=state.sales.filter(o=>(filter==='Todos'||o.status===filter)&&[o.product,o.code,o.client,o.detail,...(o.items||[]).map(x=>x.product+' '+x.code)].join(' ').toLowerCase().includes(query)).sort((a,b)=>b.row-a.row);
  return `${pageHead('Mis pedidos','Todos los pedidos, avances y cobros en un solo lugar.',btn('Nuevo pedido'))}
+ ${state.dataBackend==='postgres'?orderGroupingToolbar({active:groupingOrders,count:selectedOrderRows.size,icon}):''}
  <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar cliente o producto" value="${esc(search)}" aria-label="Buscar pedidos"></div><div class="tabs">${tabNames.map(t=>`<button class="${t===filter?'active':''}" data-filter="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
  <div class="order-card-grid">${list.length?list.map(o=>{
+   const group=(state.orderGroups||[]).find(g=>g.rows.includes(Number(o.row)));
+   if(group){
+    const visible=list.filter(x=>group.rows.includes(Number(x.row)));
+    if(Number(o.row)!==Math.max(...visible.map(x=>Number(x.row))))return '';
+    const members=group.rows.map(row=>state.sales.find(x=>Number(x.row)===Number(row))).filter(Boolean).sort((a,b)=>b.row-a.row);
+    return groupedOrderCard(group,members,{esc,clp,amount,pill,orderSelect,icon,extraStorage:state.features?.extraStorage});
+   }
    const wa=waUrl(o.phone),extra=state.features?.extraStorage;
-   return `<article class="card order-card"><div class="order-card-head"><div><span class="eyebrow">Pedido #${o.row-5} · ${esc(dateDisplay(o.date))}</span><h3>${esc(o.product||o.code)}</h3><div class="muted">${esc(o.client)} · ${o.quantity} unidad${o.quantity===1?'':'es'}${o.variantLabel?' · '+esc(o.variantLabel):''}</div></div>${pill(o.status)}</div>
+   return `<article class="card order-card">${groupingOrders&&o.status!=='Cancelado'?`<label class="order-select-label"><input type="checkbox" data-select-order="${o.row}" ${selectedOrderRows.has(Number(o.row))?'checked':''}><span>Seleccionar pedido #${o.row-5}</span></label>`:''}<div class="order-card-head"><div><span class="eyebrow">Pedido #${o.row-5} · ${esc(dateDisplay(o.date))}</span><h3>${esc(o.product||o.code)}</h3><div class="muted">${esc(o.client)} · ${o.quantity} unidad${o.quantity===1?'':'es'}${o.variantLabel?' · '+esc(o.variantLabel):''}</div></div>${pill(o.status)}</div>
    ${o.items?.length?`<div class="multi-order-summary order-items-detail"><strong>Detalle de productos y colores</strong>${summarizeOrderItemColors(o.items).map(item=>`<div class="order-item-detail-row"><div><strong>${esc(item.product)} · ${amount(item.quantity)} un.</strong><small>${item.colors?.length?item.colors.map(c=>amount(c.quantity)+' × '+esc(c.color)).join(' · '):esc(item.recipe||'Colores según receta')}</small><small>${amount(item.grams)} g estimados · ${clp(item.unitPrice)} c/u</small></div><strong>${clp(item.subtotal)}</strong></div>`).join('')}${o.rushFee>0?`<div class="multi-order-summary-line"><span>Recargo de urgencia ${o.urgencyNote?'· '+esc(o.urgencyNote):''}</span><strong>${clp(o.rushFee)}</strong></div>`:''}</div>`:''}
+    <div class="order-personalization"><div class="order-note-title">${icon('edit')} <strong>Personalización / observaciones</strong></div>
+      ${o.detail?.trim()?`<p>${esc(o.detail)}</p>`:'<p class="muted">Sin observaciones registradas</p>'}
+      <button type="button" class="button small light" data-action="order-note" data-row="${o.row}">Editar observaciones</button></div>
     <div class="order-costs"><div><small>Venta</small><strong>${clp(o.gross)}</strong></div><div><small>Ganancia estimada</small><strong>${clp(o.profitAfterPackaging??o.profit)}</strong></div><div><small>Filamento</small><strong>${amount(o.totalGrams)} g</strong></div></div>
    <div class="order-chips">${colorsSmall(o.colors)}${o.packaging?.length?`<span class="delivery-chip">${icon('gift')} ${o.packaging.map(x=>esc(x.name)+' ×'+x.quantity).join(', ')} · ${clp(o.packagingCost)}</span>`:''}${o.stockAlert&&o.stockAlert!=='OK'?pill(o.stockAlert):''}${o.delivery?`<span class="delivery-chip">${icon('calendar')} Entrega ${esc(dateDisplay(o.delivery))}</span>`:''}</div>
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
