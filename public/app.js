@@ -542,7 +542,8 @@ ${state.dataBackend==='postgres'?`
   const choices=[{value:'__new__',label:'+ Crear nuevo tipo de empaque'},...(state.packaging?.items||[]).filter(x=>x.active!==false).map(x=>({value:x.code,label:x.name}))];
   return {title:'Vincular compra a Empaques',hint:'Usaremos la compra existente sin duplicar el gasto ni el pago.',
    form:`<div class="form-summary full"><span>${esc(p.description||'Compra de Insumos')} · ${amount(p.rolls)} paquete(s)</span><strong>${clp(p.total)} ya registrados</strong></div>
-    ${field('Tipo de empaque','packagingCode','select',{value:'__new__',optionsList:choices,required:true,full:true})}
+    ${field('Tipo de empaque o insumo','packagingCode','select',{value:'__new__',optionsList:choices,required:true,full:true})}
+    ${field('Clasificación si es nuevo','packagingKind','select',{value:'empaque',optionsList:[{value:'empaque',label:'Empaque: bolsa o caja'},{value:'insumo',label:'Insumo: papel fotográfico u otro'}],full:true})}
     ${field('Nombre del nuevo tipo','packagingName','text',{value:p.description||'',placeholder:'Ej. Bolsa transparente 12 × 20',full:true})}
     ${numberField('Cantidad REAL de bolsas o unidades dentro de esta compra','packagingUnits',{value:'',min:1,step:1,required:true,full:true,placeholder:'Ej. 100',hint:'La cantidad 1 registrada en Compras puede representar un paquete. Indica cuántas bolsas incluye en total.'})}
     <div id="linkPackUnitPreview" class="form-summary full" role="status"><span>Costo aproximado por bolsa</span><strong>Completa la cantidad</strong></div>
@@ -633,6 +634,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);$('#mo
    const isNew=form.elements.packagingCode.value==='__new__';
    form.elements.packagingName.closest('.field').style.display=isNew?'':'none';
    form.elements.packagingName.required=isNew;
+   form.elements.packagingKind.closest('.field').hidden=!isNew;
    const count=Number(form.elements.packagingUnits.value);
    $('#linkPackUnitPreview strong').textContent=Number.isSafeInteger(count)&&count>0
     ?clp(purchase.total/count)+' por unidad':'Completa la cantidad';
@@ -736,7 +738,7 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
  }
  const data={};let path='/api/items',method='POST';
  if(k==='order-note'){path='/api/items/orders/'+Number(f.dataset.row);method='PATCH';Object.assign(data,{detail:val('detail')});}
- else if(k==='purchase-packaging-link'){path='/api/packaging/link-purchase';Object.assign(data,{purchaseRow:Number(f.dataset.row),code:val('packagingCode'),name:val('packagingName'),units:num('packagingUnits')});}
+ else if(k==='purchase-packaging-link'){path='/api/packaging/link-purchase';Object.assign(data,{purchaseRow:Number(f.dataset.row),code:val('packagingCode'),name:val('packagingName'),kind:val('packagingKind'),units:num('packagingUnits')});}
  else if(k==='packaging-item'){path='/api/packaging/items';Object.assign(data,{name:val('name'),initial:num('initial'),initialUnitCost:num('initialUnitCost'),minimum:num('minimum')});}
  else if(k==='packaging-purchase'){path='/api/packaging/purchases';Object.assign(data,{code:val('code'),date:val('date'),supplier:val('supplier'),quantity:num('quantity'),total:num('total'),received:check('received'),note:val('note')});}
  else if(k==='packaging-order'){path='/api/packaging/orders/'+f.dataset.row;method='PATCH';Object.assign(data,{lines:[0,1,2].map(i=>({code:val('packCode'+i),quantity:num('packQty'+i)}))});}
