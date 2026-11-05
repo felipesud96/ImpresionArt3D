@@ -1,4 +1,5 @@
 import {productionPage,inventoryOverview,customersPage} from './boards.js';
+import {validateCrealityPanelUrl,CREALITY_CLOUD_HOME} from './creality-cloud.js';
 import {NAV,mobileNavigationGroups} from './navigation.js';
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
@@ -41,6 +42,23 @@ const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke
 document.querySelectorAll('[data-symbol]').forEach(e=>e.innerHTML=icon(e.dataset.symbol));
 let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false;
 const $=selector=>document.querySelector(selector);
+const CREALITY_PANEL_KEY='pive_creality_cloud_panel_url';
+function getCrealityPanelUrl(){
+ try{return validateCrealityPanelUrl(localStorage.getItem(CREALITY_PANEL_KEY)||'')}
+ catch{return CREALITY_CLOUD_HOME;}
+}
+function configureCrealityLink(){
+ const raw=prompt('Pega la dirección HTTPS de la página de tu impresora en Creality Cloud. No incluyas parámetros, tokens ni contraseñas. Deja vacío para usar la página principal:',getCrealityPanelUrl());
+ if(raw===null)return;
+ try{
+  const url=validateCrealityPanelUrl(raw);
+  if(url===CREALITY_CLOUD_HOME)localStorage.removeItem(CREALITY_PANEL_KEY);
+  else localStorage.setItem(CREALITY_PANEL_KEY,url);
+  toast('Enlace de Creality Cloud guardado en este dispositivo.');
+  render();
+ }catch(e){toast(e.message,true);}
+}
+
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clp=v=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(Number(v)||0);
 const amount=v=>new Intl.NumberFormat('es-CL',{maximumFractionDigits:1}).format(Number(v)||0);
@@ -159,7 +177,7 @@ function showMoreNavigation(){
  $('#mobileMoreBtn').setAttribute('aria-expanded','true');
  root.querySelector('[data-mobile-route]')?.focus();
 }
-function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const moreButton=$('#mobileMoreBtn');if(moreButton){const selected=mobileNavigationGroups().more.some(([route])=>route===currentPage);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio';document.querySelectorAll('[data-nav]').forEach(n=>{n.classList.toggle('active',n.dataset.nav===currentPage);if(n.dataset.nav===currentPage)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,viewHelpers(),search),catalogo:catalog,inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=views[currentPage]();bindPage()}
+function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const moreButton=$('#mobileMoreBtn');if(moreButton){const selected=mobileNavigationGroups().more.some(([route])=>route===currentPage);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio';document.querySelectorAll('[data-nav]').forEach(n=>{n.classList.toggle('active',n.dataset.nav===currentPage);if(n.dataset.nav===currentPage)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,viewHelpers(),search,getCrealityPanelUrl()),catalogo:catalog,inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=views[currentPage]();bindPage()}
 function pageHead(title,sub,action=''){return `<div class="page-head"><div><div class="kicker">ImpresionArt3D / ${esc(currentPage)}</div><h1>${esc(title)}</h1><p class="page-subtitle">${esc(sub)}</p></div>${action?`<div class="head-actions">${action}</div>`:''}</div>`}
 function btn(label,action='new-order',symbol='plus',secondary=false){return `<button class="button ${secondary?'':'primary'}" data-action="${action}">${icon(symbol)}${esc(label)}</button>`}
 function metric(label,value,note,symbol,accent){return `<div class="card metric"><div class="metric-top"><span class="metric-label">${esc(label)}</span><span class="metric-icon ${accent||''}">${icon(symbol)}</span></div><div class="metric-value">${value}</div><div class="metric-note">${note}</div></div>`}
@@ -285,7 +303,7 @@ function configuration(){const active=state.features?.extraStorage;
 }
 
 function bindPage(){document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>action(el.dataset.action,el.dataset)));document.querySelectorAll('[data-filter]').forEach(el=>el.addEventListener('click',()=>{filter=el.dataset.filter;render()}));document.querySelectorAll('[data-catalog-category]').forEach(el=>el.addEventListener('click',()=>{catalogCategory=el.dataset.catalogCategory;catalogPage=1;render()}));document.querySelectorAll('[data-catalog-page]').forEach(el=>el.addEventListener('click',()=>{catalogPage=Number(el.dataset.catalogPage)||1;render();document.querySelector('#catalogBrowse')?.scrollIntoView({behavior:'smooth',block:'start'})}));$('#searchInput')?.addEventListener('input',e=>{const pos=e.target.selectionStart;search=e.target.value;if(currentPage==='catalogo')catalogPage=1;render();const inp=$('#searchInput');inp?.focus();inp?.setSelectionRange(pos,pos)});$('#monthSelect')?.addEventListener('change',e=>{monthIndex=+e.target.value;render()});document.querySelectorAll('[data-patch]').forEach(el=>el.addEventListener('change',async e=>{const data={[el.dataset.field]:e.target.value};await mutation(`/api/items/${el.dataset.patch}/${el.dataset.row}`,'PATCH',data)}));document.querySelectorAll('[data-tithe]').forEach(el=>el.addEventListener('change',async()=>mutation(`/api/items/orders/${el.dataset.tithe}`,'PATCH',{titheDone:el.checked})));document.querySelectorAll('[data-received]').forEach(el=>el.addEventListener('change',async()=>mutation(`/api/items/purchases/${el.dataset.received}`,'PATCH',{received:el.checked})));bindStorageSettings({api,load,toast});}
-function action(id,data={}){switch(id){case 'new-order':quotePreset=null;return openModal(state?.dataBackend==='postgres'?'order-multi':'order');case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':quotePreset={code:data.code};return openModal(state?.dataBackend==='postgres'?'order-multi':'order');case 'quick-product-quote':return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
+function action(id,data={}){switch(id){case 'configure-creality-link':return configureCrealityLink();case 'new-order':quotePreset=null;return openModal(state?.dataBackend==='postgres'?'order-multi':'order');case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':quotePreset={code:data.code};return openModal(state?.dataBackend==='postgres'?'order-multi':'order');case 'quick-product-quote':return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
