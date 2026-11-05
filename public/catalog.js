@@ -30,7 +30,7 @@ export function compactCatalog(state,h){
  const sizes=p=>(state.products||[]).filter(v=>v.sizeVariantGroup&&(v.code===p.code||(v.isVariant&&v.baseCode===p.code))).sort((a,b)=>a.sizeCm-b.sizeCm);
  const image=p=>p.imageUrl?`<img loading="lazy" decoding="async" src="${esc(p.imageUrl)}" alt="" />`:`<div class="catalog-mini-noimage">${icon('package')}</div>`;
  const archiveCount=(state.products||[]).filter(p=>!p.isVariant&&p.archivedAt).length;
- return `${pageHead('Mis productos','Busca por nombre o categoría. Toca un producto para ver sus detalles.',`${state.dataBackend==='postgres'?`<button class="button" data-action="show-archived">Eliminados (${archiveCount})</button>`:''}<button class="button primary" data-action="new-product">${icon('plus')} Nuevo producto</button>`)}
+ return `${pageHead('Mis productos','Busca por nombre o categoría. Toca un producto para ver sus detalles.',`${state.dataBackend==='postgres'?`<button class="button" data-action="show-archived">Eliminados (${archiveCount})</button>`:''}${state.dataBackend==='postgres'?`<button class="button" data-action="group-size-wizard">${icon('layers')} Agrupar productos por tamaño</button>`:''}<button class="button primary" data-action="new-product">${icon('plus')} Nuevo producto</button>`)}
  <section id="catalogBrowse" class="compact-catalog" aria-label="Catálogo de productos">
   <div class="catalog-browser-tools">
    <label class="catalog-search-label">${icon('search')}<input id="searchInput" type="search" autocomplete="off" placeholder="Buscar producto, código o variante…" value="${esc(search)}" aria-label="Buscar en el catálogo"></label>
