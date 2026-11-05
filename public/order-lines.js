@@ -27,7 +27,7 @@ export function buildColorDistribution({code,quantity,price,mode='same',colors=[
    names.add(color);assigned+=units;
    return {code,price:unitPrice,quantity:units,colors:[color]};
   });
-  if(assigned!==q)throw new Error('Distribuiste '+assigned+' de '+q+' unidades. Las cantidades deben coincidir antes de guardar.');
+  if(assigned!==q)throw new Error('Los colores deben sumar exactamente '+q+' unidades (asignaste '+assigned+').');
   return items;
  }
  if(mode!=='same')throw new Error('Selecciona cómo se distribuirán los colores.');
@@ -295,14 +295,14 @@ export function serializeMultiOrderForm(form){
   const code=row.querySelector('[data-role=code]').value;
   const quantity=Number(row.querySelector('[data-role=quantity]').value);
   const price=Number(row.querySelector('[data-role=price]').value);
-  const mode=row.querySelector('[data-role=color-mode]:checked')?.value||'same';
+  const mode=row.querySelector('[data-role=color-mode]:checked')?.value||row.querySelector('[data-role=color-mode]')?.value||'same';
   const fields=[...row.querySelectorAll('[data-color-index]')].map(x=>x.value);
   const parts=fields.length;
   const groups=[...row.querySelectorAll('.multi-color-entry')].map(g=>({
    color:g.querySelector('[data-role=split-color]').value,
    quantity:Number(g.querySelector('[data-role=split-qty]').value)
   }));
-  const palette=mode==='mixed'?[...row.querySelector('[data-role=split-color]').options].map(o=>o.value):fields;
+  const palette=mode==='mixed'?groups.map(x=>x.color):fields;
   try{return buildColorDistribution({code,quantity,price,mode,colors:fields,groups,recipeParts:parts,availableColors:palette})}
   catch(e){throw new Error('Artículo '+(i+1)+': '+e.message)}
  });
