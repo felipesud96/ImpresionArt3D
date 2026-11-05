@@ -411,13 +411,13 @@ export function serializeMultiOrderForm(form,state=null){
      const selected=Number(groups[n].addOnUnits||0);
      if(!Number.isSafeInteger(selected)||selected<0||selected>line.quantity)
       throw new Error('La cantidad con fotografía no puede superar las unidades del color.');
-     return {...line,addOnUnits:option?selected:0};
+     return option&&selected?{...line,addOnUnits:selected}:line;
     });
    }
    const selected=Number(row.querySelector('[data-role=addon-qty]')?.value||0);
    if(!Number.isSafeInteger(selected)||selected<0||selected>quantity)
     throw new Error('Revisa la cantidad de fotografías: máximo '+quantity+'.');
-   return lines.map(line=>({...line,addOnUnits:option?selected:0}));
+   return lines.map(line=>option&&selected?{...line,addOnUnits:selected}:line);
   }catch(e){throw new Error('Artículo '+(i+1)+': '+e.message)}
  });
  if(items.length>15)throw new Error('El pedido admite máximo 15 grupos de productos y colores.');
