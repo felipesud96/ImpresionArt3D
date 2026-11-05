@@ -51,7 +51,9 @@ export function quote(state,payload){
   const savingsSuggested=money(gross*(state.goal.percent||0));
   const pending=['Por hacer','Imprimiendo'];
   const queueHours=state.sales.filter(o=>pending.includes(o.status)).reduce((a,o)=>{
-    const p=state.products.find(p=>p.code===o.code);return a+(p?.hours||0)*(o.quantity||0);
+    if(Array.isArray(o.items)&&o.items.length)
+     return a+o.items.reduce((sum,item)=>sum+(Number(item.hours)||0),0);
+   const p=state.products.find(p=>p.code===o.code);return a+(p?.hours||0)*(o.quantity||0);
   },0);
   const ownHours=quantity*(product.hours||0),days=Math.ceil((queueHours+ownHours)/hoursPerDay)+1;
   return {product:{code:product.code,name:product.name,variantLabel:product.variantLabel,baseCode:product.baseCode},quantity,unitPrice,boleta,hoursPerDay,

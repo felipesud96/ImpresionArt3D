@@ -279,3 +279,15 @@
 .catalog-detail-variant-prices{flex-wrap:wrap;row-gap:6px}
 .catalog-detail-variant-prices .catalog-gain-positive{color:#147a63}
 .catalog-detail-variant-prices .catalog-gain-positive strong{color:#147a63}
+
+/* Pedidos con varias líneas: filas legibles en teléfono y escritorio. */
+.multi-order-pair { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px }
+.multi-order-pair .field { min-width:0 }
+.multi-order-line > .field { display:flex;margin-top:8px }
+.multi-order-line .multi-order-reference { margin:8px 0 2px;color:#728097 }
+.multi-order-summary {border:1px solid var(--border);border-radius:12px;padding:12px;margin:13px 0;background:#f8fafc;font-size:12px}
+.multi-order-summary > strong {display:block;margin-bottom:8px}
+.multi-order-summary-line {display:flex;gap:12px;justify-content:space-between;align-items:baseline;margin:5px 0}
+.multi-order-summary-line span {min-width:0}
+.multi-order-summary-line strong {white-space:nowrap}
+@media (max-width:520px) { .multi-order-pair {grid-template-columns:1fr} .multi-order-summary-line {align-items:flex-start} }

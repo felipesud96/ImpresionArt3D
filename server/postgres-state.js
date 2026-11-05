@@ -182,6 +182,111 @@ function validateOrder(state,input,data){
   profitLocked:money(q.net-(q.cost-q.packagingCost)),tithePending:0};
  return {sale,quote:q};
 }
+// Un pedido tiene un solo número, cliente, cobro, avance y registro financiero,
+// pero puede contener varias líneas de productos y precios independientes.
+function validateMultiOrder(state,input,data){
+ const entries=input.items;
+ if(!Array.isArray(entries)||entries.length<1||entries.length>15)
+  fail('Agrega entre 1 y 15 productos al pedido.');
+ const items=[],packages=new Map(),gramsByColor=new Map();
+ let subtotal=0,productionCost=0,totalQuantity=0,totalHours=0;
+ const status=String(input.status||'Por hacer');
+ if(!['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado'].includes(status))
+  fail('Estado de pedido inválido.');
+ const boleta=String(input.boleta||'No');
+ for(const [index,entry] of entries.entries()){
+  if(!entry||typeof entry!=='object')fail('Producto '+(index+1)+' inválido.');
+  const source=state.products.find(p=>p.code===entry.code&&p.active!==false&&!p.archivedAt);
+  if(!source)fail('El producto '+(index+1)+' no está disponible.',409);
+  const {sale,quote:q}=validateOrder(state,{...input,...entry,boleta,packaging:[]},data);
+  subtotal=money(subtotal+q.gross);productionCost=money(productionCost+sale.cost);
+  totalQuantity+=sale.quantity;
+  const hours=N(source.hours)*sale.quantity;totalHours+=hours;
+  const entryColors=(sale.colors||[]).map(c=>({color:c.color,grams:N(c.grams)}));
+  for(const c of entryColors)gramsByColor.set(c.color,money(N(gramsByColor.get(c.color))+c.grams));
+  for(const p of q.packaging){
+   const previous=packages.get(p.code)||{code:p.code,quantity:0};
+   previous.quantity+=N(p.quantity);packages.set(p.code,previous);
+  }
+  items.push({code:source.code,product:source.name,variantLabel:source.variantLabel||'',
+   quantity:sale.quantity,unitPrice:q.unitPrice,catalogUnitPrice:N(source.price),
+   subtotal:q.gross,productionCost:sale.cost,colors:entryColors,totalGrams:sale.totalGrams,
+   hours,priceAdjusted:Math.abs(q.unitPrice-N(source.price))>.001});
+ }
+ if(packages.size>3)fail('El pedido utiliza más de 3 tipos de empaque predeterminados. Revisa los productos.',409);
+ const rushFee=input.rushFee===undefined||input.rushFee===''?0:numeric(input.rushFee,'recargo de urgencia',true);
+ if(rushFee>100000000)fail('El recargo de urgencia excede el máximo.');
+ const gross=money(subtotal+rushFee);
+ const rate=N(state.settings.iva||.19);
+ const iva=boleta==='Sí'?money(gross*rate/(1+rate)):0;
+ const net=money(gross-iva),profit=money(net-productionCost);
+ const paid=input.payment==='Pagado'?gross:0;
+ const first=items[0];
+ const sale={row:uniqRows(state.sales),date:displayDate(input.date||dateChile()),
+  client:String(input.client||'').trim(),code:first.code,
+  product:items.length===1?first.product:'Pedido de '+items.length+' productos',
+  detail:String(input.detail||''),quantity:totalQuantity,price:first.unitPrice,
+  items,subtotal,rushFee,urgencyNote:String(input.urgencyNote||'').trim().slice(0,180),
+  gross,boleta,iva,net,unitCost:totalQuantity?money(productionCost/totalQuantity):0,
+  cost:productionCost,profit,profitLocked:profit,margin:net?profit/net:0,
+  payment:input.payment||'Pendiente',status,
+  colors:[...gramsByColor.entries()].map(([color,grams])=>({color,grams})),
+  totalGrams:money([...gramsByColor.values()].reduce((sum,x)=>sum+x,0)),stockAlert:'OK',
+  phone:String(input.phone||''),delivery:String(input.delivery||''),
+  paidAmount:paid,balance:Math.max(0,money(gross-paid)),paymentInferred:false,
+  packaging:[],packagingCost:0,costFrozen:true,titheDone:false,
+  variantLabel:items.length===1?first.variantLabel:'',
+  tithe:money(Math.max(0,profit)*N(state.settings.tithePercent||.1)),tithePending:0};
+ if(!sale.client)fail('Ingresa el nombre del cliente.');
+ return {sale,packaging:[...packages.values()],snapshots:items.map(item=>({
+  code:item.code,unitPrice:item.unitPrice,catalogUnitPrice:item.catalogUnitPrice,
+  quantity:item.quantity,cost:item.productionCost,hours:item.hours,
+  colors:item.colors
+ }))};
+}
+
+function changeOrderPricing(state,order,input){
+ if(order.status==='Cancelado')fail('No se pueden modificar precios de un pedido cancelado.',409);
+ if(order.titheDone)fail('Este pedido tiene el diezmo marcado como entregado. Revisa su conciliación antes de modificar precios.',409);
+ if(order.paidAmount===null||!Number.isFinite(Number(order.paidAmount)))
+  fail('Concilia primero los pagos históricos de este pedido.',409);
+ const entries=Array.isArray(order.items)&&order.items.length?order.items:
+   [{code:order.code,product:order.product,quantity:order.quantity,unitPrice:order.price,
+     subtotal:money(N(order.price)*N(order.quantity)),productionCost:N(order.cost)}];
+ const prices=input.prices;
+ if(!Array.isArray(prices)||prices.length!==entries.length)
+  fail('Debes indicar el precio de cada producto del pedido.');
+ const adjusted=entries.map((entry,index)=>{
+  const unitPrice=numeric(prices[index],'precio unitario del producto '+(index+1));
+  if(unitPrice>100000000)fail('Precio unitario fuera de rango.');
+  return {...entry,unitPrice,subtotal:money(unitPrice*N(entry.quantity)),
+   priceAdjusted:Math.abs(unitPrice-N(entry.catalogUnitPrice??entry.unitPrice))>.001};
+ });
+ const subtotal=money(adjusted.reduce((sum,item)=>sum+item.subtotal,0));
+ const rushFee=input.rushFee===undefined?N(order.rushFee):numeric(input.rushFee,'recargo de urgencia',true);
+ if(rushFee>100000000)fail('Recargo de urgencia fuera de rango.');
+ const gross=money(subtotal+rushFee),paid=N(order.paidAmount);
+ if(gross+0.01<paid)fail('El total no puede quedar por debajo de lo ya pagado ('+Math.round(paid)+' CLP).',409);
+ const rate=N(state.settings.iva||.19);
+ const iva=order.boleta==='Sí'?money(gross*rate/(1+rate)):0;
+ const net=money(gross-iva),profit=money(net-N(order.cost));
+ const previous={gross:order.gross,subtotal:order.subtotal??money(N(order.price)*N(order.quantity)),
+  rushFee:N(order.rushFee),iva:order.iva,net:order.net,profit:order.profit,
+  recordedAt:new Date().toISOString()};
+ order.priceHistory||=[];order.priceHistory.push(previous);
+ if(Array.isArray(order.items)&&order.items.length)order.items=adjusted;
+ order.price=adjusted[0].unitPrice;order.subtotal=subtotal;order.rushFee=rushFee;
+ order.urgencyNote=String(input.urgencyNote??order.urgencyNote??'').trim().slice(0,180);
+ order.gross=gross;order.iva=iva;order.net=net;order.profit=profit;order.profitLocked=profit;
+ order.margin=net?profit/net:0;
+ order.balance=Math.max(0,money(gross-paid));
+ order.payment=order.balance<.01?'Pagado':paid>0?'Abono':'Pendiente';
+ order.profitAfterPackaging=money(profit-N(order.packagingCost));
+ order.tithe=money(Math.max(0,profit)*N(state.settings.tithePercent||.1));
+ order.titheAfterPackaging=money(Math.max(0,order.profitAfterPackaging)*N(state.settings.tithePercent||.1));
+ return {row:order.row,gross,subtotal,rushFee,balance:order.balance};
+}
+
 function assignOrderPackaging(state,row,lines){
  const order=state.sales.find(x=>x.row===row);if(!order)fail('Pedido no encontrado.',404);
  const old=N(order.packagingCost),newLines=[];
@@ -276,15 +381,34 @@ export function applyDatabaseAction(data,action,input={}){
   Object.assign(target,{baseCode:base.code,isVariant:true,variantLabel:String(input.label||'Variante'),variantMode:input.mode==='FIJA'?'FIJA':'LIBRE',active:input.active!==false,category:base.category});
   result={code,baseCode:base.code};
  } else if(action==='create-order'){
-  const {sale,quote:q}=validateOrder(state,input,data);
-  if(!sale.client)fail('Ingresa el nombre del cliente.');
-  if(sale.status==='Cancelado')fail('No se puede crear un pedido directamente como cancelado.');
-  state.sales.unshift(sale);applyFinancial(state,sale,1);
-  if(q.packaging.length)assignOrderPackaging(state,sale.row,q.packaging.map(p=>({code:p.code,quantity:p.quantity})));
-  data.lockedCosts||={};
-  data.lockedCosts[sale.row]={cost:sale.cost+sale.packagingCost,createdAt:new Date().toISOString(),unitPrice:sale.price,quantity:sale.quantity,
-   electricity:{averageWatts:data.energy.averageWatts,tariff:tariffFor(data,dateChile()),hoursPerUnit:state.products.find(p=>p.code===sale.code).hours}};
-  result={row:sale.row};
+  if(Array.isArray(input.items)){
+   const {sale,packaging,snapshots}=validateMultiOrder(state,input,data);
+   state.sales.unshift(sale);
+   applyFinancial(state,sale,1);
+   if(packaging.length)assignOrderPackaging(state,sale.row,packaging);
+   data.lockedCosts||={};
+   data.lockedCosts[sale.row]={cost:money(sale.cost+sale.packagingCost),
+    createdAt:new Date().toISOString(),totalPrice:sale.gross,quantity:sale.quantity,
+    items:snapshots,electricity:{averageWatts:data.energy.averageWatts,tariff:tariffFor(data,dateChile())}};
+   result={row:sale.row,items:sale.items.length,gross:sale.gross};
+  }else{
+   const {sale,quote:q}=validateOrder(state,input,data);
+   if(!sale.client)fail('Ingresa el nombre del cliente.');
+   if(sale.status==='Cancelado')fail('No se puede crear un pedido directamente como cancelado.');
+   state.sales.unshift(sale);applyFinancial(state,sale,1);
+   if(q.packaging.length)assignOrderPackaging(state,sale.row,q.packaging.map(p=>({code:p.code,quantity:p.quantity})));
+   data.lockedCosts||={};
+   data.lockedCosts[sale.row]={cost:sale.cost+sale.packagingCost,createdAt:new Date().toISOString(),unitPrice:sale.price,quantity:sale.quantity,
+    electricity:{averageWatts:data.energy.averageWatts,tariff:tariffFor(data,dateChile()),hoursPerUnit:state.products.find(p=>p.code===sale.code).hours}};
+   result={row:sale.row};
+  }
+ } else if(action==='patch-order-pricing'){
+  const order=state.sales.find(x=>x.row===N(input.row));
+  if(!order)fail('Pedido no encontrado.',404);
+  const before=structuredClone(order);
+  result=changeOrderPricing(state,order,input);
+  applyFinancial(state,before,-1);
+  applyFinancial(state,order,1);
  } else if(action==='patch-order'){
   const order=state.sales.find(x=>x.row===N(input.row));if(!order)fail('Pedido no encontrado.',404);
   if(input.status!==undefined){const allowed=['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'];if(!allowed.includes(input.status))fail('Estado de pedido inválido.');

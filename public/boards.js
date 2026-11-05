@@ -10,12 +10,12 @@ export function productionPage(state,h,search=''){
  <div class="card metric"><span class="metric-label">Entregas atrasadas</span><div class="metric-value">${amount(prod.late)}</div></div></div>
  <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar pedido o cliente" value="${esc(search)}"></div></div>
  <div class="production-board">${prod.columns.map(c=>{
- const list=c.orders.filter(o=>[o.product,o.client,o.code].join(' ').toLocaleLowerCase('es-CL').includes(q));
+ const list=c.orders.filter(o=>[o.product,o.client,o.code,...(o.items||[]).map(i=>i.product+' '+i.code)].join(' ').toLocaleLowerCase('es-CL').includes(q));
  return `<section class="production-column"><div class="production-title"><h3>${esc(c.status)}</h3><span>${list.length}</span></div>
  ${list.map(o=>`<article class="card production-ticket ${o.overdue?'overdue':''}">
   <span class="eyebrow">Pedido #${o.row-5} · ${amount(o.hours)} h</span>
   <strong>${esc(o.product)}</strong><p>${esc(o.client)} · ${amount(o.quantity)} unidades</p>
-  ${o.variant?`<small>${esc(o.variant)}</small>`:''}
+  ${o.items?.length?`<div class="production-ticket-items">${o.items.map(item=>`<small>${esc(item.product)} · ${amount(item.quantity)} un. · ${amount(item.hours)} h</small>`).join('')}</div>`:o.variant?`<small>${esc(o.variant)}</small>`:''}
   <small class="${o.overdue?'neg':''}">${o.delivery?'Entrega: '+esc(o.delivery):'Sin fecha comprometida'}${o.overdue?' · ATRASADO':''}</small>
   <div class="production-ticket-actions"><button class="button small" data-action="order-meta" data-row="${o.row}">Fecha</button><button class="button small primary" data-action="advance-order" data-row="${o.row}" data-status="${esc(next[o.status])}">${icon('check')} ${esc(next[o.status])}</button></div>
  </article>`).join('')}
