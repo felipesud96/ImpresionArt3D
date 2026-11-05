@@ -651,6 +651,18 @@ export function applyDatabaseAction(data,action,input={}){
   const item={code,name,kind,minimum:N(input.minimum),initial:numeric(input.initial,'stock inicial',true),initialUnitCost:numeric(input.initialUnitCost,'costo inicial',true),active:true};
   if(item.initial>0 && item.initialUnitCost<=0)fail('Indica el costo por unidad del stock inicial.');
   state.packaging.items.push(item);result={code};
+ } else if(action==='package-item-kind'){
+  const item=state.packaging.items.find(x=>x.code===String(input.code||''));
+  if(!item)fail('Material no encontrado.',404);
+  const next=String(input.kind||'');
+  if(!['insumo','empaque'].includes(next))fail('Tipo de material inválido.');
+  if(item.kind!==next){
+   if(state.products.some(p=>p.defaultPackaging?.code===item.code||p.optionalSupply?.code===item.code)
+     || state.sales.some(order=>(order.packaging||[]).some(line=>line.code===item.code&&N(line.quantity)>0)))
+     fail('No se puede cambiar el tipo: este material está asociado a productos o pedidos.',409);
+   item.kind=next;
+  }
+  result={code:item.code,kind:item.kind};
  } else if(action==='package-purchase'){
   const item=state.packaging.items.find(x=>x.code===input.code);if(!item)fail('Empaque no registrado.');
   const count=numeric(input.quantity,'cantidad'),total=numeric(input.total,'total');
