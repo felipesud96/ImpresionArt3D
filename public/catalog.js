@@ -80,6 +80,7 @@ export function productDetail(state,code,h){
        <h3>${esc(p.name)}</h3><p>${p.sizeVariantGroup?`${variants.length} tamaños disponibles · ${variants.map(v=>esc(v.variantLabel)).join(', ')}`:esc(p.dimensions||'Sin medidas registradas')}</p>
        <div class="catalog-detail-price">${p.sizeVariantGroup?'Desde '+clp(Math.min(...variants.map(v=>v.price))):clp(p.price)} <small>${p.sizeVariantGroup?'precio según tamaño':'precio de venta'}</small></div>
       <div class="catalog-detail-cost">Costo fabricación: <strong>${p.unitCost>0?clp(p.unitCost):'Sin cálculo'}</strong> / unidad</div>
+      ${p.optionalSupply?.code?`<div class="catalog-detail-cost">Extra opcional: <strong>${esc(p.optionalSupply.label)}</strong> · +${clp(p.optionalSupply.pricePerSelection)} por unidad con extra</div>`:''}
       <div class="catalog-detail-gain ${estimatedUnitGain(p)!==null&&estimatedUnitGain(p)<0?'negative':''}">Ganancia estimada: <strong>${estimatedUnitGain(p)===null?'Sin cálculo':clp(estimatedUnitGain(p))}</strong> / unidad</div>
        ${archived?'':`<button type="button" class="button small" data-detail-action="toggle-favorite" data-code="${esc(p.code)}">${favorites.includes(p.code)?'★ Quitar favorito':'☆ Marcar favorito'}</button>`}
     </div>
