@@ -126,3 +126,20 @@ test('Editar pedido de dos a tres fotografías conserva la bolsa previamente cor
  assert.equal(data.state.sales.filter(x=>x.row===created.row).length,1);
  assert.equal(order.contentsVersion,1);
 });
+
+
+test('Corregir papel registrado como empaque mantiene compras, costo y stock',()=>{
+ const {data,bag}=fixture();
+ const paper=applyDatabaseAction(data,'package-item',{name:'Papel foto mal clasificado',kind:'empaque',initial:10,initialUnitCost:75,minimum:0});
+ const before=projectDatabaseState(data).packaging.items.find(i=>i.code===paper.code);
+ const purchases=data.state.purchases.length;
+ const changed=applyDatabaseAction(data,'package-item-kind',{code:paper.code,kind:'insumo'});
+ const after=projectDatabaseState(data).packaging.items.find(i=>i.code===paper.code);
+ assert.equal(changed.kind,'insumo');
+ assert.equal(after.kind,'insumo');
+ assert.equal(after.available,before.available);
+ assert.equal(after.unitCost,before.unitCost);
+ assert.equal(data.state.purchases.length,purchases);
+ assert.throws(()=>applyDatabaseAction(data,'package-item-kind',{code:bag,kind:'insumo'}),/asociado a productos o pedidos/);
+ assert.throws(()=>applyDatabaseAction(data,'package-item-kind',{code:paper.code,kind:'invalido'}),/Tipo de material inválido/);
+});
