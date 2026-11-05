@@ -1,5 +1,6 @@
 // Vistas operativas. Reciben un resumen ya autorizado y nunca tocan credenciales.
 import {crealityCloudCard} from './creality-cloud.js';
+import {summarizeOrderItemColors} from './order-lines.js';
 export function productionPage(state,h,search='',printerUrl){
  const {pageHead,icon,esc,amount,pill}=h;
  const prod=state.insights?.production||{columns:[],pendingHours:0,pendingOrders:0,late:0};
@@ -17,7 +18,7 @@ export function productionPage(state,h,search='',printerUrl){
  ${list.map(o=>`<article class="card production-ticket ${o.overdue?'overdue':''}">
   <span class="eyebrow">Pedido #${o.row-5} · ${amount(o.hours)} h</span>
   <strong>${esc(o.product)}</strong><p>${esc(o.client)} · ${amount(o.quantity)} unidades</p>
-  ${o.items?.length?`<div class="production-ticket-items">${o.items.map(item=>`<small>${esc(item.product)} · ${amount(item.quantity)} un. · ${amount(item.hours)} h</small>`).join('')}</div>`:o.variant?`<small>${esc(o.variant)}</small>`:''}
+  ${o.items?.length?`<div class="production-ticket-items">${summarizeOrderItemColors(o.items).map(item=>`<small>${esc(item.product)} · ${amount(item.quantity)} un. ${item.colors?.length?'· '+item.colors.map(c=>amount(c.quantity)+' × '+esc(c.color)).join(', '):item.recipe?'· '+esc(item.recipe):''}</small>`).join('')}</div>`:o.variant?`<small>${esc(o.variant)}</small>`:''}
   <small class="${o.overdue?'neg':''}">${o.delivery?'Entrega: '+esc(o.delivery):'Sin fecha comprometida'}${o.overdue?' · ATRASADO':''}</small>
   <div class="production-ticket-actions"><button class="button small" data-action="order-meta" data-row="${o.row}">Fecha</button><button class="button small primary" data-action="advance-order" data-row="${o.row}" data-status="${esc(next[o.status])}">${icon('check')} ${esc(next[o.status])}</button></div>
  </article>`).join('')}
