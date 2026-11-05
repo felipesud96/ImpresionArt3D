@@ -305,3 +305,14 @@
 .multi-color-counter{display:block;margin:8px 0;font-weight:600}
 .multi-color-counter.neg{color:#b83e47}
 @media(max-width:560px){.multi-color-entry{grid-template-columns:minmax(0,1fr) minmax(0,90px);gap:8px}.multi-color-entry button{grid-column:1 / -1;justify-self:start}}
+
+/* Acceso remoto a Creality Cloud: deliberadamente no se simula estado en vivo. */
+.creality-cloud-panel{margin-bottom:18px}
+.creality-cloud-panel .section-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.creality-cloud-panel .section-head h2{display:flex;align-items:center;gap:8px}
+.creality-cloud-panel p{margin-top:10px;max-width:850px}
+.creality-cloud-panel .creality-cloud-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}
+.creality-cloud-panel .creality-cloud-actions .button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.creality-cloud-panel .subtle-note{font-size:12px;color:var(--muted);margin-top:12px}
+.creality-cloud-panel .subtle-note strong{font-weight:650}
+@media(max-width:480px){.creality-cloud-panel .creality-cloud-actions{flex-direction:column}.creality-cloud-panel .creality-cloud-actions .button{width:100%}}

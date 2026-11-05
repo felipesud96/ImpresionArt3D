@@ -321,3 +321,14 @@ Compatibilidad: pedidos anteriores con solo `code`, `quantity` y `price` contin�
 - «Distintos colores dentro de esta cantidad», añade Rojo 1, Amarillo 1, Blanco 1. La suma debe ser exactamente la cantidad; el sistema registra tres sublíneas del **mismo pedido**, sin generar tres cobros.
 
 La distribución está disponible para las recetas **LIBRE de un solo material/color por unidad**. Para un producto multicolor de varias partes, crea líneas adicionales con el mismo código y cantidades diferentes. El máximo es 15 combinaciones por pedido. Los pedidos antiguos se conservan sin modificación. En celulares, los recursos HTML, JS y CSS se revalidan al abrir la app para evitar servir durante una hora una versión antigua del formulario.
+
+
+## Acceso remoto a impresora Creality Cloud (sin puente)
+
+**Primera etapa, disponible en Producción:** una tarjeta de acceso al panel web de Creality Cloud para la Ender-3 V3 KE-053A. No requiere computador encendido, programa local ni abrir puertos a Internet. El usuario puede indicar un enlace HTTPS directo al panel (si no usa parámetros ni fragmentos de sesión); se guarda exclusivamente en el almacenamiento del navegador, no en PostgreSQL. Se puede restablecer dejando el campo vacío.
+
+**Limitación visible en la interfaz:** esta primera etapa **no** sincroniza automáticamente temperaturas, progreso, estado o archivos en ImpresionArt3D. Son datos visibles **en Creality Cloud**, no en nuestro servidor. No afirmar "conectado en tiempo real" ni colocar métricas ficticias.
+
+**Pendiente de una API segura/documentada:** la web de Creality Cloud usa autenticación de sesión; no se encontró un flujo público de OAuth delegado ni una API estable y documentada para consultar la impresora desde Render. No se recomienda copiar cookies, tokens ni contraseña de Creality a la app, GitHub o al chat, ni automatizar el inicio de sesión de una cuenta personal con scrapers frágiles. Una integración de lectura interna requerirá un canal autorizado y estable con renovación de credenciales y consulta de dispositivos, manteniendo todo secreto en el backend.
+
+**Referencias externas para contexto:** documentación de Creality Cloud sobre Workbench y desarrollo del plugin Creality Cloud para Cura. La funcionalidad existente aquí es solo navegación a Creality Cloud.

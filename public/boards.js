@@ -1,10 +1,12 @@
 // Vistas operativas. Reciben un resumen ya autorizado y nunca tocan credenciales.
-export function productionPage(state,h,search=''){
+import {crealityCloudCard} from './creality-cloud.js';
+export function productionPage(state,h,search='',printerUrl){
  const {pageHead,icon,esc,amount,pill}=h;
  const prod=state.insights?.production||{columns:[],pendingHours:0,pendingOrders:0,late:0};
  const next={'Por hacer':'Imprimiendo','Imprimiendo':'Impreso','Impreso':'Por entregar','Por entregar':'Entregado'};
  const q=search.toLocaleLowerCase('es-CL');
  return `${pageHead('Producción','Pedidos organizados por etapa y fecha comprometida.')}
+ ${crealityCloudCard({...h,printerUrl})}
  <div class="cards-four"><div class="card metric"><span class="metric-label">Pedidos activos</span><div class="metric-value">${amount(prod.pendingOrders)}</div></div>
  <div class="card metric"><span class="metric-label">Horas estimadas</span><div class="metric-value">${amount(prod.pendingHours)} h</div></div>
  <div class="card metric"><span class="metric-label">Entregas atrasadas</span><div class="metric-value">${amount(prod.late)}</div></div></div>
