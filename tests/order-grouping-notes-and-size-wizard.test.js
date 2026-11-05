@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {groupOrders,ungroupOrders} from '../server/order-groups.js';
 import {orderGroupEntries,groupOverview} from '../public/order-group-ui.js';
-import {groupedOrderCard} from '../public/order-group-cards.js';
+import {groupedOrderCard,groupedOrderColors} from '../public/order-group-cards.js';
 import {sizeGroupEligible,guessHeightCm,readSizeGroupWizard} from '../public/size-group-wizard.js';
 import {applyDatabaseAction,createImportedState,projectDatabaseState} from '../server/postgres-state.js';
 import {makeDemoStore} from '../server/demo.js';
@@ -11,10 +11,10 @@ import {compactCatalog} from '../public/catalog.js';
 const makeSales=()=>[
  {row:9,code:'ESFERA',client:'Cliente A',detail:'Nombre: Sofía',gross:1500,
   quantity:1,price:1500,status:'Por hacer',payment:'Pendiente',totalGrams:11,
-  profitAfterPackaging:1300,paidAmount:0,balance:1500,packaging:[{code:'BOLSA',quantity:1}]},
+  profitAfterPackaging:1300,paidAmount:0,balance:1500,colors:[{color:'Blanco',grams:11}],packaging:[{code:'BOLSA',quantity:1}]},
  {row:10,code:'RENO',client:'Cliente A',detail:'Rojo con nombre Luna',gross:3000,
   quantity:2,price:1500,status:'Por hacer',payment:'Abono',totalGrams:22,
-  profitAfterPackaging:2650,paidAmount:1000,balance:2000,packaging:[{code:'BOLSA',quantity:2}]},
+  profitAfterPackaging:2650,paidAmount:1000,balance:2000,colors:[{color:'Rojo',grams:22}],packaging:[{code:'BOLSA',quantity:2}]},
  {row:11,code:'CINTA',client:'Cliente B',detail:'Incluir tarjeta',gross:1200,
   quantity:1,price:1200,status:'Entregado',payment:'Pagado',totalGrams:10,
   profitAfterPackaging:1050,paidAmount:1200,balance:0,packaging:[]}
@@ -66,7 +66,7 @@ test('La tarjeta agrupada mantiene observaciones y todos los accesos individuale
  const html=groupedOrderCard({id:1,client:'Cliente A'},a.slice(0,2),{
   esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'),
   clp:n=>'$'+n,amount:String,pill:v=>'<span>'+v+'</span>',
-  orderSelect:()=>'<select></select>',icon:()=>'<svg></svg>',extraStorage:true
+  orderSelect:()=>'<select></select>',icon:()=>'<svg></svg>',dot:c=>'<span class="color-dot" title="'+c+'"></span>',extraStorage:true
  });
  assert.match(html,/Nombre: Sofía/);
  assert.match(html,/Rojo con nombre Luna/);
@@ -76,6 +76,48 @@ test('La tarjeta agrupada mantiene observaciones y todos los accesos individuale
  assert.match(html,/data-action="payment"/);
  assert.match(html,/data-action="assign-pack"/);
  assert.match(html,/Pedido #4/);
+ assert.match(html,/color-dot/);
+ assert.match(html,/Colores seleccionados/);
+ assert.match(html,/Blanco/);
+ assert.match(html,/Rojo/);
+});
+
+test('La agrupación muestra un círculo y nombre de color en cada pedido individual',()=>{
+ const input=makeSales();
+ const helper={esc:s=>String(s).replace(/</g,'&lt;'),amount:String,
+  dot:color=>'<span class="color-dot" data-color="'+color+'"></span>'};
+ const first=groupedOrderColors(input[0],helper);
+ const second=groupedOrderColors(input[1],helper);
+ assert.match(first,/data-color="Blanco"/);
+ assert.doesNotMatch(first,/data-color="Rojo"/);
+ assert.match(second,/data-color="Rojo"/);
+ assert.doesNotMatch(second,/data-color="Blanco"/);
+ assert.match(first,/Colores seleccionados/);
+});
+
+test('Varios artículos dentro de un pedido agrupado conservan los colores de cada línea',()=>{
+ const order={items:[
+  {product:'Esfera campana',code:'ESF',quantity:2,colors:[{color:'Blanco',grams:22}]},
+  {product:'Esfera campana',code:'ESF',quantity:1,colors:[{color:'Rojo',grams:11}]},
+  {product:'Cristo',code:'CHR',quantity:1,colors:[{color:'Blanco',grams:9},{color:'Amarillo',grams:2}]}
+ ]};
+ const html=groupedOrderColors(order,{
+  esc:s=>String(s).replace(/</g,'&lt;'),amount:String,
+  dot:c=>'<span class="color-dot" data-color="'+c+'"></span>'
+ });
+ assert.match(html,/Esfera campana · 2 un\./);
+ assert.match(html,/Esfera campana · 1 un\./);
+ assert.match(html,/Cristo · 1 un\./);
+ assert.equal((html.match(/data-color="Blanco"/g)||[]).length,2);
+ assert.equal((html.match(/data-color="Rojo"/g)||[]).length,1);
+ assert.equal((html.match(/data-color="Amarillo"/g)||[]).length,1);
+});
+test('Cuando el pedido antiguo no tiene colores, no muestra un color inventado',()=>{
+ const html=groupedOrderColors({code:'ANTIGUO',quantity:1,colors:[]},{
+  esc:String,amount:String,dot:c=>'SWATCH '+c
+ });
+ assert.match(html,/Sin color registrado/);
+ assert.doesNotMatch(html,/SWATCH/);
 });
 test('Búsqueda de comentarios encuentra el grupo sin ocultar los otros productos del cliente',()=>{
  const state={sales:makeSales(),orderGroups:[]};
