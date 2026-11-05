@@ -515,3 +515,10 @@
  .order-bundle-totals{grid-template-columns:minmax(0,1fr)}
  .order-bundle-actions{grid-template-columns:minmax(0,1fr)}
 }
+
+.order-edit-comparison{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;border-top:1px solid #c6e7d9;margin-top:12px;padding-top:16px}
+.order-edit-comparison>div{display:grid;gap:5px;min-width:0}
+.order-edit-comparison small{font-size:12px;color:#47746a}
+.order-edit-comparison strong{font-size:16px;color:#145e50;overflow-wrap:anywhere}
+.order-editor-modal input[readonly],.order-editor-modal select:disabled{background:#f2f6f9;color:#597081;opacity:1}
+@media(max-width:720px){.order-edit-comparison{grid-template-columns:repeat(2,minmax(0,1fr))}}
