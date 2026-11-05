@@ -104,3 +104,25 @@ test('No se puede solicitar más fotos que productos ni usar un empaque como ins
   kind:'desconocido',name:'Otro',initial:0,initialUnitCost:0,minimum:0
  }),/Tipo de material inválido/);
 });
+
+test('Editar pedido de dos a tres fotografías conserva la bolsa previamente corregida',()=>{
+ const {data,paper,bag}=fixture(),created=create(data,2);
+ applyDatabaseAction(data,'package-order',{row:created.row,lines:[{code:bag,quantity:1}]});
+ const original=data.state.sales.find(x=>x.row===created.row);
+ const updated=applyDatabaseAction(data,'edit-order-contents',{
+  row:created.row,expectedVersion:original.contentsVersion||0,
+  expectedGross:original.gross,expectedPaid:original.paidAmount,expectedStatus:original.status,
+  client:original.client,detail:'Con fotografía',date:'2026-11-05',
+  boleta:original.boleta,status:original.status,payment:'Pendiente',
+  items:[{code:'DEMO-004',quantity:4,price:3000,colors:['Blanco'],addOnUnits:3}]
+ });
+ const order=data.state.sales.find(x=>x.row===created.row);
+ assert.equal(updated.row,created.row);
+ assert.equal(order.gross,13500);
+ assert.equal(order.packaging.find(x=>x.code===bag).quantity,1);
+ assert.equal(order.packaging.find(x=>x.code===paper).quantity,3);
+ assert.equal(order.packagingCost,374);
+ assert.equal(projectDatabaseState(data).packaging.items.find(x=>x.code===paper).reserved,3);
+ assert.equal(data.state.sales.filter(x=>x.row===created.row).length,1);
+ assert.equal(order.contentsVersion,1);
+});
