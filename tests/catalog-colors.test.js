@@ -123,3 +123,38 @@ test('Formulario exige que la distribución sume la cantidad y no repita colores
   ['Rojo',2],['Rojo',1]
  ])])),/No repitas un color/);
 });
+
+
+test('La Esfera Campana real solo ofrece Blanco, Amarillo Brillante y Rojo, aunque existan seis filamentos',()=>{
+ const product={code:'ESFERA-CAMPANA',name:'Esfera Campana',active:true,isVariant:false,
+  variantMode:'LIBRE',allowedColors:['Blanco','Amarillo Brillante','Rojo'],
+  colors:[{color:'Blanco',grams:10}]};
+ const state={products:[product],
+  inventory:['Negro','Amarillo','Azul','Blanco','Amarillo Brillante','Rojo'].map(color=>({color}))};
+ assert.deepEqual(selectableColorsFor(product,state.products,state.inventory),
+  ['Blanco','Amarillo Brillante','Rojo']);
+ const approved=serializeMultiOrderForm(form([row('ESFERA-CAMPANA',4,1500,'mixed',[
+  ['Blanco',2],['Rojo',1],['Amarillo Brillante',1]
+ ])]),state);
+ assert.deepEqual(approved.items,[item('Blanco',2),item('Rojo',1),item('Amarillo Brillante',1)]);
+ for(const forbidden of ['Negro','Amarillo','Azul']){
+  assert.throws(()=>serializeMultiOrderForm(form([row('ESFERA-CAMPANA',1,1500,'mixed',[
+   [forbidden,1]
+  ])]),state),/Revisa el color/);
+  assert.throws(()=>serializeMultiOrderForm(form([row('ESFERA-CAMPANA',1,1500,'same',[],forbidden)]),state),/Revisa los colores/);
+ }
+});
+
+test('La paleta del producto guardado es la autoridad aun si el formulario quedó abierto en otro equipo',()=>{
+ const product={code:'ESFERA-CAMPANA',active:true,isVariant:false,variantMode:'LIBRE',
+  allowedColors:['Blanco','Rojo'],colors:[{color:'Blanco',grams:10}]};
+ const state={products:[product],inventory:['Blanco','Rojo','Azul'].map(color=>({color}))};
+ assert.throws(()=>serializeMultiOrderForm(form([row('ESFERA-CAMPANA',1,1500,'mixed',[
+  ['Azul',1]
+ ])]),state),/Revisa el color/);
+ product.allowedColors=['Blanco','Rojo','Azul'];
+ const nowAllowed=serializeMultiOrderForm(form([row('ESFERA-CAMPANA',1,1500,'mixed',[
+  ['Azul',1]
+ ])]),state);
+ assert.deepEqual(nowAllowed.items,[item('Azul',1)]);
+});
