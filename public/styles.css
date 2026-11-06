@@ -782,3 +782,172 @@
   .modal-panel .modal-body{padding:15px}
   .modal-panel .form-foot .button{flex:1 1 100%;width:100%}
 }
+
+
+/* Experiencia integrada: seis módulos con subnavegación, sin cambiar URLs. */
+.module-subnav{
+ display:flex;align-items:center;justify-content:space-between;
+ gap:14px;flex-wrap:wrap;border:1px solid #e1eaee;background:#fff;
+ border-radius:16px;padding:9px 12px;margin-bottom:23px;
+ box-shadow:0 5px 16px rgba(17,44,62,.035);min-width:0;
+}
+.module-subnav-tabs{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.module-subnav-tabs a{
+ display:inline-flex;align-items:center;justify-content:center;
+ padding:10px 14px;border-radius:11px;text-decoration:none;color:#5e7082;
+ font-size:13px;font-weight:700;white-space:nowrap;min-height:40px;
+ transition:background .14s,color .14s;
+}
+.module-subnav-tabs a:hover{background:#eef8f5;color:#117c69}
+.module-subnav-tabs a.active{background:#e3f7f1;color:#0a7b67}
+.module-subnav>.button{white-space:nowrap;flex:none}
+
+/* Barra de trabajo priorizada y con acciones directas. */
+.task-center{margin-top:12px;margin-bottom:20px}
+.task-center .section-head{gap:12px;align-items:center}
+.task-center .section-head h2{margin-bottom:1px}
+.task-center .section-head .subtle-note{margin:2px 0}
+.task-counter{padding:6px 11px;font-weight:800;color:#087c69;background:#e9f8f3;border-radius:100px;white-space:nowrap}
+.task-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.task-entry{
+ display:grid;grid-template-columns:32px minmax(0,1fr) auto;
+ align-items:center;gap:11px;border:1px solid #e7edf1;border-radius:12px;
+ padding:12px 11px;min-width:0;background:#fcfefe;
+}
+.task-entry>div{min-width:0}
+.task-entry strong{display:block;overflow-wrap:anywhere;font-size:12px;color:#183d4a}
+.task-entry small{display:block;margin-top:3px;color:#738597;font-size:11px;overflow-wrap:anywhere}
+.task-indicator{
+ width:31px;height:31px;border-radius:10px;display:grid;place-items:center;
+ background:#ebf7f4;color:#10927b;
+}
+.task-indicator svg{height:18px;width:18px}
+.task-entrega .task-indicator{color:#d28431;background:#fff3e4}
+.task-cobro .task-indicator{color:#6756b4;background:#f2efff}
+.task-entry .button{min-height:33px;padding:6px 10px}
+.task-empty{padding:18px;color:#5d7b70;background:#f4faf7;border-radius:12px;grid-column:1/-1}
+
+/* Vista compacta para grandes cantidades de registros. */
+.view-toggle{display:flex;gap:4px;justify-content:flex-end;margin:10px 0 16px}
+.view-toggle button,.production-filter-bar button{
+ border:1px solid #dce7ed;border-radius:9px;background:#fff;
+ padding:8px 12px;color:#617488;font:inherit;font-weight:700;
+ cursor:pointer;min-height:38px;
+}
+.view-toggle button.selected,.production-filter-bar button.selected{
+ background:#e9f7f3;border-color:#85cbb8;color:#0f826e;
+}
+.workspace-table{overflow-x:auto;border:1px solid #e7eef2;border-radius:14px;background:#fff;margin-bottom:19px}
+.workspace-table .data-table{width:100%;min-width:760px;border-collapse:collapse}
+.workspace-table td{vertical-align:middle;padding:12px 11px}
+.workspace-table th{white-space:nowrap}
+.workspace-table td strong{display:block;font-size:12px}
+.workspace-table td small{display:block;color:#708298;font-size:11px;margin-top:3px}
+.workspace-table .row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.workspace-table .row-actions .button{white-space:nowrap;min-height:33px}
+.workspace-table .table-check{display:inline-flex;align-items:center;gap:5px;color:#577082;font-size:11px;font-weight:700}
+.workspace-table .table-check input{accent-color:#159f87}
+.margin-pill{font-weight:800;color:#0e896f}
+.margin-pill.negative{color:#c24445}
+
+/* Producción: arrastrar tarjetas, selección de estado y filtros. */
+.production-filter-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.production-filter-bar .subtle-note{margin-left:auto;font-size:11px}
+.production-ticket[draggable="true"]{cursor:grab}
+.production-ticket.is-dragging{opacity:.5;cursor:grabbing}
+.production-column.drag-target{background:#e6f9f2;outline:2px dashed #19a98d;outline-offset:-4px}
+.production-status-quick{display:grid;gap:5px;color:#63778a;font-size:11px;font-weight:700;min-width:0}
+.production-status-quick select{max-width:100%;min-height:33px;padding:5px 7px;border:1px solid #dbe8ef;border-radius:9px;background:white;color:#16384b;font:inherit}
+
+/* Ficha de cliente, historial y acción de repetir pedido. */
+.client-dossier{display:grid;gap:20px;grid-column:1/-1;min-width:0}
+.client-dossier-hero{display:flex;gap:12px;align-items:center;padding:8px 0}
+.client-dossier-hero strong{font-size:18px;color:#19374d}
+.client-dossier-hero p{color:#6e8193;margin:2px 0 0}
+.client-dossier-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.client-dossier-metrics>div{background:#f3f9fa;border:1px solid #e2edf0;border-radius:12px;padding:12px;min-width:0}
+.client-dossier-metrics span{font-size:11px;color:#718596;display:block}
+.client-dossier-metrics strong{display:block;font-size:17px;margin-top:5px;overflow-wrap:anywhere}
+.client-history{display:grid;gap:8px}
+.client-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;border:1px solid #e6edf1;padding:11px;border-radius:12px}
+.client-history-row strong{display:block;color:#273e54}
+.client-history-row small{display:block;color:#788ba0;margin-top:4px}
+.client-history-row>span{font-weight:760;white-space:nowrap}
+.client-dossier-actions{display:flex;gap:10px;flex-wrap:wrap}
+.modal-panel:has(.client-dossier){width:min(740px,calc(100vw - 40px))}
+.modal-panel:has(.client-dossier) .form-grid{grid-template-columns:minmax(0,1fr)}
+
+/* Venta guiada: paso activo y botones de continuación. */
+.order-flow-steps{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:8px;border:1px solid #e1eaf0;border-radius:14px;
+ background:#f7fafb;padding:8px;
+}
+.order-flow-steps button{
+ display:flex;align-items:center;gap:8px;text-align:left;
+ background:transparent;border:1px solid transparent;border-radius:10px;
+ padding:11px 10px;color:#6a7a8e;font-weight:720;cursor:pointer;min-width:0;
+}
+.order-flow-steps button.active{background:#fff;color:#0a8672;border-color:#b7e2d5;box-shadow:0 4px 10px #15314b0a}
+.order-flow-steps button.completed{color:#146e5d}
+.order-flow-steps button:disabled:not(.active){opacity:.65;cursor:default}
+.order-flow-index{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1px solid #cbd9e1;flex:none}
+.order-flow-steps button.active .order-flow-index{background:#16a287;color:#fff;border-color:#16a287}
+.order-flow-title{font-size:12px;white-space:normal}
+.order-editor-section[hidden],.order-flow-actions[hidden],.order-flow-actions button[hidden],.order-editor-modal .form-foot[hidden]{display:none!important}
+.order-flow-actions{grid-column:1/-1;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.order-flow-caption{color:#74849a;font-size:12px;text-align:center}
+.order-flow-actions .button{min-height:42px}
+.order-editor-modal .order-flow-steps{grid-column:1/-1}
+.order-editor-modal .form-foot{grid-column:1/-1}
+.order-customization-section{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;border:1px solid #dbece7;background:#f5fbf8;padding:16px;border-radius:14px}
+.order-customization-section[hidden]{display:none!important}
+.order-customization-section h5{margin:0}
+.order-customization-section .order-small-help{margin:0}
+.order-customization-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.order-custom-summary{color:#077f70!important;font-weight:650}
+
+/* Catalogo flexible: hasta tres datos por producto, sin alterar precios. */
+.customization-editor{display:grid;gap:12px;min-width:0}
+.customization-editor>.subtle-note{margin:0}
+.customization-row{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+ padding:12px;border:1px solid #e2ebef;border-radius:12px;background:#fafcfd;
+ min-width:0;
+}
+.customization-row .field{min-width:0}
+.customization-required .check-line{min-height:42px;display:flex;align-items:center;gap:8px}
+.customization-required .check-line input{width:auto;min-height:0;accent-color:#149d88}
+.catalog-customization-chips{display:flex;gap:8px;flex-wrap:wrap}
+.material-quick-actions{margin:14px 0}
+.client-card .client-actions{flex-wrap:wrap}
+
+/* Escritorio compacto, tablets y celulares. */
+@media(max-width:1200px){
+ .task-list{grid-template-columns:minmax(0,1fr)}
+ .production-filter-bar .subtle-note{margin-left:0;flex-basis:100%}
+}
+@media(max-width:780px){
+ .module-subnav{padding:8px}
+ .module-subnav-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:100%;width:100%;scrollbar-width:thin}
+ .module-subnav-tabs a{padding:9px 12px}
+ .module-subnav>.button{width:100%}
+ .order-customization-fields{grid-template-columns:minmax(0,1fr)}
+ .client-history-row{grid-template-columns:minmax(0,1fr) auto}
+ .client-history-row .button{grid-column:1/-1;justify-self:start}
+ .client-dossier-metrics{grid-template-columns:minmax(0,1fr)}
+ .customization-row{grid-template-columns:minmax(0,1fr)}
+ .order-flow-actions{flex-wrap:wrap}
+ .order-flow-caption{order:-1;flex-basis:100%;text-align:left}
+ .order-flow-steps button{flex-direction:column;justify-content:center;gap:6px;text-align:center;padding:8px 3px}
+ .order-flow-title{font-size:11px}
+ .view-toggle{justify-content:flex-start}
+ .workspace-table{margin-left:-2px;margin-right:-2px}
+}
+@media(max-width:420px){
+ .task-entry{grid-template-columns:28px minmax(0,1fr);gap:8px}
+ .task-entry>.button{grid-column:2;justify-self:start}
+ .task-center{padding:14px}
+ .module-subnav-tabs a{font-size:12px}
+ .order-flow-actions .button{flex:1}
+}

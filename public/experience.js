@@ -1,0 +1,77 @@
+// Cálculos de presentación. No altera stock, cobros ni estado persistente.
+const number=value=>Number.isFinite(Number(value))?Number(value):0;
+export const normalized=value=>String(value||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CL').replace(/\s+/g,' ');
+export function isoDay(value){
+ const raw=String(value||'').trim();
+ if(/^\d{4}-\d{2}-\d{2}/.test(raw))return raw.slice(0,10);
+ if(/^\d{2}\/\d{2}\/\d{4}/.test(raw))return raw.slice(6,10)+'-'+raw.slice(3,5)+'-'+raw.slice(0,2);
+ return '';
+}
+export const isOpenOrder=o=>!['Entregado','Cancelado'].includes(o.status);
+export function actionTasks(state,today=new Date().toISOString().slice(0,10)){
+ const sales=state.sales||[],inventory=state.inventory||[],supplies=state.packaging?.items||[];
+ const tasks=[];
+ const add=(priority,kind,label,detail,route,row=0,action='',color='')=>tasks.push({priority,kind,label,detail,route,row,action,color});
+ for(const order of sales){
+  const due=isoDay(order.delivery);
+  if(isOpenOrder(order)&&due&&due<today)add(0,'entrega','Pedido #'+(number(order.row)-5)+' atrasado',order.client+' · '+due,'pedidos',order.row,'order-meta');
+  else if(isOpenOrder(order)&&due&&due<=today)add(1,'entrega','Entrega para hoy · #'+(number(order.row)-5),order.client,'pedidos',order.row,'order-meta');
+  if(isOpenOrder(order)&&due&&due>today){
+   const offset=(Date.parse(due+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/86400000;
+   if(offset>=0&&offset<=2)add(2,'entrega','Próxima entrega · #'+(number(order.row)-5),order.client+' · '+due,'pedidos',order.row,'order-meta');
+  }
+  if(order.status!=='Cancelado'&&order.balance!=null&&number(order.balance)>0)
+   add(4,'cobro','Cobro pendiente · #'+(number(order.row)-5),order.client+' · saldo registrado','pedidos',order.row,'payment');
+ }
+ for(const filament of inventory)if(number(filament.available)<number(filament.minimum??200))
+  add(2,'stock','Reponer '+filament.color,Math.max(0,number(filament.available))+' g libres · mínimo '+number(filament.minimum??200)+' g','filamentos',0,'new-purchase',filament.color);
+ for(const supply of supplies)if(supply.active!==false&&number(supply.available)<number(supply.minimum??0))
+  add(3,'stock','Reponer '+supply.name,Math.max(0,number(supply.available))+' unidades libres','empaques',0,'new-pack-purchase');
+ for(const purchase of state.purchases||[])if(purchase.received===false)
+  add(3,'compra','Compra pendiente de recibir',purchase.description||purchase.color||purchase.category,'compras',purchase.row);
+ return tasks.sort((a,b)=>a.priority-b.priority||a.label.localeCompare(b.label,'es')).slice(0,18);
+}
+export function customerOrders(state,name){
+ const identity=normalized(name);
+ const orders=(state.sales||[]).filter(o=>normalized(o.client)===identity&&o.status!=='Cancelado').sort((a,b)=>number(b.row)-number(a.row));
+ const totals=orders.reduce((a,o)=>{
+  a.sales+=number(o.gross);
+  a.paid+=o.paidAmount==null?(o.payment==='Pagado'?number(o.gross):0):number(o.paidAmount);
+  a.balance+=o.balance==null?Math.max(0,number(o.gross)-(o.payment==='Pagado'?number(o.gross):0)):Math.max(0,number(o.balance));
+  return a;
+ },{sales:0,paid:0,balance:0});
+ return {name,orders,...totals,phone:orders.find(o=>o.phone)?.phone||''};
+}
+export function productProfitability(state){
+ const totals=new Map();
+ for(const order of state.sales||[]){
+  if(order.status==='Cancelado')continue;
+  const items=Array.isArray(order.items)&&order.items.length?order.items:[{code:order.code,product:order.product,quantity:order.quantity,subtotal:order.gross}];
+  const gross=number(order.gross),profit=number(order.profitAfterPackaging??order.profit);
+  const subtotal=items.reduce((a,x)=>a+number(x.subtotal||number(x.unitPrice)*number(x.quantity)),0);
+  for(const item of items){
+   const code=item.code||item.product||'Sin código';
+   if(!totals.has(code))totals.set(code,{code,name:item.product||code,sales:0,profit:0,orders:0,units:0});
+   const target=totals.get(code),share=subtotal>0?number(item.subtotal||number(item.unitPrice)*number(item.quantity))/subtotal:1/items.length;
+   target.sales+=gross*share;target.profit+=profit*share;target.units+=number(item.quantity);target.orders++;
+  }
+ }
+ return [...totals.values()].map(t=>({...t,margin:t.sales?t.profit/t.sales:0})).sort((a,b)=>b.profit-a.profit);
+}
+export function comprehensiveSearchItems(state){
+ const old=Array.isArray(state.insights?.searchItems)?state.insights.searchItems:[];
+ const rows=[...old];
+ for(const o of state.sales||[])rows.push({type:'Pedido',label:'Pedido #'+(number(o.row)-5)+' · '+(o.client||''),detail:(o.product||'')+' '+(o.status||''),route:'pedidos',query:o.client||o.product||''});
+ for(const p of state.products||[])if(p.active!==false&&!p.archivedAt)rows.push({type:'Producto',label:p.name||p.code,detail:p.code||'',route:'catalogo',query:p.name||p.code});
+ for(const x of state.inventory||[])rows.push({type:'Filamento',label:x.color,detail:'Stock: '+number(x.available)+' g',route:'filamentos',query:x.color});
+ for(const x of state.packaging?.items||[])rows.push({type:x.kind==='insumo'?'Insumo':'Empaque',label:x.name,detail:'Stock: '+number(x.available)+' un.',route:'empaques',query:x.name});
+ for(const x of state.purchases||[])rows.push({type:'Compra',label:x.description||x.color||x.category||'Compra',detail:(x.supplier||'')+' · '+(x.received?'Recibida':'Por recibir'),route:'compras',query:x.description||x.color||x.category});
+ for(const x of state.insights?.customers||[])rows.push({type:'Cliente',label:x.name,detail:x.orders+' pedido(s)',route:'clientes',query:x.name});
+ const seen=new Set();return rows.filter(x=>{
+  const signature=[x.route,normalized(x.label),normalized(x.detail)].join('|');
+  if(seen.has(signature))return false;seen.add(signature);return true;
+ });
+}
+export function groupPurchasesByMaterial(state,name){
+ return (state.purchases||[]).filter(p=>normalized(p.color)===normalized(name)).sort((a,b)=>number(b.row)-number(a.row));
+}

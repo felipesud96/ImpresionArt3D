@@ -43,10 +43,10 @@ export function summarizeOrderItemColors(items=[]){
   const colors=Array.isArray(item.colors)?item.colors.filter(c=>c.color):[];
   const unitPrice=Number(item.unitPrice)||0;
   const mono=colors.length===1;
-  const key=[item.code,unitPrice,mono?'one':JSON.stringify(colors.map(c=>c.color)),item.optionalSupply?.units||0].join('::');
+  const key=[item.code,unitPrice,mono?'one':JSON.stringify(colors.map(c=>c.color)),item.optionalSupply?.units||0,JSON.stringify(item.personalization||[])].join('::');
   if(!groups.has(key))groups.set(key,{
    product:item.product||item.code,code:item.code,unitPrice,quantity:0,subtotal:0,grams:0,
-   colors:[],mono,optionalSupply:item.optionalSupply||null
+   colors:[],mono,optionalSupply:item.optionalSupply||null,personalization:item.personalization||[]
   });
   const group=groups.get(key);
   group.quantity+=Number(item.quantity)||0;
@@ -116,6 +116,11 @@ export function bindMultiOrderForm(form,state,preset={},h){
  const getProduct=row=>all.find(p=>p.code===row.querySelector('[data-role=code]')?.value);
  const recipe=p=>(p?.colors||[]).filter(c=>num(c.grams)>0);
  const extraFor=row=>optionalSupplyFor(getProduct(row),state.products);
+ const customizationFor=row=>{
+  const source=getProduct(row);
+  return source?.personalizationFields?.length?source.personalizationFields:
+   (state.products||[]).find(x=>x.code===source?.baseCode&&!x.isVariant)?.personalizationFields||[];
+ };
  const choices=row=>selectableColorsFor(getProduct(row),state.products,state.inventory);
  const colorMode=row=>row.querySelector('[data-role=color-mode]:checked')?.value||'same';
  const splitEntries=row=>[...row.querySelectorAll('.multi-color-entry')].map(e=>({
@@ -146,7 +151,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
   });
   child.querySelectorAll('input,select').forEach(e=>e.addEventListener('input',()=>refreshRow(row)));
  }
- function displayColors(row,requested=[]){
+ function displayColors(row,requested=[],personalization=[]){
   const p=getProduct(row),parts=recipe(p),palette=choices(row);
   const opt=extraFor(row);
   const holder=row.querySelector('.multi-order-colors');
@@ -184,6 +189,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
    ?'Esta receta usa varios colores en una sola pieza. Para pedir combinaciones distintas, agrega otra tarjeta del mismo producto.'
    :p.variantMode==='FIJA'?'Variante con color fijo: elige otra variante para cambiar el color.'
    :'Elige un color para todas, o reparte las unidades entre diferentes colores.';
+  const custom=row.querySelector('.order-customization-section');
+  const definitions=customizationFor(row);
+  custom.hidden=!definitions.length;
+  custom.querySelector('.order-customization-fields').innerHTML=definitions.map((field,i)=>{
+   const value=personalization.find(x=>x?.label===field.label)?.value||'';
+   const attrs='data-custom-label="'+esc(field.label)+'" data-custom-type="'+esc(field.type||'text')+'" placeholder="'+esc(field.placeholder||'')+'" maxlength="250" '+(field.required?'required':'');
+   return '<label class="field"><span>'+esc(field.label)+(field.required?' *':'')+'</span>'+
+    (field.type==='textarea'?'<textarea '+attrs+'>'+esc(value)+'</textarea>':
+     '<input type="'+(field.type==='date'?'date':'text')+'" '+attrs+' value="'+esc(value)+'">')+'</label>';
+  }).join('');
   updateMode(row);
  }
  function updateCounter(row){
@@ -321,11 +336,11 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<section class="order-optional-supply" hidden><h5 class="order-optional-name">Fotografía impresa</h5><p class="order-optional-description"></p>'+
    '<div class="order-addon-same"><label class="field"><span>¿Cuántas unidades llevan este adicional?</span>'+
    '<input type="number" data-role="addon-qty" min="0" step="1" value="0"></label></div>'+
-   '<p class="order-addon-mixed" hidden>En cada fila de color, indica cuántas unidades llevarán foto impresa.</p></section>';
+   '<p class="order-addon-mixed" hidden>En cada fila de color, indica cuántas unidades llevarán foto impresa.</p></section>'+'<section class="order-customization-section" hidden><h5>Personalización del cliente</h5><p class="order-small-help">Estos datos quedarán guardados en este artículo del pedido.</p><div class="order-customization-fields"></div></section>';
   mount.append(row);
   row.querySelector('[data-role=base-code]').value=chosen.isVariant?chosen.baseCode:chosen.code;
   setupSizeOptions(row,chosen.code);
-  displayColors(row,(presetLine.colors||[]).map(x=>typeof x==='string'?x:x.color));
+  displayColors(row,(presetLine.colors||[]).map(x=>typeof x==='string'?x:x.color),presetLine.personalization||[]);
   row.querySelector('[data-role=addon-qty]').value=presetLine.optionalSupply?.units??presetLine.addOnUnits??0;
   row.querySelector('[data-role=base-code]').addEventListener('change',()=>{
    setupSizeOptions(row);
@@ -406,18 +421,22 @@ export function serializeMultiOrderForm(form,state=null){
     fixed:state?product.variantMode==='FIJA':false,availableColors:palette
    });
    const option=state?optionalSupplyFor(product,state.products):null;
+   const personalization=[...row.querySelectorAll('[data-custom-label]')].map(input=>({
+    label:input.dataset.customLabel,value:String(input.value||'').trim()
+   })).filter(x=>x.value);
+   const withPersonalization=line=>personalization.length?{...line,personalization}:line;
    if(mode==='mixed'){
     return lines.map((line,n)=>{
      const selected=Number(groups[n].addOnUnits||0);
      if(!Number.isSafeInteger(selected)||selected<0||selected>line.quantity)
       throw new Error('La cantidad con fotografía no puede superar las unidades del color.');
-     return option&&selected?{...line,addOnUnits:selected}:line;
+     return withPersonalization(option&&selected?{...line,addOnUnits:selected}:line);
     });
    }
    const selected=Number(row.querySelector('[data-role=addon-qty]')?.value||0);
    if(!Number.isSafeInteger(selected)||selected<0||selected>quantity)
     throw new Error('Revisa la cantidad de fotografías: máximo '+quantity+'.');
-   return lines.map(line=>option&&selected?{...line,addOnUnits:selected}:line);
+   return lines.map(line=>withPersonalization(option&&selected?{...line,addOnUnits:selected}:line));
   }catch(e){throw new Error('Artículo '+(i+1)+': '+e.message)}
  });
  if(items.length>15)throw new Error('El pedido admite máximo 15 grupos de productos y colores.');

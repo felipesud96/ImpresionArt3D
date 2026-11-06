@@ -96,6 +96,11 @@ export function productDetail(state,code,h){
     <p class="catalog-detail-help">Elige una categoría o escribe una nueva. Se aplicará a todas las variantes de este producto. Si la dejas vacía, quedará en «Sin categoría».</p>
    </div>
    <div class="catalog-detail-section">
+ <h4>Datos de personalización</h4>
+ ${(p.personalizationFields||[]).length?`<div class="catalog-customization-chips">${p.personalizationFields.map(field=>`<span class="catalog-detail-color">${esc(field.label)}${field.required?' · obligatorio':''}</span>`).join('')}</div>`:'<p class="catalog-detail-help">Sin campos adicionales; puedes agregarlos desde «Editar producto».</p>'}
+ ${p.optionalSupply?.code?'<p class="catalog-detail-help">Los extras con precio y consumo de insumos se calculan por separado en el pedido.</p>':''}
+ </div>
+   <div class="catalog-detail-section">
     <h4>Colores que puede elegir el cliente</h4>
     <div class="catalog-detail-colors">${p.allowedColors?.length
      ?p.allowedColors.map(c=>`<span class="catalog-detail-color">${esc(c)}</span>`).join('')
