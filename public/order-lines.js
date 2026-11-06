@@ -43,10 +43,10 @@ export function summarizeOrderItemColors(items=[]){
   const colors=Array.isArray(item.colors)?item.colors.filter(c=>c.color):[];
   const unitPrice=Number(item.unitPrice)||0;
   const mono=colors.length===1;
-  const key=[item.code,unitPrice,mono?'one':JSON.stringify(colors.map(c=>c.color)),item.optionalSupply?.units||0].join('::');
+  const key=[item.code,unitPrice,mono?'one':JSON.stringify(colors.map(c=>c.color)),item.optionalSupply?.units||0,JSON.stringify(item.personalization||[])].join('::');
   if(!groups.has(key))groups.set(key,{
    product:item.product||item.code,code:item.code,unitPrice,quantity:0,subtotal:0,grams:0,
-   colors:[],mono,optionalSupply:item.optionalSupply||null
+   colors:[],mono,optionalSupply:item.optionalSupply||null,personalization:item.personalization||[]
   });
   const group=groups.get(key);
   group.quantity+=Number(item.quantity)||0;
