@@ -23,7 +23,9 @@ export function orderListTable(list,h,options={}){
   <tbody>${rows.map(o=>`<tr>
     <td><strong>#${Number(o.row)-5}</strong><small>${esc(o.date||'')}</small></td>
     <td><strong>${esc(o.client||'Cliente')}</strong><small>${esc(o.product||o.code||'')}</small><small>${amount(o.quantity)} unidades</small></td>
-    <td>${pill(o.status)}</td><td>${esc(o.delivery||'Sin fecha')}</td><td>${pill(o.payment)}</td>
+    <td><select class="dropdown-inline" data-patch="orders" data-row="${o.row}" data-field="status" aria-label="Cambiar estado del pedido #${Number(o.row)-5}">
+     ${['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'].map(v=>`<option value="${esc(v)}" ${o.status===v?'selected':''}>${esc(v)}</option>`).join('')}
+    </select></td><td>${esc(o.delivery||'Sin fecha')}</td><td>${pill(o.payment)}</td>
     <td><strong>${clp(o.gross)}</strong></td>
     <td><div class="row-actions">
       <button class="button small" type="button" data-action="order-note" data-row="${o.row}">Detalle</button>
