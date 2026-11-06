@@ -584,3 +584,10 @@
 .filament-tone-preview .filament-spool{width:128px;height:116px;max-width:100%}
 @media(max-width:600px){.stock-title .filament-spool{width:56px;height:56px;margin:-7px 2px -8px -3px}}
 @media(max-width:560px){.filament-tone-preview .filament-spool{width:115px;height:103px}}
+
+/* Carrete fotográfico con tono de filamento dinámico: miniatura de producto real. */
+.filament-spool.photo-spool{width:84px;height:84px;flex:none;overflow:visible;filter:drop-shadow(0 4px 6px rgba(21,35,49,.12))}
+.stock-title .filament-spool.photo-spool{width:76px;height:76px;margin:-14px 0 -14px -9px}
+.filament-tone-preview .filament-spool.photo-spool{width:133px;height:133px;max-width:100%}
+@media(max-width:600px){.stock-title .filament-spool.photo-spool{width:65px;height:65px;margin:-9px 0 -10px -7px}}
+@media(max-width:560px){.filament-tone-preview .filament-spool.photo-spool{width:118px;height:118px}}
