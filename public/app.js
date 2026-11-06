@@ -436,6 +436,16 @@ const options=(values,chosen='',placeholder='Seleccionar')=>`<option value="">${
 const field=(label,name,type='text',{value='',required=false,placeholder='',min='',step='',full=false,hint='',optionsList=null,readonly=false}={})=>`<label class="field ${full?'full':''}"><span>${esc(label)}</span>${optionsList?`<select name="${name}" ${required?'required':''}>${options(optionsList,value)}</select>`:type==='textarea'?`<textarea name="${name}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`:`<input type="${type}" name="${name}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${required?'required':''} ${readonly?'readonly':''} ${min!==''?`min="${min}"`:''} ${step!==''?`step="${step}"`:''}>`}${hint?`<span class="hint">${esc(hint)}</span>`:''}</label>`;
 const colorsDrop=()=>state.inventory.map(i=>i.color);
 const numberField=(label,name,config={})=>field(label,name,'number',{min:'0',step:'any',...config});
+const productPersonalizationMarkup=product=>{
+ const fields=product?.personalizationFields||[];
+ return `<div class="customization-editor full"><p class="subtle-note">Crea hasta tres datos que solicitarás al cliente por producto, como nombre, dedicatoria o fecha. Se guardarán con el pedido sin afectar los costos. Para extras con precio y consumo de materiales, utiliza «Extra opcional».</p>
+ ${[0,1,2].map(i=>{const entry=fields[i]||{};return `<div class="customization-row">
+  <label class="field"><span>Dato ${i+1} que pedirás</span><input type="text" name="customLabel${i}" maxlength="70" value="${esc(entry.label||'')}" placeholder="Ej. Nombre a imprimir"></label>
+  <label class="field"><span>Tipo de dato</span><select name="customType${i}">${[['text','Texto corto'],['textarea','Texto largo'],['date','Fecha']].map(([value,label])=>`<option value="${value}" ${(entry.type||'text')===value?'selected':''}>${label}</option>`).join('')}</select></label>
+  <label class="field"><span>Ejemplo / ayuda</span><input type="text" name="customPlaceholder${i}" maxlength="140" value="${esc(entry.placeholder||'')}" placeholder="Ej. Emma"></label>
+  <label class="field customization-required"><span>¿Es obligatorio?</span><span class="check-line"><input type="checkbox" name="customRequired${i}" ${entry.required?'checked':''}> Sí, pedir al cliente</span></label>
+  </div>`}).join('')}</div>`;
+};
 const submitFooter=(label)=>`<div class="form-foot"><button class="button" type="button" data-modal-close>Cancelar</button><button class="button primary" type="submit">${icon('check')}${label}</button></div><div class="form-error" id="modalError"></div>`;
 function contentModal(kind,context){const colors=colorsDrop();const g=state.goal;
  if(kind==='order-edit'){
@@ -586,7 +596,7 @@ ${state.dataBackend==='postgres'?`
  ${numberField('Consumo por foto (hojas o unidades)','optionalSupplyQty',{value:p?.optionalSupply?.unitsPerSelection??1,min:0.0001,step:0.0001,required:false,hint:'Ejemplo: 1 si usas una hoja por fotografía o 0,25 si salen cuatro fotos por hoja.'})}
  ${numberField('Precio adicional al cliente por foto ($)','optionalSupplyPrice',{value:p?.optionalSupply?.pricePerSelection??0,min:0,step:1,hint:'Puede ser $0 si la fotografía va incluida sin recargo.'})}
  `:''}
- ${submitFooter(p?'Actualizar producto':'Guardar producto')}`};}
+ ${state.dataBackend==='postgres'?productPersonalizationMarkup(p):''}${submitFooter(p?'Actualizar producto':'Guardar producto')}`};}
  if(kind==='purchase-packaging-link'){
   const p=state.purchases.find(x=>x.row===Number(context.row));
   if(!p||p.category!=='Insumos')return {title:'Compra no encontrada',form:'<p>Selecciona una compra de Insumos válida.</p>'};
@@ -656,6 +666,8 @@ function enhanceProductEditor(form){
  build('6. Extra opcional para el cliente','Ejemplo: fotografía impresa en el Porta Foto Regalo. Solo se consume si el cliente la solicita.',[
   find('optionalSupplyCode'),find('optionalSupplyLabel'),find('optionalSupplyQty'),find('optionalSupplyPrice')
  ]);
+ const customization=grid.querySelector('.customization-editor');
+ if(customization)build('7. Datos de personalización','Campos opcionales que aparecerán automáticamente al vender este producto.',[customization]);
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
  const footer=grid.querySelector('.form-foot');if(footer)grid.append(footer);
 }
@@ -809,7 +821,7 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
  else if(k==='packaging-order'){path='/api/packaging/orders/'+f.dataset.row;method='PATCH';Object.assign(data,{lines:[0,1,2].map(i=>({code:val('packCode'+i),quantity:num('packQty'+i)}))});}
  else if(k==='group-existing-size'){path='/api/catalog/group-size';Object.assign(data,{baseCode:val('baseCode'),sourceCode:val('sourceCode'),groupName:val('groupName'),baseSizeCm:num('baseSizeCm'),sourceSizeCm:num('sourceSizeCm')});}
  else if(k==='variant'||k==='variant-edit'){path=k==='variant'?'/api/variants':'/api/variants/'+encodeURIComponent(f.dataset.code);method=k==='variant'?'POST':'PATCH';Object.assign(data,{baseCode:val('baseCode'),label:val('label'),mode:val('mode'),active:val('active')==='true',price:num('price'),hours:num('hours'),colors:[0,1,2].map(i=>({color:val('color'+i),grams:num('grams'+i)})),...(f.elements.sizeCm?{sizeCm:num('sizeCm'),dimensions:val('dimensions')}:{} )});}
- else if(k==='product'||k==='product-edit')Object.assign(data,{...(state.dataBackend==='postgres'?{allowedColors:fd.getAll('allowedColors')}:{}),code:val('code'),name:val('name'),dimensions:val('dimensions'),...(f.elements.sizeCm?{sizeCm:num('sizeCm')}:{}),price:num('price'),hours:num('hours'),magnets:num('magnets'),extras:num('extras'),defaultPackaging:{code:val('packCode'),quantityPerUnit:num('packQty')},optionalSupply:{code:val('optionalSupplyCode'),label:val('optionalSupplyLabel'),unitsPerSelection:num('optionalSupplyQty'),pricePerSelection:num('optionalSupplyPrice')},imageUrl:val('imageUrl'),imagePublicId:val('imagePublicId'),colors:[0,1,2].map(i=>({color:val('color'+i),grams:num('grams'+i)}))});
+ else if(k==='product'||k==='product-edit')Object.assign(data,{...(state.dataBackend==='postgres'?{allowedColors:fd.getAll('allowedColors')}:{}),code:val('code'),name:val('name'),dimensions:val('dimensions'),...(f.elements.sizeCm?{sizeCm:num('sizeCm')}:{}),price:num('price'),hours:num('hours'),magnets:num('magnets'),extras:num('extras'),defaultPackaging:{code:val('packCode'),quantityPerUnit:num('packQty')},optionalSupply:{code:val('optionalSupplyCode'),label:val('optionalSupplyLabel'),unitsPerSelection:num('optionalSupplyQty'),pricePerSelection:num('optionalSupplyPrice')},personalizationFields:[0,1,2].map(i=>({label:val('customLabel'+i),type:val('customType'+i)||'text',placeholder:val('customPlaceholder'+i),required:check('customRequired'+i)})).filter(x=>x.label.trim()),imageUrl:val('imageUrl'),imagePublicId:val('imagePublicId'),colors:[0,1,2].map(i=>({color:val('color'+i),grams:num('grams'+i)}))});
  else if(k==='order'){Object.assign(data,{code:val('code'),client:val('client'),date:val('date'),quantity:num('quantity'),price:num('price'),detail:val('detail'),boleta:val('boleta'),payment:val('payment'),status:val('status'),phone:val('phone'),delivery:val('delivery'),colors:[val('color1'),val('color2'),val('color3')],packaging:val('packCode')&&num('packQty')?[{code:val('packCode'),quantity:num('packQty')}]:[]});quotePreset=null;}
  else if(k==='filament-color'){path='/api/filaments/'+encodeURIComponent(val('color'));method='PATCH';Object.assign(data,{newName:val('newName'),colorHex:val('colorHex'),tonePalette:val('tonePalette'),finish:val('finish')});}
  else if(k==='purchase')Object.assign(data,{...(state.dataBackend==='postgres'&&val('category')==='Filamento'?{colorHex:val('colorHex'),tonePalette:val('tonePalette'),finish:val('finish')}:{}),category:val('category'),color:val('color'),supplier:val('supplier'),date:val('date'),description:val('description'),rolls:num('rolls'),gramsPerRoll:num('gramsPerRoll'),total:num('total'),boleta:val('boleta'),received:check('received'),quotas:num('quotas'),firstQuota:val('firstQuota'),surcharge:num('surcharge')});
