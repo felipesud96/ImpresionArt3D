@@ -173,6 +173,17 @@ function updatedGoal(state,input,data){
  }
  recomputeGoal(state,data);
 }
+function normalizePersonalizationFields(value){
+ if(value==null)return [];
+ if(!Array.isArray(value)||value.length>4)fail('Configura hasta cuatro campos de personalización.');
+ const out=value.map(v=>({
+  label:String(v?.label||'').trim(),type:String(v?.type||'text'),
+  required:v?.required===true,placeholder:String(v?.placeholder||'').trim()
+ })).filter(v=>v.label);
+ if(out.some(v=>v.label.length>70||v.placeholder.length>140||!['text','textarea','date'].includes(v.type)))fail('Revisa los campos de personalización.');
+ if(new Set(out.map(v=>v.label.toLocaleLowerCase('es-CL'))).size!==out.length)fail('No repitas nombres de campos de personalización.');
+ return out;
+}
 function newProduct(state,input,{editingCode=null}={}){
  const code=validateProductCode(input.code,state.products,editingCode);
  const colors=(input.colors||[]).filter(x=>x.color&&N(x.grams)>0);
@@ -192,6 +203,7 @@ function newProduct(state,input,{editingCode=null}={}){
    quantityPerUnit:numeric(input.defaultPackaging.quantityPerUnit||1,'cantidad de empaque')
   }:null,
   optionalSupply:validateOptionalSupply(input.optionalSupply,state.packaging?.items||[]),
+  personalizationFields:normalizePersonalizationFields(input.personalizationFields),
   baseCode:code,variantLabel:'Principal · colores a elección',variantMode:'LIBRE',
   category:'Sin categoría',active:true,isVariant:false};
 }
@@ -234,6 +246,16 @@ function validateMultiOrder(state,input,data){
   if(!entry||typeof entry!=='object')fail('Producto '+(index+1)+' inválido.');
   const source=state.products.find(p=>p.code===entry.code&&p.active!==false&&!p.archivedAt);
   if(!source)fail('El producto '+(index+1)+' no está disponible.',409);
+  const definitions=source.personalizationFields?.length?source.personalizationFields:
+   state.products.find(p=>p.code===source.baseCode&&!p.isVariant)?.personalizationFields||[];
+  const provided=Array.isArray(entry.personalization)?entry.personalization:[];
+  const safePersonalization=definitions.map(field=>{
+   const value=String(provided.find(x=>x?.label===field.label)?.value||'').trim();
+   if(value.length>250)fail('Personalización '+field.label+': máximo 250 caracteres.');
+   if(field.required&&!value)fail('Personalización obligatoria: '+field.label+'.');
+   if(field.type==='date'&&value&&!/^\d{4}-\d{2}-\d{2}$/.test(value))fail('Fecha personalizada inválida: '+field.label+'.');
+   return {label:field.label,value,type:field.type};
+  }).filter(x=>x.value);
   const option=optionalSupplyFor(source,state.products);
   const extra=calculateOptionalSupply(option,entry.addOnUnits??0,entry.quantity,state.packaging?.items||[]);
   const adjustedPrice=numeric(entry.price,'precio unitario')+extra.price/Number(entry.quantity);
@@ -256,6 +278,7 @@ function validateMultiOrder(state,input,data){
    quantity:sale.quantity,unitPrice:q.unitPrice,catalogUnitPrice:N(source.price),
    subtotal:q.gross,productionCost:sale.cost,colors:entryColors,totalGrams:sale.totalGrams,
    hours,priceAdjusted:Math.abs(q.unitPrice-N(source.price))>.001,
+   personalization:safePersonalization,
    baseUnitPrice:N(entry.price),optionalSupply:extra.selected?{
     code:extra.code,label:extra.label,units:extra.selected,consumed:extra.consumed,
     saleAmount:extra.price
@@ -291,7 +314,7 @@ function validateMultiOrder(state,input,data){
  return {sale,packaging:[...packages.values()],snapshots:items.map(item=>({
   code:item.code,unitPrice:item.unitPrice,catalogUnitPrice:item.catalogUnitPrice,
   quantity:item.quantity,cost:item.productionCost,hours:item.hours,
-  colors:item.colors,optionalSupply:item.optionalSupply
+  colors:item.colors,optionalSupply:item.optionalSupply,personalization:item.personalization
  }))};
 }
 
@@ -559,7 +582,7 @@ export function applyDatabaseAction(data,action,input={}){
   if(target.archivedAt)fail('Restaura el producto antes de editarlo.',409);
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
-  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','optionalSupply'])target[key]=merged[key];
+  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','optionalSupply','personalizationFields'])target[key]=merged[key];
   if(target.sizeVariantGroup){
    if(input.sizeCm!==undefined)setGroupedProductSize(state,target,input.sizeCm);
    for(const variant of state.products.filter(p=>p.isVariant&&p.baseCode===target.code&&p.sizeVariantGroup))
