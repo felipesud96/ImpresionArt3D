@@ -350,3 +350,29 @@ El costo adicional y el precio de venta se congelan en el pedido. **Editar bolsa
 Esta primera versión admite **un tipo de extra opcional por producto**. No administra la impresión física ni el diseño/recorte de las fotos. Si el papel consumido es fraccionario, registra cuántas unidades rinde cada hoja teniendo en cuenta tus cortes reales; para desperdicios, aún no hay un movimiento específico de merma de papel.
 
 **Advertencia:** El precio del material por hoja no incluye automáticamente tinta fotográfica, mermas o el tiempo de manipulación. Puedes incorporar esos costos en el precio adicional o registrarlos por separado cuando corresponda.
+
+
+## Experiencia unificada del taller (noviembre 2026)
+
+La navegación principal se organiza en **seis módulos**, sin eliminar las rutas de los
+doce apartados originales: Inicio, Ventas, Producción, Materiales, Finanzas y
+Configuración. Los enlaces `#pedidos`, `#clientes`, `#catalogo`, `#filamentos`,
+`#empaques`, `#compras`, `#ahorro` y demás rutas históricas siguen funcionando;
+ahora aparecen como subpestañas de su módulo.
+
+Mejoras activas:
+
+1. **Menú por procesos** y subpestañas compatibles con móvil.
+2. **Centro de Materiales** con alertas, reposición y accesos a compras/insumos.
+3. **Producción Kanban** con movimiento entre columnas y selector de estado (alternativa accesible al arrastre).
+4. **Nuevo pedido por tres pasos**: productos, cliente y confirmación. Los mismos validadores y cálculos originales siguen siendo la fuente de verdad.
+5. **Productos personalizables**: hasta tres campos de texto, texto largo o fecha, opcionalmente obligatorios, guardados en cada artículo del pedido. **Estos campos descriptivos no añaden precio ni consumo automáticamente**; los extras cobrables siguen usando la sección de material opcional, que sí descuenta insumos.
+6. **Buscador global** (Ctrl+K), ahora incluye compras y filamentos y admite acentos.
+7. **Vista de tarjetas o tabla** intercambiable en pedidos, filamentos, compras y clientes; se recuerda por dispositivo, sin tocar el servidor.
+8. **Inicio con tareas accionables** sobre entregas, cobros, compras y mínimos.
+9. **Ficha de cliente** con historia, saldos y repetición de pedido. La identidad sigue siendo el nombre tal como figura en los pedidos, no un RUT.
+10. **Finanzas con rentabilidad por producto**, estimada desde ventas y costos ya registrados. En pedidos de varios artículos la utilidad se distribuye proporcionalmente al subtotal de cada artículo; no es una liquidación tributaria.
+
+**Persistencia y compatibilidad:** los nuevos campos de personalización se almacenan en el documento JSONB de PostgreSQL y en la instantánea del pedido, sin cambiar el esquema SQL ni modificar costos históricos. Los datos existentes sin campos nuevos se siguen leyendo. Las rutas de Sheets permanecen disponibles. Si se usa el backend Sheets, los nuevos campos editables de producto se ocultan hasta migrar a PostgreSQL.
+
+**Revisión:** `npm test` comprueba referencias existentes, cálculos de stock y precios, navegación, fichas, tareas, búsqueda y campos personalizados. Los cambios nuevos de interfaz deben publicarse en Render solo después de superar CI.
