@@ -1,38 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {filamentSpool} from '../public/filament-spool.js';
 import {filamentToneMarkup} from '../public/filament-color-ui.js';
 
-test('Carrete 3D realista conserva color dinámico y su accesibilidad',()=>{
- const html=filamentSpool('PLA Seda Azul petróleo','#187c91');
+test('Usa fotografía real, no un carrete dibujado en SVG',()=>{
+ const image=readFileSync(new URL('../public/assets/filament/spool-photo.webp',import.meta.url));
+ assert.equal(image.subarray(0,4).toString(),'RIFF');
+ assert.equal(image.subarray(8,12).toString(),'WEBP');
+ assert.ok(image.length>3000);
+ const html=filamentSpool('PLA seda Azul petróleo','#187c91');
  assert.match(html,/role="img"/);
- assert.match(html,/Carrete de filamento PLA Seda Azul petróleo/);
+ assert.match(html,/Carrete de filamento PLA seda Azul petróleo/);
  assert.match(html,/--filament-color:#187c91/);
- assert.match(html,/radialGradient/);
- assert.match(html,/linearGradient/);
- assert.match(html,/M53 /);
- assert.equal((html.match(/M53 \d+\.\d+ Q88 /g)||[]).length,42);
- assert.equal((html.match(/transform="rotate\(/g)||[]).length,5);
- assert.doesNotMatch(html,/<image\b[^>]*href=/);
+ assert.match(html,/<image href="\/assets\/filament\/spool-photo.webp"/);
+ assert.match(html,/feColorMatrix type="matrix"/);
+ assert.doesNotMatch(html,/<ellipse|<path /);
 });
-test('Cada carrete define identificadores únicos para evitar mezclar degradados',()=>{
- const one=filamentSpool('Blanco','#f4f5f2');
- const two=filamentSpool('Rojo','#ed5860');
- const a=one.match(/id="(pive-spool-\d+)-coil"/);
- const b=two.match(/id="(pive-spool-\d+)-coil"/);
- assert.ok(a&&b);
- assert.notEqual(a[1],b[1]);
- assert.ok(one.includes('url(#'+a[1]+'-face)'));
- assert.ok(two.includes('url(#'+b[1]+'-face)'));
+
+test('El tono cambia sin reemplazar la imagen del carrete negro',()=>{
+ const turquoise=filamentSpool('Turquesa','#00cad4');
+ const yellow=filamentSpool('Amarillo','#ffd34c');
+ const black=filamentSpool('Negro','#252a31');
+ const yellowMatrix=yellow.match(/values="([^"]+)"/)?.[1];
+ const turquoiseMatrix=turquoise.match(/values="([^"]+)"/)?.[1];
+ assert.ok(yellowMatrix&&turquoiseMatrix);
+ assert.notEqual(yellowMatrix,turquoiseMatrix);
+ assert.ok(yellow.includes('/assets/filament/spool-photo.webp'));
+ assert.ok(black.includes('/assets/filament/spool-photo.webp'));
+ assert.notEqual(yellow.match(/id="(photo-spool-\d+-tint)"/)?.[1],
+   turquoise.match(/id="(photo-spool-\d+-tint)"/)?.[1]);
+ assert.equal(yellowMatrix.trim().split(/\s+/).length,20);
 });
-test('Carrete valida hexadecimal y escapa etiquetas de texto con la función provista',()=>{
- const escaped=filamentSpool('<img src=x>','#abcdef',v=>String(v).replaceAll('<','&lt;').replaceAll('>','&gt;'));
- assert.match(escaped,/&lt;img src=x&gt;/);
- assert.doesNotMatch(escaped,/<img src=x>/);
- assert.match(filamentSpool('Color raro','invalid'),/--filament-color:#a7b5c2/);
-});
-test('La vista previa de nuevo filamento sigue usando el mismo carrete',()=>{
- const html=filamentToneMarkup({name:'Dorado',colorHex:'#d9b35e',esc:x=>x});
- assert.match(html,/class="filament-spool"/);
- assert.match(html,/--filament-color:#d9b35e/);
+
+test('Escape de nombres, color inválido y vista previa de compra',()=>{
+ const html=filamentSpool('<img src=x>','#abcdef',x=>String(x).replaceAll('<','&lt;').replaceAll('>','&gt;'));
+ assert.match(html,/&lt;img src=x&gt;/);
+ assert.doesNotMatch(html,/<img src=x>/);
+ assert.match(filamentSpool('Desconocido','mal'),/--filament-color:#a7b5c2/);
+ const preview=filamentToneMarkup({name:'Dorado',colorHex:'#d9b35e',esc:x=>x});
+ assert.match(preview,/class="filament-spool photo-spool"/);
+ assert.match(preview,/--filament-color:#d9b35e/);
 });
