@@ -660,7 +660,7 @@
 .modal-panel .field input,
 .modal-panel .field select,
 .modal-panel .field textarea{min-width:0;max-width:100%}
-.modal-panel .form-grid > .form-section-title{grid-column:1/-1}
+.modal-panel .form-grid > :is(.form-section-title,.form-summary,.settings-note,.quote-result,.color-palette){grid-column:1/-1;min-width:0}
 .modal-panel .form-grid > .settings-note.full{grid-column:1/-1}
 
 /* Editor fotográfico de filamento: vista previa estable, controles amplios. */
