@@ -152,6 +152,13 @@ function globalSearchSetup(){
  const show=()=>{panel.hidden=false;panel.innerHTML=searchResults(state?comprehensiveSearchItems(state):[],field.value,{esc,icon})};
  field.addEventListener('input',show);
  field.addEventListener('focus',show);
+ panel.addEventListener('keydown',event=>{
+  const targets=[...panel.querySelectorAll('button[data-search-go]')];
+  const pos=targets.indexOf(document.activeElement);
+  if(event.key==='ArrowDown'&&targets.length){event.preventDefault();targets[(pos+1)%targets.length].focus()}
+  else if(event.key==='ArrowUp'&&targets.length){event.preventDefault();targets[(pos-1+targets.length)%targets.length].focus()}
+  else if(event.key==='Escape'){panel.hidden=true;field.focus()}
+ });
  panel.addEventListener('click',e=>{
   const btn=e.target.closest('button[data-search-go]');if(!btn)return;
   const route=btn.dataset.searchGo,term=btn.dataset.searchTerm;
@@ -342,7 +349,7 @@ function configuration(){const active=state.features?.extraStorage;
  </section></div>${renderStorageSettings(state,{esc,icon})}`;
 }
 
-function bindPage(){document.querySelectorAll('[data-task-route]').forEach(el=>el.addEventListener('click',()=>{const route=el.dataset.taskRoute;if(location.hash!=='#'+route)location.hash=route;const act=el.dataset.taskAction;if(act){if(act==='new-purchase')openModal('purchase');else action(act,{row:Number(el.dataset.taskRow)})}}));document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>action(el.dataset.action,el.dataset)));document.querySelectorAll('[data-production-filter]').forEach(el=>el.addEventListener('click',()=>{productionFilter=el.dataset.productionFilter;render()}));
+function bindPage(){document.querySelectorAll('[data-task-route]').forEach(el=>el.addEventListener('click',()=>{const route=el.dataset.taskRoute;if(location.hash!=='#'+route)location.hash=route;const act=el.dataset.taskAction;if(act){if(act==='new-purchase')openModal('purchase',{color:el.dataset.taskColor||'',category:'Filamento'});else action(act,{row:Number(el.dataset.taskRow)})}}));document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>action(el.dataset.action,el.dataset)));document.querySelectorAll('[data-production-filter]').forEach(el=>el.addEventListener('click',()=>{productionFilter=el.dataset.productionFilter;render()}));
  document.querySelectorAll('[data-production-status]').forEach(el=>el.addEventListener('change',async()=>mutation('/api/items/orders/'+Number(el.dataset.productionStatus),'PATCH',{status:el.value})));
  let movingRow=0;
  document.querySelectorAll('[data-production-card]').forEach(el=>{
