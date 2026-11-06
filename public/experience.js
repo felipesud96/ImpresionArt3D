@@ -11,7 +11,7 @@ export const isOpenOrder=o=>!['Entregado','Cancelado'].includes(o.status);
 export function actionTasks(state,today=new Date().toISOString().slice(0,10)){
  const sales=state.sales||[],inventory=state.inventory||[],supplies=state.packaging?.items||[];
  const tasks=[];
- const add=(priority,kind,label,detail,route,row=0,action='')=>tasks.push({priority,kind,label,detail,route,row,action});
+ const add=(priority,kind,label,detail,route,row=0,action='',color='')=>tasks.push({priority,kind,label,detail,route,row,action,color});
  for(const order of sales){
   const due=isoDay(order.delivery);
   if(isOpenOrder(order)&&due&&due<today)add(0,'entrega','Pedido #'+(number(order.row)-5)+' atrasado',order.client+' · '+due,'pedidos',order.row,'order-meta');
@@ -24,7 +24,7 @@ export function actionTasks(state,today=new Date().toISOString().slice(0,10)){
    add(4,'cobro','Cobro pendiente · #'+(number(order.row)-5),order.client+' · saldo registrado','pedidos',order.row,'payment');
  }
  for(const filament of inventory)if(number(filament.available)<number(filament.minimum??200))
-  add(2,'stock','Reponer '+filament.color,Math.max(0,number(filament.available))+' g libres · mínimo '+number(filament.minimum??200)+' g','filamentos',0,'new-purchase');
+  add(2,'stock','Reponer '+filament.color,Math.max(0,number(filament.available))+' g libres · mínimo '+number(filament.minimum??200)+' g','filamentos',0,'new-purchase',filament.color);
  for(const supply of supplies)if(supply.active!==false&&number(supply.available)<number(supply.minimum??0))
   add(3,'stock','Reponer '+supply.name,Math.max(0,number(supply.available))+' unidades libres','empaques',0,'new-pack-purchase');
  for(const purchase of state.purchases||[])if(purchase.received===false)
