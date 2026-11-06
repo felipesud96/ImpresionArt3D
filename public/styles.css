@@ -577,3 +577,10 @@
 .filament-edit-tone{display:inline-flex;gap:6px;align-items:center;align-self:start;margin-top:12px}
 .filament-edit-tone svg{width:15px;height:15px}
 @media(max-width:560px){.filament-tone-editor{grid-template-columns:1fr}.filament-tone-preview{padding:8px}.filament-tone-preview .filament-spool{height:76px;width:76px}}
+
+/* Carrete 3D más realista: cuerpo de filamento enrollado y flancos perforados. */
+.filament-spool{width:77px;height:72px;display:block;flex:none;overflow:visible;filter:drop-shadow(0 5px 5px rgba(22,34,48,.19))}
+.stock-title .filament-spool{width:66px;height:66px;margin:-10px 3px -11px -4px}
+.filament-tone-preview .filament-spool{width:128px;height:116px;max-width:100%}
+@media(max-width:600px){.stock-title .filament-spool{width:56px;height:56px;margin:-7px 2px -8px -3px}}
+@media(max-width:560px){.filament-tone-preview .filament-spool{width:115px;height:103px}}
