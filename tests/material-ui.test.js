@@ -21,7 +21,7 @@ test('Formulario envía kind y el inventario distingue insumos de empaques',()=>
  assert.match(app,/else if\(k==='packaging-item'\).*kind:val\('kind'\)/);
  assert.match(app,/items\.filter\(x=>\(x\.kind\|\|'empaque'\)===materialType\)/);
  assert.match(app,/data-action="reclassify-material"/);
- assert.match(app,/filamentSpool\(i\.color,swatch\(i\.color\),esc\)/);
+ assert.match(app,/filamentSpool\(i\.color,swatch\(i\.color\),esc,\{finish:i\.finish\|\|'normal'\}\)/);
 });
 
 test('Navegación mantiene la ruta estable y muestra Insumos y empaques',()=>{

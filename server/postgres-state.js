@@ -11,7 +11,7 @@ import {validateColorsFor} from '../public/color-options.js';
 import {optionalSupplyFor,validateOptionalSupply,calculateOptionalSupply} from '../public/optional-supply.js';
 import {linkPurchaseToPackaging,syncLinkedPurchaseReception} from './packaging-link.js';
 import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
-import {validFilamentHex} from '../public/filament-colors.js';
+import {validFilamentHex,validFilamentFinish,validFilamentPalette} from '../public/filament-colors.js';
 
 const N=x=>Number(x)||0;
 const money=x=>Math.round((Number(x)||0)*100)/100;
@@ -23,6 +23,32 @@ const numeric=(v,name,zero=false)=>{if(v===undefined||v===null||v===''||!Number.
 const uniqRows=list=>Math.max(5,...(list||[]).map(x=>N(x.row)))+1;
 const monthKey=source=>isoDate(source).slice(0,7);
 const inStock=(state,color)=>state.inventory.find(x=>x.color===color);
+// Actualiza referencias por nombre en todo el estado operativo y los costos congelados.
+// El auditBaseline original permanece inalterado, para conservar la importación histórica.
+function renameFilamentLinks(data,oldName,newName){
+ const walk=root=>{
+  const seen=new WeakSet(),pending=[root];
+  while(pending.length){
+   const node=pending.pop();
+   if(!node||typeof node!=='object'||seen.has(node))continue;
+   seen.add(node);
+   if(!Array.isArray(node)){
+    if(node.color===oldName)node.color=newName;
+    if(Array.isArray(node.allowedColors))
+     node.allowedColors=node.allowedColors.map(x=>x===oldName?newName:x);
+    if(node.type==='threshold'&&node.id===oldName)node.id=newName;
+   }
+   for(const value of Object.values(node))if(value&&typeof value==='object')pending.push(value);
+  }
+ };
+ walk(data.state);
+ walk(data.lockedCosts);
+ const opening=data.inventoryCostOpening;
+ if(opening&&Object.hasOwn(opening,oldName)){
+  opening[newName]=opening[oldName];
+  delete opening[oldName];
+ }
+}
 const tariffFor=(data,date)=>activeElectricityTariff(data.energy?.tariffs||[],date+'T23:59:59Z');
 const priced=(data)=>{if(!(N(data.energy?.averageWatts)>0 && data.energy?.tariffs?.length))return false;try{tariffFor(data,dateChile());return true}catch{return false}};
 const roundPercent=(value)=>Math.round(value*100)/100;
@@ -621,7 +647,23 @@ export function applyDatabaseAction(data,action,input={}){
    order.detail=input.detail.trim();
   }
   result={row:order.row};
-  } else if(action==='set-filament-color'){
+  } else if(action==='patch-filament'){
+   const oldName=String(input.color||'').trim();
+   const item=inStock(state,oldName);
+   if(!item)fail('Filamento no registrado.',404);
+   const newName=String(input.newName??oldName).trim().replace(/\s+/g,' ');
+   if(!newName||newName.length>75)fail('El nombre debe tener entre 1 y 75 caracteres.');
+   if(state.inventory.some(x=>x!==item&&x.color.localeCompare(newName,'es',{sensitivity:'base'})===0))
+    fail('Ya existe un filamento con ese nombre. Elige otro para evitar mezclar existencias.',409);
+   if(!validFilamentHex(input.colorHex))fail('Selecciona un tono hexadecimal válido.');
+   const finish=String(input.finish||'normal'),tonePalette=String(input.tonePalette||'basicos');
+   if(!validFilamentFinish(finish))fail('Acabado de filamento inválido.');
+   if(!validFilamentPalette(tonePalette))fail('Paleta de tonos inválida.');
+   if(oldName!==newName)renameFilamentLinks(data,oldName,newName);
+   item.colorHex=input.colorHex.toLowerCase();
+   item.finish=finish;item.tonePalette=tonePalette;
+   result={color:newName,previousColor:oldName,colorHex:item.colorHex,finish,tonePalette,renamed:oldName!==newName};
+ } else if(action==='set-filament-color'){
   const color=String(input.color||'').trim();
   const item=inStock(state,color);
   if(!item)fail('Filamento no registrado.',404);
@@ -635,17 +677,22 @@ export function applyDatabaseAction(data,action,input={}){
   const grams=category==='Filamento'?quantity*numeric(input.gramsPerRoll,'gramos por rollo'):0;
   if(category==='Filamento'){
    const color=String(input.color||'').trim();
+   if(input.finish!==undefined&&!validFilamentFinish(input.finish))fail('Acabado de filamento inválido.');
+   if(input.tonePalette!==undefined&&!validFilamentPalette(input.tonePalette))fail('Paleta de tonos inválida.');
    if(!color||color.length>75)fail('Escribe el nombre del color del filamento.');
    if(input.colorHex!==undefined&&input.colorHex!==''&&!validFilamentHex(input.colorHex))
     fail('Selecciona un tono de color válido.');
    const current=inStock(state,color);
    if(!current){
     state.inventory.push({row:state.inventory.length+3,color,initial:0,costPerGram:total/grams,
-     minimum:200,...(input.colorHex?{colorHex:input.colorHex.toLowerCase()}:{})});
+     minimum:200,...(input.colorHex?{colorHex:input.colorHex.toLowerCase()}:{})
+     ,finish:input.finish||'normal',tonePalette:input.tonePalette||'basicos'});
     data.inventoryCostOpening||={};
     data.inventoryCostOpening[color]={grams:0,clpPerGram:0};
-   }else if(input.colorHex){
-    current.colorHex=input.colorHex.toLowerCase();
+   }else{
+    if(input.colorHex)current.colorHex=input.colorHex.toLowerCase();
+    if(input.finish!==undefined)current.finish=input.finish;
+    if(input.tonePalette!==undefined)current.tonePalette=input.tonePalette;
    }
    input={...input,color};
   }

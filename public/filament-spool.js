@@ -13,14 +13,30 @@ function colorTone(hex){
  });
  return {color,values:[...rows,'0 0 0 1 0'].join(' ')};
 }
-export function filamentSpool(label,hex,escapeHtml=value=>String(value)){
+const FINISH_LIGHT={
+ normal:{amplitude:1,exponent:1},
+ mate:{amplitude:.96,exponent:1.08},
+ brillante:{amplitude:1.04,exponent:.92},
+ seda:{amplitude:1.09,exponent:.84},
+ metalizado:{amplitude:1.04,exponent:.82},
+ transparente:{amplitude:1.05,exponent:.97}
+};
+export function filamentSpool(label,hex,escapeHtml=value=>String(value),options={}){
  const {color,values}=colorTone(hex),id='photo-spool-'+(++spoolId);
+ const finish=Object.hasOwn(FINISH_LIGHT,options?.finish)?options.finish:'normal';
+ const sheen=FINISH_LIGHT[finish];
+ const finishFilter=finish==='normal'?'':`<feComponentTransfer>
+    <feFuncR type="gamma" amplitude="${sheen.amplitude}" exponent="${sheen.exponent}" offset="0"/>
+    <feFuncG type="gamma" amplitude="${sheen.amplitude}" exponent="${sheen.exponent}" offset="0"/>
+    <feFuncB type="gamma" amplitude="${sheen.amplitude}" exponent="${sheen.exponent}" offset="0"/>
+   </feComponentTransfer>`;
  const name=escapeHtml(String(label||''));
  return `<svg class="filament-spool photo-spool" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg"
-   role="img" aria-label="Carrete de filamento ${name}" style="--filament-color:${color}">
+   role="img" aria-label="Carrete de filamento ${name}" data-finish="${finish}" style="--filament-color:${color}">
    <defs>
     <filter id="${id}-tint" color-interpolation-filters="sRGB" x="-2%" y="-2%" width="104%" height="104%">
      <feColorMatrix type="matrix" values="${values}"/>
+     ${finishFilter}
     </filter>
    </defs>
    <image href="${SPOOL_PHOTO}" x="0" y="0" width="128" height="128"
