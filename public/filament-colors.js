@@ -48,3 +48,45 @@ export function suggestFilamentColor(name){
 export function displayFilamentHex(color,storedHex=''){
  return validFilamentHex(storedHex)?storedHex.toLowerCase():suggestFilamentColor(color).hex;
 }
+
+/** Los grupos organizan tonos visuales. El acabado se selecciona por separado. */
+export const FILAMENT_COLOR_GROUPS=[
+ {id:'basicos',label:'Básicos',colors:FILAMENT_PALETTE},
+ {id:'pasteles',label:'Pasteles',colors:[
+  {name:'Rosa pastel',hex:'#f5bdd0'},{name:'Azul pastel',hex:'#a4c9ea'},
+  {name:'Verde menta',hex:'#a4d9c3'},{name:'Lavanda pastel',hex:'#c7b7ec'},
+  {name:'Amarillo pastel',hex:'#ffe69b'},{name:'Durazno pastel',hex:'#f8c9aa'},
+  {name:'Lila suave',hex:'#d4c1ef'},{name:'Celeste pastel',hex:'#c1e4f2'}]},
+ {id:'intensos',label:'Intensos',colors:[
+  {name:'Azul intenso',hex:'#145bd2'},{name:'Rojo intenso',hex:'#da2638'},
+  {name:'Verde esmeralda',hex:'#13925e'},{name:'Naranja vivo',hex:'#f56b19'},
+  {name:'Morado intenso',hex:'#7431b8'},{name:'Rosa fuerte',hex:'#dc4590'},
+  {name:'Turquesa intenso',hex:'#00a7b2'},{name:'Amarillo vivo',hex:'#f3c800'}]},
+ {id:'neon',label:'Neón',colors:[
+  {name:'Verde neón',hex:'#a6fa31'},{name:'Amarillo neón',hex:'#f4ff36'},
+  {name:'Rosa neón',hex:'#ff3fb0'},{name:'Naranja neón',hex:'#ff7018'},
+  {name:'Azul eléctrico',hex:'#2f74fa'},{name:'Violeta neón',hex:'#ad4dff'}]},
+ {id:'metalizados',label:'Metalizados',colors:[
+  {name:'Oro',hex:'#d9b35e'},{name:'Cobre',hex:'#b77d54'},
+  {name:'Plata',hex:'#c0c6cf'},{name:'Bronce',hex:'#ac8052'},
+  {name:'Oro rosa',hex:'#ca9488'},{name:'Acero',hex:'#8793a5'}]}
+];
+export const FILAMENT_FINISHES=[
+ {id:'normal',label:'Normal'},
+ {id:'mate',label:'Mate'},
+ {id:'brillante',label:'Brillante'},
+ {id:'seda',label:'Seda / Silk'},
+ {id:'metalizado',label:'Metalizado'},
+ {id:'transparente',label:'Transparente'}
+];
+export const validFilamentFinish=value=>FILAMENT_FINISHES.some(x=>x.id===value);
+export const validFilamentPalette=value=>FILAMENT_COLOR_GROUPS.some(x=>x.id===value);
+export function suggestFilamentFinish(name){
+ const text=normalize(name);
+ if(/\bsilk\b|\bseda\b/.test(text))return 'seda';
+ if(/\bmate\b|\bmatte\b/.test(text))return 'mate';
+ if(/\bmetalizado\b|\bmetallico\b|\bmetallic\b/.test(text))return 'metalizado';
+ if(/\bbrillante\b|\bglossy\b/.test(text))return 'brillante';
+ if(/\btransparente\b|\bclear\b/.test(text))return 'transparente';
+ return 'normal';
+}
