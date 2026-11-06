@@ -5,3 +5,22 @@ export function mobileNavigationGroups(nav=NAV){return {
   primary:nav.filter(([route])=>MOBILE_PRIMARY.has(route)),
   more:nav.filter(([route])=>!MOBILE_PRIMARY.has(route))
 };}
+
+// Agrupación visual sin reemplazar las rutas existentes ni sus enlaces guardados.
+// Cada submódulo sigue usando la misma ruta histórica (hash) y la misma API.
+export const MODULES=[
+ {id:'inicio',label:'Inicio',icon:'home',route:'inicio',tabs:[['inicio','Resumen']]},
+ {id:'ventas',label:'Ventas',icon:'shopping',route:'pedidos',tabs:[['pedidos','Pedidos'],['clientes','Clientes'],['catalogo','Catálogo']]},
+ {id:'produccion',label:'Producción',icon:'clock',route:'produccion',tabs:[['produccion','Tablero']]},
+ {id:'materiales',label:'Materiales',icon:'package',route:'inventario',tabs:[['inventario','Resumen'],['filamentos','Filamentos'],['empaques','Insumos y empaques'],['compras','Compras']]},
+ {id:'finanzas',label:'Finanzas',icon:'chart',route:'finanzas',tabs:[['finanzas','Resultados'],['ahorro','Ahorro']]},
+ {id:'configuracion',label:'Configuración',icon:'settings',route:'configuracion',tabs:[['configuracion','Ajustes']]}
+];
+export const moduleForRoute=route=>MODULES.find(group=>group.tabs.some(([page])=>page===route))||MODULES[0];
+export const mainModuleNavigation=()=>MODULES.map(g=>[g.route,g.label,g.icon]);
+export const moduleNavigationGroups=()=>{
+ const nav=mainModuleNavigation();
+ return {primary:nav.filter(([route])=>route!=='configuracion'),
+  more:nav.filter(([route])=>route==='configuracion')};
+};
+export const moduleTabs=route=>moduleForRoute(route).tabs;
