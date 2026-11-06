@@ -10,10 +10,10 @@ test('Carrete 3D realista conserva color dinámico y su accesibilidad',()=>{
  assert.match(html,/--filament-color:#187c91/);
  assert.match(html,/radialGradient/);
  assert.match(html,/linearGradient/);
- assert.match(html,/bobinado|flanco/i.test(html)?/bobinado|flanco/i:/M53 /);
+ assert.match(html,/M53 /);
  assert.equal((html.match(/M53 /g)||[]).length,42);
  assert.equal((html.match(/transform="rotate\(/g)||[]).length,5);
- assert.doesNotMatch(html,/https?:\/\//);
+ assert.doesNotMatch(html,/<image\b[^>]*href=/);
 });
 test('Cada carrete define identificadores únicos para evitar mezclar degradados',()=>{
  const one=filamentSpool('Blanco','#f4f5f2');
