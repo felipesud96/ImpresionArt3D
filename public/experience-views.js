@@ -34,7 +34,7 @@ export function orderListTable(list,h,options={}){
     </div></td></tr>`).join('')||'<tr><td colspan="7">Sin pedidos con estos filtros.</td></tr>'}</tbody>
   </table></div>`;
 }
-export function filamentListTable(items,h,historyFn){
+export function filamentListTable(items,h,historyFn,canEdit=true){
  const {esc,clp,amount,pill}=h;
  return `<div class="table-wrap workspace-table"><table class="data-table">
   <thead><tr><th>Filamento</th><th>Acabado</th><th>Físico</th><th>Reservado</th><th>Libre</th><th>Costo/g</th><th>Estado</th><th>Acciones</th></tr></thead>
@@ -43,7 +43,7 @@ export function filamentListTable(items,h,historyFn){
    <td>${esc(i.finish||'Normal')}</td><td>${amount(i.physical)} g</td><td>${amount(i.reserved)} g</td>
    <td><strong>${amount(i.available)} g</strong></td><td>${clp(i.costPerGram)}</td>
    <td>${pill(i.available<0?'COMPRAR':i.available<Number(i.minimum??200)?'STOCK BAJO':'OK')}</td>
-   <td><div class="row-actions"><button class="button small" type="button" data-action="edit-filament-tone" data-color="${esc(i.color)}">Editar</button>
+   <td><div class="row-actions">${canEdit?`<button class="button small" type="button" data-action="edit-filament-tone" data-color="${esc(i.color)}">Editar</button>`:''}
      <button class="button small light" type="button" data-action="new-purchase" data-color="${esc(i.color)}">Reponer</button></div></td>
   </tr>`).join('')||'<tr><td colspan="8">Sin filamentos registrados.</td></tr>'}</tbody>
  </table></div>`;
