@@ -1,6 +1,8 @@
 import {productionPage,inventoryOverview,customersPage} from './boards.js';
 import {validateCrealityPanelUrl,CREALITY_CLOUD_HOME} from './creality-cloud.js';
-import {NAV,mobileNavigationGroups} from './navigation.js';
+import {NAV,MODULES,moduleForRoute,moduleTabs,mainModuleNavigation,moduleNavigationGroups} from './navigation.js';
+import {actionTasks,customerOrders,productProfitability,comprehensiveSearchItems,groupPurchasesByMaterial,normalized} from './experience.js';
+import {enhanceMultiOrderStepper} from './order-stepper.js';
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {compactCatalog,productDetail} from './catalog.js';
@@ -45,7 +47,12 @@ const symbols={
 };
 const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${symbols[name]||symbols.package}</svg>`;
 document.querySelectorAll('[data-symbol]').forEach(e=>e.innerHTML=icon(e.dataset.symbol));
-let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set(),materialType='insumo';
+let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set(),materialType='insumo',productionFilter='Todos';
+const LIST_MODE_KEY='impresionart3d_view_mode_v2';
+const tableViews=new Set(['pedidos','filamentos','compras','clientes']);
+let listModes={};try{listModes=JSON.parse(localStorage.getItem(LIST_MODE_KEY)||'{}')||{}}catch{}
+const viewMode=route=>listModes[route]==='table'?'table':'cards';
+const viewModeControls=route=>tableViews.has(route)?`<div class="view-toggle" role="group" aria-label="Cambiar presentación"><button type="button" data-action="set-view-mode" data-route="${route}" data-mode="cards" class="${viewMode(route)==='cards'?'selected':''}" aria-pressed="${viewMode(route)==='cards'}">▦ Tarjetas</button><button type="button" data-action="set-view-mode" data-route="${route}" data-mode="table" class="${viewMode(route)==='table'?'selected':''}" aria-pressed="${viewMode(route)==='table'}">☷ Tabla</button></div>`:'';
 const $=selector=>document.querySelector(selector);
 const CREALITY_PANEL_KEY='pive_creality_cloud_panel_url';
 function getCrealityPanelUrl(){
@@ -141,7 +148,7 @@ function globalSearchSetup(){
  outer.innerHTML='<input id="globalSearchInput" type="search" autocomplete="off" aria-label="Buscar en toda la aplicación" placeholder="Buscar…  Ctrl+K"><div class="universal-panel" id="globalSearchResults" hidden></div>';
  document.querySelector('.top-actions')?.prepend(outer);
  const field=outer.querySelector('input'),panel=outer.querySelector('#globalSearchResults');
- const show=()=>{panel.hidden=false;panel.innerHTML=searchResults(state?.insights?.searchItems||[],field.value,{esc,icon})};
+ const show=()=>{panel.hidden=false;panel.innerHTML=searchResults(state?comprehensiveSearchItems(state):[],field.value,{esc,icon})};
  field.addEventListener('input',show);
  field.addEventListener('focus',show);
  panel.addEventListener('click',e=>{
@@ -158,9 +165,9 @@ function globalSearchSetup(){
 }
 
 function buildNav(){
- const renderNav=(items,mobile)=>items.map(([route,label,symbol])=>`<a class="${mobile?'mobile-link':'nav-link'}" href="#${route}" data-nav="${route}">${icon(symbol)}<span>${label}</span></a>`).join('');
- const {primary}=mobileNavigationGroups();
- $('#sideNav').innerHTML=renderNav(NAV,false);
+ const renderNav=(items,mobile)=>items.map(([route,label,symbol])=>`<a class="${mobile?'mobile-link':'nav-link'}" href="#${route}" data-module-nav="${route}">${icon(symbol)}<span>${label}</span></a>`).join('');
+ const {primary}=moduleNavigationGroups();
+ $('#sideNav').innerHTML=renderNav(mainModuleNavigation(),false);
  $('#mobileNav').innerHTML=renderNav(primary,true)+`<button type="button" id="mobileMoreBtn" class="mobile-link" aria-label="Mostrar todas las secciones" aria-haspopup="dialog" aria-expanded="false">${icon('list')}<span>Más</span></button>`;
  $('#mobileMoreBtn').addEventListener('click',showMoreNavigation);
 }
@@ -168,7 +175,7 @@ function showMoreNavigation(){
  hideQuick();
  const root=$('#quickRoot');
  if(!root)return;
- const {more}=mobileNavigationGroups();
+ const {more}=moduleNavigationGroups();
  root.innerHTML=`<div class="quick-backdrop" id="mobileMoreBackdrop"><div class="quick-sheet" role="dialog" aria-modal="true" aria-label="Todas las secciones"><div class="quick-handle"></div><h2>Más secciones</h2><div class="quick-items">${more.map(([route,label,symbol])=>`<button type="button" data-mobile-route="${route}" ${route===currentPage?'aria-current="page"':''}>${icon(symbol)}<span>${label}</span>${icon('chevron')}</button>`).join('')}</div><button class="button quick-cancel" id="mobileMoreClose">Cerrar</button></div></div>`;
  root.querySelector('#mobileMoreBackdrop').addEventListener('click',e=>{if(e.target.id==='mobileMoreBackdrop')hideQuick()});
  root.querySelector('#mobileMoreClose').addEventListener('click',hideQuick);
@@ -181,7 +188,15 @@ function showMoreNavigation(){
  $('#mobileMoreBtn').setAttribute('aria-expanded','true');
  root.querySelector('[data-mobile-route]')?.focus();
 }
-function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const moreButton=$('#mobileMoreBtn');if(moreButton){const selected=mobileNavigationGroups().more.some(([route])=>route===currentPage);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio';document.querySelectorAll('[data-nav]').forEach(n=>{n.classList.toggle('active',n.dataset.nav===currentPage);if(n.dataset.nav===currentPage)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,viewHelpers(),search,getCrealityPanelUrl()),catalogo:catalog,inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=views[currentPage]();bindPage()}
+function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const group=moduleForRoute(currentPage),moreButton=$('#mobileMoreBtn');if(moreButton){const selected=moduleNavigationGroups().more.some(([route])=>route===group.route);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=group.label+' / '+(NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio');document.querySelectorAll('[data-module-nav]').forEach(n=>{const active=n.dataset.moduleNav===group.route;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,viewHelpers(),search,getCrealityPanelUrl()),catalogo:catalog,inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=moduleTabsMarkup(currentPage)+views[currentPage]();bindPage()}
+function moduleTabsMarkup(route){
+ const module=moduleForRoute(route),tabs=moduleTabs(route);
+ if(tabs.length<2&&module.id!=='ventas')return '';
+ return `<nav class="module-subnav" aria-label="Submódulos de ${esc(module.label)}">
+  <div class="module-subnav-tabs">${tabs.map(([key,name])=>`<a href="#${key}" class="${key===route?'active':''}" ${key===route?'aria-current="page"':''}>${esc(name)}</a>`).join('')}</div>
+  ${module.id==='ventas'?'<button type="button" class="button small light" data-action="quote">Cotizar impresión</button>':''}
+  </nav>`;
+}
 function pageHead(title,sub,action=''){return `<div class="page-head"><div><div class="kicker">ImpresionArt3D / ${esc(currentPage)}</div><h1>${esc(title)}</h1><p class="page-subtitle">${esc(sub)}</p></div>${action?`<div class="head-actions">${action}</div>`:''}</div>`}
 function btn(label,action='new-order',symbol='plus',secondary=false){return `<button class="button ${secondary?'':'primary'}" data-action="${action}">${icon(symbol)}${esc(label)}</button>`}
 function metric(label,value,note,symbol,accent){return `<div class="card metric"><div class="metric-top"><span class="metric-label">${esc(label)}</span><span class="metric-icon ${accent||''}">${icon(symbol)}</span></div><div class="metric-value">${value}</div><div class="metric-note">${note}</div></div>`}
@@ -392,7 +407,7 @@ async function reclassifyMaterial(code,kind){
  if(!confirm('¿Mover «'+item.name+'» a '+(kind==='insumo'?'Insumos':'Empaques')+'? Se mantendrán el stock y las compras.'))return;
  await mutation('/api/packaging/items/'+encodeURIComponent(code)+'/classification','PATCH',{kind});
 }
-function action(id,data={}){switch(id){case 'configure-creality-link':return configureCrealityLink();case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
+function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(data.route)){listModes[data.route]=data.mode==='table'?'table':'cards';try{localStorage.setItem(LIST_MODE_KEY,JSON.stringify(listModes))}catch{}render()}return;case 'configure-creality-link':return configureCrealityLink();case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
@@ -634,6 +649,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);$('#mo
  if(kind==='order-multi'||kind==='order-edit'){
    const preset=kind==='order-edit'?editOrderPreset(state.sales.find(o=>Number(o.row)===Number(context.row))):quotePreset||{};
    bindMultiOrderForm($('#recordForm'),state,preset,{esc,clp,amount});
+   enhanceMultiOrderStepper($('#recordForm'));
   }
  if(kind==='group-size-wizard')bindSizeGroupWizard($('#recordForm'),state,esc);
  if(kind==='group-existing-size'){
