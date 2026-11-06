@@ -10,7 +10,7 @@ export function taskCenterMarkup(state,h){
    ${priority.map(t=>`<div class="task-entry task-${t.kind}">
     <span class="task-indicator">${icon(t.kind==='stock'?'package':t.kind==='cobro'?'wallet':t.kind==='compra'?'shopping':'clock')}</span>
     <div><strong>${esc(t.label)}</strong><small>${esc(t.detail)}</small></div>
-    <button class="button small light" type="button" data-task-route="${esc(t.route)}" data-task-action="${esc(t.action||'')}" data-task-row="${Number(t.row)||0}">Resolver</button>
+    <button class="button small light" type="button" data-task-route="${esc(t.route)}" data-task-action="${esc(t.action||'')}" data-task-row="${Number(t.row)||0}" data-task-color="${esc(t.color||'')}">Resolver</button>
    </div>`).join('')||'<div class="task-empty">¡Todo al día! No encontramos urgencias en los registros disponibles.</div>'}
   </div>
   ${remaining>0?'<p class="subtle-note">Hay '+remaining+' avisos adicionales. Revisa Pedidos y Materiales para verlos.</p>':''}
