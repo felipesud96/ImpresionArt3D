@@ -651,7 +651,7 @@ export function applyDatabaseAction(data,action,input={}){
    const oldName=String(input.color||'').trim();
    const item=inStock(state,oldName);
    if(!item)fail('Filamento no registrado.',404);
-   const newName=String(input.newName??oldName).trim().replace(/\\s+/g,' ');
+   const newName=String(input.newName??oldName).trim().replace(/\s+/g,' ');
    if(!newName||newName.length>75)fail('El nombre debe tener entre 1 y 75 caracteres.');
    if(state.inventory.some(x=>x!==item&&x.color.localeCompare(newName,'es',{sensitivity:'base'})===0))
     fail('Ya existe un filamento con ese nombre. Elige otro para evitar mezclar existencias.',409);
