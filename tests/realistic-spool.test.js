@@ -11,7 +11,7 @@ test('Carrete 3D realista conserva color dinámico y su accesibilidad',()=>{
  assert.match(html,/radialGradient/);
  assert.match(html,/linearGradient/);
  assert.match(html,/M53 /);
- assert.equal((html.match(/M53 /g)||[]).length,42);
+ assert.equal((html.match(/M53 \d+\.\d+ Q88 /g)||[]).length,42);
  assert.equal((html.match(/transform="rotate\(/g)||[]).length,5);
  assert.doesNotMatch(html,/<image\b[^>]*href=/);
 });
