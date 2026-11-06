@@ -591,3 +591,15 @@
 .filament-tone-preview .filament-spool.photo-spool{width:133px;height:133px;max-width:100%}
 @media(max-width:600px){.stock-title .filament-spool.photo-spool{width:65px;height:65px;margin:-9px 0 -10px -7px}}
 @media(max-width:560px){.filament-tone-preview .filament-spool.photo-spool{width:118px;height:118px}}
+
+/* Clasificación de tonos y acabados de filamento */
+.filament-tone-controls .filament-select-label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:680;color:#344d5e}
+.filament-tone-controls .filament-select-label select{width:100%;min-height:42px;padding:9px 12px;border:1px solid #d4e0e8;border-radius:10px;background:white;color:#1e3447;font:inherit;font-weight:500}
+.filament-tone-palette{display:flex;flex-wrap:wrap;gap:8px;padding:5px 1px}
+.filament-tone-palette[hidden],.filament-tone-editor[hidden]{display:none!important}
+.filament-tone-palette .filament-palette-choice{height:31px;width:31px;cursor:pointer}
+.filament-meta-line{display:flex;gap:6px;flex-wrap:wrap;margin:-5px 0 12px 0}
+.filament-finish-tag,.filament-palette-tag{display:inline-block;border:1px solid #d8e5eb;border-radius:99px;padding:4px 9px;background:#f7fafc;color:#527083;font-weight:650;font-size:11px}
+.filament-finish-tag{color:#167b6c;background:#edf9f5;border-color:#d0e8e1}
+.filament-edit-tone{width:fit-content;text-align:left;max-width:100%;font-weight:650}
+@media(max-width:560px){.filament-tone-palette .filament-palette-choice{height:29px;width:29px}.filament-meta-line{margin-top:-3px}}
