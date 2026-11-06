@@ -87,6 +87,8 @@ test('Pedidos guiados y tableros tienen mecanismos accesibles en móvil',()=>{
 });
 test('Productos tienen hasta tres campos configurables con validación de servidor',()=>{
  const data=testState();
+ applyDatabaseAction(data,'set-energy',{averageWatts:150});
+ applyDatabaseAction(data,'add-tariff',{effectiveFrom:'2026-11-01',clpPerKwh:200});
  const row=data.state.products.find(x=>x.code==='DEMO-004').row;
  applyDatabaseAction(data,'patch-product',{row,personalizationFields:[
   {label:'Nombre a imprimir',type:'text',required:true,placeholder:'Ej. Emma'},
