@@ -53,7 +53,7 @@ export function bindFilamentTonePicker(form,inventory=[],esc=value=>String(value
  const updatePreview=()=>{
   const name=String(nameField?.value||'').trim(),hex=picker.value;
   section.querySelector('[data-filament-spool-preview]').innerHTML=filamentSpool(name||'Nuevo filamento',hex,esc,{finish:finish?.value||'normal'});
-  section.querySelector('[data-filament-hex]').textContent=hex.toUpperCase();
+  section.querySelector('output[data-filament-hex]').textContent=hex.toUpperCase();
  };
  const updatePalette=()=>{
   for(const box of section.querySelectorAll('[data-tone-group]'))box.hidden=box.dataset.toneGroup!==palette.value;
