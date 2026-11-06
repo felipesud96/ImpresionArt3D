@@ -13,7 +13,7 @@ test('Carrete de filamento representa el color registrado sin usar archivos exte
  assert.match(yellow,/--filament-color:#ffd34c/);
  assert.match(yellow,/Carrete de filamento Amarillo/);
  assert.match(white,/--filament-color:#f4f5f2/);
- assert.match(white,/ellipse/);
+ assert.match(white,/<image href="\/assets\/filament\/spool-photo.webp"/);
  assert.doesNotMatch(filamentSpool('<img>','#bad',x=>String(x).replaceAll('<','&lt;')),/<img>/);
 });
 
