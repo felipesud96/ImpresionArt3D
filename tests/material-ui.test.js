@@ -9,7 +9,7 @@ const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 test('Carrete de filamento representa el color registrado sin usar archivos externos',()=>{
  const yellow=filamentSpool('Amarillo','#ffd34c',x=>x);
  const white=filamentSpool('Blanco','#f4f5f2',x=>x);
- assert.match(yellow,/class="filament-spool"/);
+ assert.match(yellow,/class="filament-spool photo-spool"/);
  assert.match(yellow,/--filament-color:#ffd34c/);
  assert.match(yellow,/Carrete de filamento Amarillo/);
  assert.match(white,/--filament-color:#f4f5f2/);
