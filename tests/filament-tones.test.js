@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {suggestFilamentColor,displayFilamentHex,validFilamentHex} from '../public/filament-colors.js';
+import {suggestFilamentColor,displayFilamentHex,validFilamentHex,validFilamentFinish,validFilamentPalette,suggestFilamentFinish,FILAMENT_COLOR_GROUPS} from '../public/filament-colors.js';
 import {filamentToneMarkup} from '../public/filament-color-ui.js';
+import {filamentSpool} from '../public/filament-spool.js';
 import {makeDemoStore} from '../server/demo.js';
 import {createImportedState,applyDatabaseAction,projectDatabaseState} from '../server/postgres-state.js';
 
@@ -42,4 +43,74 @@ test('El tono personalizado persiste en inventario sin alterar stock ni generar 
  assert.equal(projectDatabaseState(data).inventory.find(x=>x.color===color).colorHex,'#118899');
  assert.throws(()=>applyDatabaseAction(data,'set-filament-color',{color,colorHex:'red'}),/tono de color válido/);
  assert.throws(()=>applyDatabaseAction(data,'create-purchase',{category:'Filamento',color:'Otro',colorHex:'red',rolls:1,gramsPerRoll:1000,total:14000}),/tono de color válido/);
+});
+
+test('Paletas de tonos y acabados permiten mates, seda, metálicos y pasteles',()=>{
+ for(const id of ['basicos','pasteles','intensos','neon','metalizados'])assert.equal(validFilamentPalette(id),true);
+ for(const id of ['normal','mate','brillante','seda','metalizado','transparente'])assert.equal(validFilamentFinish(id),true);
+ assert.equal(validFilamentPalette('inventada'),false);
+ assert.equal(suggestFilamentFinish('PLA seda verde'),'seda');
+ assert.equal(suggestFilamentFinish('PETG mate'),'mate');
+ const pastel=FILAMENT_COLOR_GROUPS.find(x=>x.id==='pasteles');
+ assert.ok(pastel.colors.some(x=>x.name==='Rosa pastel'));
+ const html=filamentToneMarkup({name:'Rosa pastel',tonePalette:'pasteles',finish:'seda',colorHex:'#f5bdd0',esc:x=>x});
+ assert.match(html,/name="tonePalette"/);
+ assert.match(html,/name="finish"/);
+ assert.match(html,/data-tone-group="pasteles"/);
+ assert.match(html,/data-finish="seda"/);
+ assert.match(filamentSpool('Rosa','#f5bdd0',x=>x,{finish:'brillante'}),/feComponentTransfer/);
+ assert.doesNotMatch(filamentSpool('Rosa','#f5bdd0',x=>x,{finish:'normal'}),/feComponentTransfer/);
+});
+test('La compra guarda acabado y paleta sin mezclarlos con el stock',()=>{
+ const data=createImportedState(makeDemoStore().snapshot());
+ const color='Rosa pastel seda';
+ applyDatabaseAction(data,'create-purchase',{category:'Filamento',color,colorHex:'#f5bdd0',tonePalette:'pasteles',finish:'seda',rolls:1,gramsPerRoll:1000,total:17000,received:true,date:'2026-11-06'});
+ const item=projectDatabaseState(data).inventory.find(x=>x.color===color);
+ assert.equal(item.tonePalette,'pasteles');assert.equal(item.finish,'seda');
+ assert.equal(item.colorHex,'#f5bdd0');assert.equal(item.purchases,1000);
+ assert.throws(()=>applyDatabaseAction(data,'create-purchase',{category:'Filamento',color:'Otro nuevo',colorHex:'#333333',tonePalette:'falsa',finish:'normal',rolls:1,gramsPerRoll:1000,total:15000}),/Paleta de tonos inválida/);
+});
+test('Renombrar filamento actualiza compras, catálogo, pedidos, mermas y el costo de apertura',()=>{
+ const data=createImportedState(makeDemoStore().snapshot());
+ const old='Azul petróleo',newName='Azul petróleo seda';
+ applyDatabaseAction(data,'create-purchase',{category:'Filamento',color:old,colorHex:'#187c91',rolls:1,gramsPerRoll:1000,total:15000,received:true,date:'2026-11-06',finish:'normal',tonePalette:'basicos'});
+ const item=data.state.inventory.find(x=>x.color===old);
+ const product=data.state.products[0];
+ product.colors[0].color=old;
+ product.allowedColors=[old];
+ const sale=data.state.sales[0];
+ sale.colors=[{color:old,grams:40}];
+ sale.items=[{code:product.code,colors:[{color:old,grams:40}],quantity:1}];
+ sale.contentsHistory=[{items:[{colors:[{color:old,grams:10}]}]}];
+ data.state.wasteLogs.push({color:old,grams:5,date:'06/11/2026',reason:'Prueba'});
+ data.lockedCosts={'10':{items:[{colors:[{color:old,grams:40}]}]}};
+ const stockBefore=projectDatabaseState(data).inventory.find(x=>x.color===old).available;
+ const costBefore=sale.cost,grossBefore=sale.gross,purchasesBefore=data.state.purchases.length;
+ const result=applyDatabaseAction(data,'patch-filament',{color:old,newName,colorHex:'#187c91',tonePalette:'pasteles',finish:'seda'});
+ assert.equal(result.renamed,true);
+ assert.equal(item.color,newName);assert.equal(item.finish,'seda');
+ assert.equal(item.tonePalette,'pasteles');
+ assert.equal(product.colors[0].color,newName);
+ assert.deepEqual(product.allowedColors,[newName]);
+ assert.equal(sale.colors[0].color,newName);
+ assert.equal(sale.items[0].colors[0].color,newName);
+ assert.equal(sale.contentsHistory[0].items[0].colors[0].color,newName);
+ assert.equal(data.lockedCosts['10'].items[0].colors[0].color,newName);
+ assert.equal(data.state.wasteLogs.at(-1).color,newName);
+ assert.ok(data.state.purchases.some(x=>x.color===newName));
+ assert.equal(data.state.purchases.length,purchasesBefore);
+ assert.ok(Object.hasOwn(data.inventoryCostOpening,newName));
+ assert.equal(Object.hasOwn(data.inventoryCostOpening,old),false);
+ assert.equal(projectDatabaseState(data).inventory.find(x=>x.color===newName).available,stockBefore);
+ assert.equal(sale.cost,costBefore);assert.equal(sale.gross,grossBefore);
+ assert.equal(data.state.inventory.filter(x=>x.color===newName).length,1);
+});
+test('El sistema evita nombres duplicados y acabados o tonos inválidos',()=>{
+ const data=createImportedState(makeDemoStore().snapshot());
+ const old=data.state.inventory[0].color;
+ const other=data.state.inventory[1].color;
+ assert.throws(()=>applyDatabaseAction(data,'patch-filament',{color:old,newName:other.toUpperCase(),colorHex:'#123456',tonePalette:'basicos',finish:'normal'}),/Ya existe un filamento/);
+ assert.throws(()=>applyDatabaseAction(data,'patch-filament',{color:old,newName:'Nuevo',colorHex:'#123456',tonePalette:'basicos',finish:'invento'}),/Acabado de filamento inválido/);
+ assert.throws(()=>applyDatabaseAction(data,'patch-filament',{color:old,newName:'Nuevo',colorHex:'#123456',tonePalette:'desconocida',finish:'normal'}),/Paleta de tonos inválida/);
+ assert.ok(data.state.inventory.some(x=>x.color===old));
 });
