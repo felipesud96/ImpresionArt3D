@@ -6,6 +6,7 @@ import {enhanceMultiOrderStepper} from './order-stepper.js';
 import {taskCenterMarkup,orderListTable,filamentListTable,purchaseListTable,clientListTable,clientDetailMarkup,profitabilityMarkup} from './experience-views.js';
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
+import {saveAndRefresh} from './save-flow.js';
 import {compactCatalog,productDetail} from './catalog.js';
 import {orderGroupingToolbar,groupedOrderCard} from './order-group-cards.js';
 import {sizeGroupWizardMarkup,bindSizeGroupWizard,readSizeGroupWizard} from './size-group-wizard.js';
@@ -95,7 +96,41 @@ async function api(path,{method='GET',data}={}){const r=await fetch(path,{method
 async function init(){currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');buildNav();globalSearchSetup();window.addEventListener('hashchange',()=>{currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');filter=currentPage==='pedidos'?'Por hacer':'Todos';search=pendingSearch||'';pendingSearch='';render()});$('#refreshBtn').addEventListener('click',()=>load(true));$('#loginForm').addEventListener('submit',login);document.querySelector('#quickFab')?.addEventListener('click',showQuick);try{const session=await api('/api/session');csrf=session.csrf;mode=session.mode;$('#loginRoot').hidden=true;await load()}catch(e){if(e.message.includes('Inicia sesión')){$('#loginRoot').hidden=false;$('#main').innerHTML='';}else{$('#main').innerHTML=`<div class="card panel-pad"><h2>No se pudo abrir ImpresionArt3D</h2><p class="subtle-note">${esc(e.message)}</p><button class="button primary" data-action="retry">Reintentar</button></div>`}}}
 async function login(e){e.preventDefault();const fd=new FormData(e.target);$('#loginError').textContent='';try{const r=await api('/api/login',{method:'POST',data:{username:fd.get('username'),password:fd.get('password')}});csrf=r.csrf;mode='real';$('#loginRoot').hidden=true;await load();e.target.reset()}catch(err){$('#loginError').textContent=err.message}}
 async function load(force=false){const status=$('#syncStatus');status.classList.add('is-loading');status.innerHTML='<span class="sync-dot"></span> Actualizando';try{const s=await api(force?'/api/state?fresh=1':'/api/state');state=s;mode=s.mode;$('#demoBanner').hidden=(mode!=='demo');$('#sideMode').textContent=mode==='demo'?'Vista de demostración':'Conectado a Google Sheets';status.innerHTML='<span class="sync-dot"></span> Sincronizado';render()}catch(e){toast(e.message,true);if(!state)$('#main').innerHTML=`<div class="card panel-pad"><h2>No hay datos disponibles</h2><p class="subtle-note">${esc(e.message)}</p><button class="button" data-action="retry">Reintentar</button></div>`}finally{status.classList.remove('is-loading')}}
-async function mutation(path,method,data){if(busy)return null;busy=true;try{const result=await api(path,{method,data});await load();closeModal();toast('¡Guardado correctamente!');for(const w of (result.record?.warnings||[]))toast(w,true);return result}catch(e){toast(e.message,true);const x=$('#modalError');if(x)x.textContent=e.message;return null}finally{busy=false}}
+async function mutation(path,method,data){
+ if(busy)return null;
+ busy=true;
+ // El mismo formulario puede usarse para guardar productos, categorías, materiales y pedidos.
+ // Bloquear solo sus botones de guardado evita solicitudes duplicadas.
+ const form=$('#recordForm');
+ const buttons=[...(form?.querySelectorAll('button[type="submit"],#catalogSaveCategory')||[])];
+ const previous=buttons.map(button=>({button,disabled:button.disabled,html:button.innerHTML}));
+ for(const button of buttons){button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Guardando…'}
+ try{
+  return await saveAndRefresh({
+   save:()=>api(path,{method,data}),
+   // La API ya confirmó el guardado: no esperar otra petición para cerrar.
+   close:()=>{if(form?.isConnected)closeModal()},
+   refresh:()=>load(),
+   onSuccess:result=>{
+    toast('¡Guardado correctamente!');
+    for(const warning of (result.record?.warnings||[]))toast(warning,true);
+   },
+   onRefreshError:()=>toast('El cambio se guardó, pero no se pudo actualizar la vista. Usa Actualizar.',true)
+  });
+ }catch(error){
+  toast(error.message,true);
+  const panelError=$('#modalError');
+  if(panelError)panelError.textContent=error.message;
+  return null;
+ }finally{
+  busy=false;
+  for(const {button,disabled,html} of previous)if(button.isConnected){
+   button.disabled=disabled;
+   button.innerHTML=html;
+   button.removeAttribute('aria-busy');
+  }
+ }
+}
 
 async function archiveCatalogProduct(row){
  if(state?.dataBackend!=='postgres')return toast('Elimina productos únicamente después de activar PostgreSQL.',true);
