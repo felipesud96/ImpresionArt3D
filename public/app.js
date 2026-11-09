@@ -600,18 +600,22 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
  if(kind==='client-detail')return {title:'Ficha del cliente · '+esc(context.name||''),hint:'Historial de pedidos, pagos y acciones rápidas.',form:clientDetailMarkup(state,context.name||'',viewHelpers())};
  if(kind==='catalog-detail'){const p=state.products.find(x=>x.code===context.code&&!x.isVariant);return {title:esc(p?.name||'Producto'),hint:'Información, variantes y clasificación de este producto.',form:productDetail(state,context.code,{esc,clp,amount,icon,favorites:[...favoriteCodes]})};}
  if(kind==='quote'){
-  const p=state.products.find(p=>p.code===context.code&&p.active!==false)||state.products.find(p=>p.active!==false);return {title:'Cotización para tu cliente',hint:'Genera una cotización y una imagen cálida para enviar por WhatsApp.',form:`<div class="quote-welcome full"><strong>Una cotización hecha con cariño</strong><span>Revisa los valores y descarga la imagen para el cliente.</span></div>${field('Nombre del cliente','quoteClient','text',{full:true,placeholder:'Ej. María González'})}${field('WhatsApp del cliente (opcional)','quotePhone','tel',{placeholder:'56912345678'})}${field('Producto','baseCode','select',{optionsList:baseProducts().map(p=>({value:p.code,label:p.name})),value:p?.baseCode||p?.code||'',required:true,full:true})}${field('Variante / receta','code','select',{optionsList:variantOptions(p?.baseCode||p?.code),value:p?.code||'',required:true,full:true})}${numberField('Cantidad','quantity',{value:1,min:1,step:1,required:true})}${numberField('Precio unitario ($)','price',{value:p?.price||0,min:1,step:1,required:true})}${field('Color 1','color1','select',{optionsList:colors,value:p?.colors?.[0]?.color||''})}${field('Color 2','color2','select',{optionsList:colors,value:p?.colors?.[1]?.color||''})}${field('Color 3','color3','select',{optionsList:colors,value:p?.colors?.[2]?.color||''})}<section class="quote-photo-box full" id="quotePhotoBox" hidden>
+  const draft=context.draft||null;const p=state.products.find(p=>p.code===context.code&&p.active!==false)||state.products.find(p=>p.active!==false);return {title:draft?'Editar cotización · '+esc(draft.customer):'Cotización para tu cliente',hint:'Genera una cotización y una imagen cálida para enviar por WhatsApp.',form:`<div class="quote-welcome full"><strong>Una cotización hecha con cariño</strong><span>Guarda un borrador, retómalo después y comparte la imagen cuando esté lista.</span></div>${field('Nombre del cliente','quoteClient','text',{value:draft?.customer||'',full:true,required:true,placeholder:'Ej. María González'})}${field('WhatsApp del cliente (opcional)','quotePhone','tel',{value:draft?.phone||'',placeholder:'56912345678'})}${field('Producto','baseCode','select',{optionsList:baseProducts().map(p=>({value:p.code,label:p.name})),value:p?.baseCode||p?.code||'',required:true,full:true})}${field('Variante / receta','code','select',{optionsList:variantOptions(p?.baseCode||p?.code),value:p?.code||'',required:true,full:true})}${numberField('Cantidad','quantity',{value:draft?.quantity||1,min:1,step:1,required:true})}${numberField('Precio unitario ($)','price',{value:draft?.price??p?.price??0,min:1,step:1,required:true})}${field('Color 1','color1','select',{optionsList:colors,value:draft?.colors?.[0]||p?.colors?.[0]?.color||''})}${field('Color 2','color2','select',{optionsList:colors,value:draft?.colors?.[1]||p?.colors?.[1]?.color||''})}${field('Color 3','color3','select',{optionsList:colors,value:draft?.colors?.[2]||p?.colors?.[2]?.color||''})}<section class="quote-photo-box full" id="quotePhotoBox" hidden>
   <div class="quote-photo-heading"><span aria-hidden="true">▧</span><div><h3>¿Incluye fotografía impresa?</h3><p>Selecciona lo que solicitó el cliente.</p></div></div>
   <div class="quote-photo-radio" role="group" aria-label="Fotografía impresa">
    <label><input name="quotePhotoMode" type="radio" value="no" checked><span>Sin foto</span></label>
    <label><input name="quotePhotoMode" type="radio" value="yes"><span>Con foto impresa</span></label>
   </div>
   <div class="quote-photo-extra" id="quotePhotoExtra" hidden>
-   ${numberField('Unidades con fotografía','quotePhotoQty',{value:0,min:0,step:1})}
+   ${numberField('Unidades con fotografía','quotePhotoQty',{value:draft?.photoUnits||0,min:0,step:1})}
    <div class="quote-photo-amount" id="quotePhotoAmount">Adicional: $0</div>
   </div>
   <p class="quote-photo-hint" id="quotePhotoHint">Sin foto: no se cobra ni consume papel fotográfico.</p>
- </section>${field('Empaque (opcional)','packCode','select',{optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'}))})}${numberField('Unidades de empaque para toda la cotización','packQty',{value:0,min:0,step:1})}${field('¿Venta con boleta?','boleta','select',{value:'No',optionsList:['No','Sí']})}${numberField('Margen de ganancia deseado (%)','targetMarginPct',{value:35,min:0,max:94,step:1,required:true})}${numberField('Horas disponibles por día','hoursPerDay',{value:readPrintHours(),min:1,step:.5,max:24,required:true})}${field('Observaciones para el cliente','quoteNotes','textarea',{full:true,placeholder:'Ej. Nombre personalizado o condiciones de entrega'})}<div class="full quote-result" id="quoteResult"><p>Calcula los valores para generar la imagen del cliente.</p></div>${submitFooter('Calcular cotización')}`};
+ </section>${field('Empaque (opcional)','packCode','select',{optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'}))})}${numberField('Unidades de empaque para toda la cotización','packQty',{value:draft?.packQty||0,min:0,step:1})}${field('¿Venta con boleta?','boleta','select',{value:draft?.boleta||'No',optionsList:['No','Sí']})}${numberField('Margen de ganancia deseado (%)','targetMarginPct',{value:draft?.targetMarginPct??35,min:0,max:94,step:1,required:true})}${numberField('Horas disponibles por día','hoursPerDay',{value:draft?.hoursPerDay||readPrintHours(),min:1,step:.5,max:24,required:true})}${field('Observaciones para el cliente','quoteNotes','textarea',{value:draft?.notes||'',full:true,placeholder:'Ej. Nombre personalizado o condiciones de entrega'})}<div class="full quote-result" id="quoteResult"><p>Calcula los valores para generar la imagen del cliente.</p></div><div class="quote-draft-toolbar full">
+ <button type="button" class="button primary" id="saveQuoteDraft">Guardar borrador</button>
+ <button type="button" class="button light" id="saveQuoteSent">Guardar como enviada</button>
+ <a href="#cotizaciones" class="button light" id="viewAllQuotes">Ver mis cotizaciones</a>
+ </div><p class="quote-draft-hint full">Guardar no genera un pedido ni reserva filamento o papel fotográfico.</p>${submitFooter('Calcular cotización')}`};
  }
 
  if(kind==='order-note'){
@@ -854,6 +858,30 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
   f.querySelectorAll('select,input').forEach(el=>el.addEventListener('change',quotePreview));
   f.elements.quotePhotoQty?.addEventListener('input',quotePreview);
   quotePreview();
+  if(context.draft){
+   const saved=context.draft;
+   f.dataset.previewCode=saved.code;
+   if(f.elements.code?.value!==saved.code){
+    const product=state.products.find(x=>x.code===saved.code);
+    if(product){
+     f.elements.baseCode.value=product.baseCode||product.code;
+     variantSelectForForm(f);
+     f.elements.code.value=saved.code;
+    }
+   }
+   f.elements.price.value=saved.price;
+   f.elements.quantity.value=saved.quantity;
+   for(let i=0;i<3;i++)if(f.elements['color'+(i+1)])f.elements['color'+(i+1)].value=saved.colors[i]||'';
+   f.querySelector('[name=quotePhotoMode][value='+(saved.photoUnits?'yes':'no')+']').checked=true;
+   f.elements.quotePhotoQty.value=saved.photoUnits||0;
+   f.elements.packCode.value=saved.packCode||'';
+   f.elements.packQty.value=saved.packQty||0;
+   quotePreview();
+   f.dataset.quotedTotal=saved.total==null?'':String(saved.total);
+  }
+  $('#saveQuoteDraft')?.addEventListener('click',()=>saveOpenQuotation(f));
+  $('#saveQuoteSent')?.addEventListener('click',()=>saveOpenQuotation(f,{status:'Enviada',close:true}));
+  $('#viewAllQuotes')?.addEventListener('click',()=>closeModal());
  }
  if(kind==='purchase'){$('#recordForm').elements.category.addEventListener('change',purchasePreview);bindFilamentTonePicker($('#recordForm'),state.inventory,esc);purchasePreview();}
  if(kind==='filament-color')bindFilamentTonePicker($('#recordForm'),state.inventory,esc);
