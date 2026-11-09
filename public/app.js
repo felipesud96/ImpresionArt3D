@@ -953,19 +953,100 @@ function quotePreview(){
   target.innerHTML='<p>Cambiaste los detalles. Vuelve a calcular para actualizar la cotización y su imagen.</p>';
  }
 }
-async function calculateQuote(f){const fd=new FormData(f),val=x=>String(fd.get(x)||''),num=x=>Number(fd.get(x)||0);const target=$('#quoteResult');target.innerHTML='<p>Calculando precio y disponibilidad…</p>';
- try{const q=await api('/api/quote',{method:'POST',data:{code:val('code'),quantity:num('quantity'),price:num('price'),boleta:val('boleta'),hoursPerDay:num('hoursPerDay'),targetMargin:num('targetMarginPct')/100,colors:[val('color1'),val('color2'),val('color3')],packaging:val('packCode')&&num('packQty')?[{code:val('packCode'),quantity:num('packQty')}]:[]}});lastQuote=q;
+async function calculateQuote(form){
+ const fd=new FormData(form),val=k=>String(fd.get(k)||''),num=k=>Number(fd.get(k)||0);
+ const target=$('#quoteResult');target.dataset.generated='';
+ target.innerHTML='<p>Calculando valores y preparando imagen…</p>';
+ try{
+  const product=state.products.find(p=>p.code===val('code'));
+  const extra=optionalSupplyFor(product,state.products);
+  const withPhoto=!!extra&&val('quotePhotoMode')==='yes';
+  const photoUnits=withPhoto?num('quotePhotoQty'):0;
+  if(!Number.isSafeInteger(photoUnits)||photoUnits<0||photoUnits>num('quantity')||(withPhoto&&photoUnits<1))
+   throw new Error('Si seleccionas Con foto, indica entre 1 y el total de unidades.');
+  const q=await api('/api/quote',{method:'POST',data:{
+   code:val('code'),quantity:num('quantity'),price:num('price'),
+   boleta:val('boleta'),hoursPerDay:num('hoursPerDay'),
+   targetMargin:num('targetMarginPct')/100,
+   colors:[val('color1'),val('color2'),val('color3')],
+   packaging:val('packCode')&&num('packQty')?[{code:val('packCode'),quantity:num('packQty')}]:[]
+  }});
+  lastQuote=q;
   try{localStorage.setItem('pive_hpd',String(q.hoursPerDay))}catch{}
-  const lines=q.materials.map(o=>`<div class="quote-line">${dot(o.color)} ${esc(o.color)} · ${amount(o.grams)} g <strong>${clp(o.cost)}</strong>${o.missing>0?`<small class="neg">Faltan ${amount(o.missing)} g</small>`:''}</div>`).join('');
-  target.innerHTML=`<div class="quote-top"><small>Precio total a cobrar</small><strong>${clp(q.gross)}</strong><span>Ganancia estimada ${clp(q.profit)} · ${percentage(q.margin)} margen</span></div>
-  <div class="quote-lines">${q.pricing?`<div class="quote-price-guidance"><strong>Precio de equilibrio: ${clp(q.pricing.breakEvenUnit)} por unidad</strong><strong>Precio con ${percentage(q.pricing.marginTarget)} de margen: ${clp(q.pricing.recommendedUnit)} por unidad</strong><small>Referencial, sin gastos fijos que no estén asignados.</small><button type="button" class="button small" id="useGuidePrice">Usar precio sugerido</button></div>`:''}${lines}${q.packaging?.length?`<div class="quote-line">Empaque: ${q.packaging.map(x=>esc(x.name)+' ×'+x.quantity).join(', ')} <strong>${clp(q.packagingCost)}</strong></div>`:''}<div class="quote-line">${state?.dataBackend==='postgres'?'Electricidad de impresión':'Otros costos de producción'} <strong>${clp(q.otherCost)}</strong></div><div class="quote-line">IVA de la venta <strong>${clp(q.vat)}</strong></div><div class="quote-line bold">Costo total <strong>${clp(q.cost)}</strong></div><div class="quote-line">Diezmo estimado sobre ganancia <strong>${clp(q.tithe)}</strong></div></div>
-  <div class="quote-delivery">${icon('calendar')} <div><strong>Entrega orientativa: ${esc(dateDisplay(q.work.estimatedDelivery))}</strong><small>${amount(q.work.queueHours)} horas en cola + ${amount(q.work.orderHours)} h de este pedido, a ${amount(q.hoursPerDay)} h/día y un día de margen.</small></div></div>
-  ${q.materials.some(x=>x.missing>0)?'<p class="helper-warning">Falta material para completar esta cotización.</p>':''}
-  <div class="quote-buttons"><button class="button light" type="button" id="copyQuote">Copiar resumen</button><button class="button primary" type="button" id="quoteOrder">Crear pedido</button></div><p class="subtle-note">${esc(q.note)} Si incluyes empaque en la cotización, asígnalo en la ficha del pedido después de crearlo para reservar su stock.</p>`;
-  $('#useGuidePrice')?.addEventListener('click',()=>{f.elements.price.value=q.pricing.recommendedUnit;calculateQuote(f)});
-  $('#copyQuote').addEventListener('click',async()=>{const text=`Cotización ImpresionArt3D: ${q.product.name}\n${q.quantity} unidad(es) · ${clp(q.gross)}\nFecha orientativa: ${dateDisplay(q.work.estimatedDelivery)}\nSujeto a confirmar disponibilidad.`;try{await navigator.clipboard.writeText(text);toast('Cotización copiada')}catch{toast('El navegador no permite copiar automáticamente',true)}});
-  $('#quoteOrder').addEventListener('click',()=>{quotePreset={code:q.product.code,quantity:q.quantity,unitPrice:q.unitPrice,boleta:q.boleta,colors:q.materials.map(x=>x.color),delivery:q.work.estimatedDelivery,packaging:q.packaging||[]};openModal('order')});
- }catch(e){target.innerHTML=`<div class="alert-panel">${icon('alert')} ${esc(e.message)}</div>`}
+  const colors=[val('color1'),val('color2'),val('color3')].filter((name,i)=>Number(product.colors?.[i]?.grams)>0&&name);
+  const paper=state.packaging?.items?.find(x=>x.code===extra?.code);
+  const usedPaper=photoUnits*Number(extra?.unitsPerSelection||0);
+  const missingPaper=!!photoUnits&&(!paper||paper.active===false||usedPaper>Number(paper.available??0));
+  const data=quotationData({
+   quote:q,customer:val('quoteClient'),phone:val('quotePhone'),colors,
+   photoUnits,photoLabel:extra?.label||'Fotografía impresa',
+   photoUnitPrice:Number(extra?.pricePerSelection||0),notes:val('quoteNotes'),
+   delivery:q.work?.estimatedDelivery||''
+  });
+  const clientPrice=clp(data.total);
+  const imgSrc='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(quoteSvg(data));
+  const materials=q.materials.map(x=>`<div class="quote-line">${dot(x.color)} ${esc(x.color)} · ${amount(x.grams)} g <strong>${clp(x.cost)}</strong>${x.missing>0?`<small class="neg">Faltan ${amount(x.missing)} g</small>`:''}</div>`).join('');
+  target.dataset.generated='yes';
+  target.innerHTML=`<div class="quote-top warm-quote-total"><small>Total a cobrar al cliente · CLP</small><strong>${clientPrice}</strong>
+    <span>${esc(q.product.name)} · ${q.quantity} unidad(es)${photoUnits?' · '+photoUnits+' con fotografía':''}</span></div>
+   <details class="quote-finance-details"><summary>Ver cálculo interno y disponibilidad</summary>
+    <div class="quote-lines">
+     ${q.pricing?`<div class="quote-price-guidance"><strong>Equilibrio: ${clp(q.pricing.breakEvenUnit)} por unidad</strong>
+       <strong>Precio sugerido: ${clp(q.pricing.recommendedUnit)} por unidad</strong>
+       <button class="button small" type="button" id="useGuidePrice">Usar precio sugerido</button></div>`:''}
+     ${materials}
+     <div class="quote-line">Venta base <strong>${clp(q.gross)}</strong></div>
+     <div class="quote-line">Fotografía impresa (${photoUnits}) <strong>${clp(data.surcharge)}</strong></div>
+     ${photoUnits?`<div class="quote-line">Papel fotográfico estimado <strong>${amount(usedPaper)} unidades</strong></div>`:''}
+     <div class="quote-line">Costo de producción base <strong>${clp(q.cost)}</strong></div>
+     <div class="quote-line">Ganancia estimada de la venta base <strong>${clp(q.profit)}</strong></div>
+    </div></details>
+   ${missingPaper?'<p class="helper-warning">Falta papel fotográfico disponible para la cantidad indicada. Confirma antes de aceptar el pedido.</p>':''}
+   ${q.materials.some(x=>x.missing>0)?'<p class="helper-warning">Falta filamento para completar esta cotización.</p>':''}
+   <div class="quote-delivery">${icon('calendar')}<div><strong>Entrega orientativa: ${esc(dateDisplay(q.work.estimatedDelivery))}</strong><small>Sujeta a confirmación de materiales y producción.</small></div></div>
+   <div class="quote-image-panel"><h3>Así la recibirá el cliente</h3>
+     <p>Incluye los datos del cliente, el detalle y el total, pero nunca tus costos internos.</p>
+     <img src="${imgSrc}" alt="Vista previa de cotización ImpresionArt3D" id="quoteCardPreview" class="quote-share-image" loading="lazy">
+   </div>
+   <div class="quote-buttons quote-share-actions">
+    <button type="button" class="button light" id="previewQuoteImage">Ver imagen completa</button>
+    <button type="button" class="button primary" id="downloadQuoteImage">Descargar imagen PNG</button>
+    <button type="button" class="button primary" id="shareQuoteImage">Enviar por WhatsApp</button>
+    <button type="button" class="button light" id="copyQuote">Copiar texto</button>
+    <button type="button" class="button" id="quoteOrder">Crear pedido</button>
+   </div><p class="subtle-note">La cotización es referencial y no reserva stock hasta guardar el pedido.</p>`;
+  $('#useGuidePrice')?.addEventListener('click',()=>{form.elements.price.value=q.pricing.recommendedUnit;calculateQuote(form)});
+  $('#previewQuoteImage')?.addEventListener('click',()=>{
+   const image=$('#quoteCardPreview');if(!image)return;
+   image.classList.toggle('quote-preview-expanded');
+   image.scrollIntoView({behavior:'smooth',block:'center'});
+  });
+  const message='Hola '+data.customer+', te compartimos la cotización de ImpresionArt3D. '+data.product+' · '+data.quantity+' unidad(es). Total: '+clientPrice+'. Sujeto a confirmación de disponibilidad.';
+  $('#copyQuote')?.addEventListener('click',async()=>{
+   try{await navigator.clipboard.writeText(message);toast('Resumen copiado para WhatsApp')}
+   catch{toast('No se pudo copiar el texto automáticamente.',true)}
+  });
+  $('#downloadQuoteImage')?.addEventListener('click',async()=>{
+   try{await downloadQuotePng(data);toast('Imagen PNG descargada')}
+   catch(error){toast(error.message,true)}
+  });
+  $('#shareQuoteImage')?.addEventListener('click',async()=>{
+   try{
+    if(await shareQuotePng(data)){toast('Abierto el menú para compartir imagen');return}
+    await downloadQuotePng(data);
+    const phone=String(data.phone||'').replace(/\D/g,'');
+    window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+    toast('Imagen descargada. Adjunta el PNG al mensaje de WhatsApp.');
+   }catch(error){if(error?.name!=='AbortError')toast(error.message,true)}
+  });
+  $('#quoteOrder')?.addEventListener('click',()=>{
+   quotePreset={items:[{code:q.product.code,quantity:q.quantity,unitPrice:q.unitPrice,
+     colors,addOnUnits:photoUnits}],client:val('quoteClient'),phone:val('quotePhone'),
+     boleta:q.boleta,date:today(),status:'Por hacer',
+     delivery:q.work?.estimatedDelivery||'',detail:val('quoteNotes')};
+   openModal('order-multi');
+  });
+ }catch(error){target.innerHTML=`<div class="alert-panel">${icon('alert')} ${esc(error.message)}</div>`}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
