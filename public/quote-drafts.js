@@ -18,7 +18,7 @@ export function quoteDraftValidate(input,{now=new Date().toISOString(),id=''}={}
  if(existingId&&!/^[a-zA-Z0-9_-]{1,100}$/.test(existingId))throw Error('Identificador de cotización inválido.');
  const colors=Array.isArray(input.colors)?input.colors.slice(0,3).map(v=>String(v||'').slice(0,100)):[];
  const original=Number(input.total);
- const total=Number.isFinite(original)&&original>=0?Math.round(original):null;
+ const total=input.total===null||input.total===undefined||input.total===''?null:Number.isFinite(original)&&original>=0?Math.round(original):null;
  return {
   id:existingId||'Q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9),
   customer,phone:text('phone',40),code,productName:text('productName',150),
