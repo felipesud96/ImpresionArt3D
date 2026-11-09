@@ -70,5 +70,5 @@ test('El formulario del pedido hace explícito foto sí/no y el cotizador permit
  const orderCode=readFileSync(new URL('../public/order-lines.js',import.meta.url),'utf8');
  const appCode=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  for(const text of ['Con foto impresa','Sin foto','order-photo-status','data-role="photo-choice"'])assert.ok(orderCode.includes(text),text);
- for(const text of ['Descargar imagen PNG','Enviar por WhatsApp','quoteSvg(data)','downloadPreparedQuotePng(data,pngReady)','sharePreparedQuotePng(data,pngReady)','openModal(\'order-multi\')'])assert.ok(appCode.includes(text),text);
+ for(const text of ['Descargar imagen PNG','Enviar por WhatsApp','quoteSvg(data)','downloadPreparedQuotePng(data,pngReady)','sharePreparedQuotePng(data,pngReady)','startOrderFromQuote(draft)'])assert.ok(appCode.includes(text),text);
 });
