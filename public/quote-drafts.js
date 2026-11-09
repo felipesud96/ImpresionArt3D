@@ -14,6 +14,9 @@ export function quoteDraftValidate(input,{now=new Date().toISOString(),id=''}={}
  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>10000)throw Error('Cantidad de cotización inválida.');
  if(!Number.isFinite(unitPrice)||unitPrice<0||unitPrice>1e9)throw Error('Precio de cotización inválido.');
  if(!Number.isSafeInteger(photoUnits)||photoUnits<0||photoUnits>quantity)throw Error('Cantidad de fotografías no válida.');
+ const quoteDate=text('quoteDate',10),delivery=text('delivery',80);
+ if(quoteDate&&!/^\d{4}-\d{2}-\d{2}$/.test(quoteDate))throw Error('Fecha de cotización inválida.');
+ if(delivery&&!/^\d{4}-\d{2}-\d{2}$/.test(delivery))throw Error('Fecha de entrega inválida.');
  const existingId=id||text('id',100);
  if(existingId&&!/^[a-zA-Z0-9_-]{1,100}$/.test(existingId))throw Error('Identificador de cotización inválido.');
  const colors=Array.isArray(input.colors)?input.colors.slice(0,3).map(v=>String(v||'').slice(0,100)):[];
@@ -29,8 +32,8 @@ export function quoteDraftValidate(input,{now=new Date().toISOString(),id=''}={}
   targetMarginPct:Math.max(0,Math.min(94,Number(input.targetMarginPct)||35)),
   hoursPerDay:Math.max(.5,Math.min(24,Number(input.hoursPerDay)||10)),
   notes:text('notes',1000),delivery:text('delivery',80),quoteDate:text('quoteDate',10),
-  thanksText:text('thanksText',90)||'Gracias por cotizar con nosotros',
-  paymentText:text('paymentText',160)||'Puedes confirmar tu pedido con abono o con el pago total.',
+  thanksText:text('thanksText',48)||'Gracias por cotizar con nosotros',
+  paymentText:text('paymentText',90)||'Puedes confirmar tu pedido con abono o con el pago total.',
   total,status,createdAt:String(input.createdAt||now),updatedAt:now,
   acceptedOrderRow:Number.isSafeInteger(Number(input.acceptedOrderRow))&&Number(input.acceptedOrderRow)>0?Number(input.acceptedOrderRow):null
  };
