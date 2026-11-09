@@ -951,3 +951,256 @@
  .module-subnav-tabs a{font-size:12px}
  .order-flow-actions .button{flex:1}
 }
+
+
+/* Identidad cálida para el formulario de pedidos y las cotizaciones.
+   Acotada a estos diálogos: el resto del gestor conserva su tema habitual. */
+.modal-panel.order-editor-modal,.modal-panel.warm-quote-modal{
+ width:min(1120px,calc(100vw - 32px));
+ max-height:94dvh;
+ background:#fffdf9;
+ color:#46392e;
+}
+:is(.order-editor-modal,.warm-quote-modal) .modal-head{
+ background:linear-gradient(115deg,#fffaf5,#f5e8dc);
+ border-bottom:1px solid #e8d9cc;
+ padding:22px 28px;
+}
+:is(.order-editor-modal,.warm-quote-modal) .modal-head h2{
+ font-family:Georgia,serif;
+ font-size:25px;
+ font-weight:700;
+ color:#4d392d;
+}
+:is(.order-editor-modal,.warm-quote-modal) .modal-head p{color:#8b7565;font-size:12px}
+:is(.order-editor-modal,.warm-quote-modal) .modal-body{background:#fffdf9;padding:24px 28px}
+:is(.order-editor-modal,.warm-quote-modal) .form-grid{
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:start;
+ gap:17px;
+}
+:is(.order-editor-modal,.warm-quote-modal) .field>span{color:#735d4c}
+:is(.order-editor-modal,.warm-quote-modal) .field input,
+:is(.order-editor-modal,.warm-quote-modal) .field select,
+:is(.order-editor-modal,.warm-quote-modal) .field textarea{
+ background:#fff;
+ border-color:#e0d2c5;
+ color:#44392f;
+}
+:is(.order-editor-modal,.warm-quote-modal) .field input:focus,
+:is(.order-editor-modal,.warm-quote-modal) .field select:focus{
+ border-color:#b69374;
+ box-shadow:0 0 0 3px #e9d5bd77;
+}
+:is(.order-editor-modal,.warm-quote-modal) .button.primary{
+ background:linear-gradient(125deg,#b7997b,#95704e);
+ border-color:#95704e;color:#fff;
+}
+:is(.order-editor-modal,.warm-quote-modal) .button:not(.primary){border-color:#dfcdbd;color:#705948}
+:is(.order-editor-modal,.warm-quote-modal) .form-foot{border-top-color:#e9d9c9}
+
+/* Producto y precio a la izquierda, resumen visible a la derecha. */
+.order-editor-modal .order-products-section{
+ display:grid;
+ grid-template-columns:minmax(0,1.65fr) minmax(260px,.85fr);
+ gap:15px 20px;
+ align-items:start;
+ min-width:0;
+ background:transparent;
+}
+.order-editor-modal .order-products-section>.order-section-heading{grid-column:1/-1}
+.order-editor-modal .order-products-section>#multiOrderLines{grid-column:1;grid-row:2;min-width:0}
+.order-editor-modal .order-products-section>.order-add-product{grid-column:1;grid-row:3;justify-self:start}
+.order-editor-modal .order-products-section>.order-small-help{grid-column:1;grid-row:4;min-width:0}
+.order-editor-modal .order-quick-summary{
+ grid-column:2;
+ grid-row:2/span 3;
+ position:sticky;
+ top:105px;
+ min-width:0;
+ padding:22px;
+ border-radius:20px;
+ border:1px solid #e8d8c9;
+ background:linear-gradient(160deg,#fffefc,#f8eee6);
+ box-shadow:0 8px 26px rgba(82,53,29,.07);
+ color:#594334;
+}
+.order-quick-top{display:grid;gap:10px;padding-bottom:14px;border-bottom:1px solid #e1cfc0}
+.order-quick-top span{font-family:Georgia,serif;font-size:21px;font-weight:700}
+.order-quick-top strong{font-size:28px;color:#835d40}
+.order-quick-summary>p{color:#82705e;font-size:12px;line-height:1.55}
+.order-photo-summary-row{display:grid;gap:5px;padding:12px 0;border-bottom:1px solid #ebded2}
+.order-photo-summary-row strong{font-size:12px;color:#48362c}
+.order-photo-summary-row span{font-size:12px;color:#745a44;line-height:1.4}
+.order-quick-summary .order-quick-note{font-size:11px;color:#9c8b79;margin-top:18px}
+
+/* Tarjetas seleccionables: no se pierde de vista Sí/No ni el monto. */
+.order-editor-modal .multi-order-line{
+ background:#fff;
+ border:1px solid #e8dad0;
+ box-shadow:0 6px 20px rgba(89,62,35,.035);
+ border-radius:18px;
+ padding:20px;
+}
+.order-editor-modal .multi-order-line-head h4{font-family:Georgia,serif;color:#563d2c}
+.order-editor-modal .multi-order-color-section{border-color:#eadcd0;background:#fffcf9}
+.order-editor-modal .order-optional-supply,
+.warm-quote-modal .quote-photo-box{
+ grid-column:1/-1;
+ display:grid;
+ gap:13px;
+ padding:19px 18px;
+ margin-top:15px;
+ border:1px solid #e8d1bb;
+ border-radius:19px;
+ background:linear-gradient(140deg,#fcf5ed,#fffaf6);
+ box-shadow:0 4px 15px #724e2b09;
+ color:#5a4532;
+ min-width:0;
+}
+.order-editor-modal .order-optional-supply[hidden],
+.warm-quote-modal .quote-photo-box[hidden],
+.order-editor-modal .order-addon-same[hidden],
+.order-editor-modal .order-addon-mixed[hidden],
+.order-editor-modal .multi-color-entry .field[hidden],
+.warm-quote-modal .quote-photo-extra[hidden]{display:none!important}
+.order-photo-heading,.quote-photo-heading{display:flex;align-items:center;gap:12px}
+.order-photo-icon,.quote-photo-heading>span{
+ display:grid;place-items:center;
+ height:50px;width:50px;border-radius:50%;
+ color:#a27b54;background:#f2e4d5;
+ font-size:29px;flex:none;
+}
+.order-photo-heading h5,.quote-photo-heading h3{
+ margin:0 0 5px;
+ font-family:Georgia,serif;
+ font-size:21px;
+ color:#513b2e;
+}
+.order-photo-lead,.quote-photo-heading p{margin:0;color:#8c7665;font-size:12px}
+.order-optional-description,.quote-photo-hint{color:#8a7868;font-size:12px;line-height:1.6;margin:0}
+.order-photo-choices,.quote-photo-radio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.order-photo-choice,.quote-photo-radio label{display:block;position:relative;min-width:0;cursor:pointer}
+.order-photo-choice input,.quote-photo-radio input{position:absolute;opacity:0;pointer-events:none}
+.order-photo-choice>span,.quote-photo-radio label>span{
+ display:flex;align-items:center;justify-content:center;gap:10px;
+ padding:14px 11px;
+ border-radius:13px;
+ min-height:52px;
+ text-align:center;
+ border:1px solid #d9bfa7;
+ color:#715941;background:#fffdfb;
+ font-weight:800;font-size:13px;
+ transition:background .15s,border-color .15s,box-shadow .15s;
+}
+.order-photo-choice input:checked+span,.quote-photo-radio input:checked+span{
+ color:#fff;
+ background:linear-gradient(120deg,#b18d6d,#967451);
+ border-color:#977351;
+ box-shadow:0 3px 10px rgba(94,56,25,.14);
+}
+.order-photo-choice input:focus-visible+span,.quote-photo-radio input:focus-visible+span{
+ outline:3px solid #c9ab8f;outline-offset:3px;
+}
+.order-photo-choice input:checked+span:before,.quote-photo-radio input:checked+span:before{
+ content:'✓';display:grid;place-items:center;
+ height:21px;width:21px;border-radius:50%;
+ background:#fff;color:#94704d;font-size:13px;
+}
+.order-photo-status{
+ margin:0;
+ color:#654a32;
+ font-weight:800;
+ font-size:12px;
+ background:#f5e8db;
+ padding:10px 13px;
+ border-radius:10px;
+}
+.order-editor-modal .order-addon-same{
+ background:#fff;
+ padding:10px 14px;
+ border-radius:12px;
+ border:1px solid #eadacc;
+}
+.order-editor-modal .order-addon-same .field{max-width:260px}
+.order-editor-modal .order-addon-same input{max-width:140px}
+.order-editor-modal .order-addon-mixed{background:#fffaf3;color:#745b43;padding:10px;border-radius:10px}
+.order-editor-modal .order-optional-supply .order-photo-status{margin-bottom:0}
+
+/* Cotización: compartir únicamente la información comercial con el cliente. */
+.warm-quote-modal{width:min(830px,calc(100vw - 32px))}
+.warm-quote-modal .quote-welcome{
+ background:linear-gradient(110deg,#f4e7d9,#fff8f0);
+ border:1px solid #ead8c6;border-radius:16px;
+ padding:18px;
+ display:grid;gap:6px;
+}
+.quote-welcome strong{font-family:Georgia,serif;font-size:23px;color:#563d2d}
+.quote-welcome span{color:#8c7563;font-size:13px;line-height:1.5}
+.warm-quote-modal .quote-photo-extra{
+ display:flex;flex-wrap:wrap;align-items:center;gap:12px;
+ background:#fffaf5;border-radius:11px;padding:10px;
+}
+.warm-quote-modal .quote-photo-extra .field{flex:1 1 190px}
+.warm-quote-modal .quote-photo-extra .field input{max-width:155px}
+.quote-photo-amount{flex:1 1 180px;color:#5e4530;font-size:15px;font-weight:800}
+.warm-quote-modal .quote-result{
+ background:#fffdf9;border:1px solid #e5d6c7;border-radius:18px;
+ padding:18px;
+}
+.warm-quote-modal .warm-quote-total{
+ background:linear-gradient(115deg,#a88361,#8d6b4e);
+ padding:22px 24px;border-radius:16px;color:white;
+}
+.warm-quote-modal .warm-quote-total small,.warm-quote-modal .warm-quote-total span{color:#fcf1e6}
+.quote-finance-details{border:1px solid #e8d8c9;border-radius:12px;margin:15px 0;padding:13px 15px;background:#fffaf6}
+.quote-finance-details>summary{cursor:pointer;color:#76573d;font-weight:750}
+.quote-image-panel{
+ display:grid;justify-items:center;
+ gap:12px;
+ margin-top:18px;
+ padding:20px;
+ border-radius:18px;
+ border:1px solid #ecdecf;
+ background:linear-gradient(150deg,#fffaf4,#f5e7da);
+}
+.quote-image-panel h3{font-family:Georgia,serif;font-size:23px;color:#543d2b;margin:0}
+.quote-image-panel p{margin:0;color:#8e7765;line-height:1.6;text-align:center;font-size:12px}
+.quote-share-image{
+ display:block;
+ width:min(340px,100%);
+ aspect-ratio:4/5;
+ height:auto;
+ object-fit:contain;
+ border-radius:12px;
+ box-shadow:0 10px 30px #67422222;
+ background:#fff;
+ transition:width .2s;
+}
+.quote-share-image.quote-preview-expanded{width:min(600px,100%)}
+.warm-quote-modal .quote-share-actions{justify-content:center}
+.warm-quote-modal .quote-share-actions .button{flex:1 1 175px;min-height:43px}
+.warm-quote-modal .quote-delivery{background:#f8efe6;color:#785336;border-color:#e6d5c3}
+.warm-quote-modal .quote-delivery small{color:#89705b}
+
+@media(max-width:920px){
+ .order-editor-modal .order-products-section{grid-template-columns:minmax(0,1fr)}
+ .order-editor-modal .order-products-section>.order-quick-summary{
+  position:static;
+  grid-column:1;grid-row:5;
+ }
+}
+@media(max-width:700px){
+ .modal-panel.order-editor-modal,.modal-panel.warm-quote-modal{width:100%;max-width:100%;max-height:96dvh;border-radius:20px 20px 0 0}
+ :is(.order-editor-modal,.warm-quote-modal) .modal-body{padding:17px}
+ :is(.order-editor-modal,.warm-quote-modal) .form-grid{grid-template-columns:minmax(0,1fr)}
+ .order-editor-modal .multi-order-line{padding:14px}
+ .order-photo-choices,.quote-photo-radio{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .order-photo-choice>span,.quote-photo-radio label>span{min-height:55px}
+ .order-photo-heading h5,.quote-photo-heading h3{font-size:18px}
+ .quote-image-panel{padding:14px}
+}
+@media(max-width:390px){
+ .order-photo-choices,.quote-photo-radio{grid-template-columns:minmax(0,1fr)}
+ .warm-quote-modal .quote-share-actions .button{flex:1 1 100%}
+}
