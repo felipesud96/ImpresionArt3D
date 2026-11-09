@@ -32,7 +32,7 @@ test('Los estados de error y éxito mantienen colores reconocibles',()=>{
 test('La caché de la aplicación instala el tema nuevo y elimina versiones viejas',()=>{
  assert.match(worker,/pive-shell-warm-dashboard-v39/);
  assert.match(worker,/\/warm-theme\.css/);
- assert.match(worker,/c\.delete\(k\)/);
+ assert.match(worker,/caches\.delete\(k\)/);
 });
 test('Conserva los formularios de pedido a pantalla completa',()=>{
  const old=get('styles.css');
