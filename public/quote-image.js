@@ -5,7 +5,21 @@ export const quoteClp=value=>'$'+Math.round(Number(value)||0).toLocaleString('es
 export const quoteEscape=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
 const crop=(value,length=50)=>{const s=String(value||'').trim();return s.length>length?s.slice(0,length-1)+'…':s};
 const line=(x,y,value,opts='')=>'<text x="'+x+'" y="'+y+'" '+opts+'>'+quoteEscape(value)+'</text>';
-export function quotationData({quote,customer='',phone='',colors=[],photoUnits=0,photoLabel='Fotografía impresa',photoUnitPrice=0,notes='',date=new Date(),delivery=''}={}){
+const localDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))?value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4):String(value||'');
+function footerLines(value,max=45){
+ const words=String(value||'').trim().split(/\s+/).filter(Boolean),lines=[''];
+ for(const word of words){
+  const i=lines.length-1;
+  if((lines[i]+' '+word).trim().length>max&&lines[i]&&lines.length<2)lines.push(word);
+  else if((lines[i]+' '+word).trim().length<=max)lines[i]=(lines[i]+' '+word).trim();
+  else lines[i]=lines[i].slice(0,max-1)+'…';
+ }
+ return lines;
+}
+
+export const DEFAULT_QUOTE_THANKS='Gracias por cotizar con nosotros';
+export const DEFAULT_QUOTE_PAYMENT='Puedes confirmar tu pedido con abono o con el pago total.';
+export function quotationData({quote,customer='',phone='',colors=[],photoUnits=0,photoLabel='Fotografía impresa',photoUnitPrice=0,notes='',date=new Date(),delivery='',deliveryManual=false,thanksText=DEFAULT_QUOTE_THANKS,paymentText=DEFAULT_QUOTE_PAYMENT}={}){
  if(!quote?.product||!Number.isFinite(Number(quote.gross)))throw new Error('Calcula primero una cotización válida.');
  const count=Number(photoUnits??0);
  const quantity=Number(quote.quantity)||0;
@@ -14,13 +28,16 @@ export function quotationData({quote,customer='',phone='',colors=[],photoUnits=0
  if(!Number.isFinite(price)||price<0)throw new Error('El precio de la foto no es válido.');
  const baseTotal=Math.round(Number(quote.gross)||0);
  const surcharge=Math.round(count*price);
- const yyyy=date.getFullYear(),mm=String(date.getMonth()+1).padStart(2,'0'),dd=String(date.getDate()).padStart(2,'0');
+ const dateObject=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?new Date(date+'T12:00:00'):date;
+ if(!(dateObject instanceof Date)||Number.isNaN(dateObject.getTime()))throw new Error('La fecha de cotización no es válida.');
+ const yyyy=dateObject.getFullYear(),mm=String(dateObject.getMonth()+1).padStart(2,'0'),dd=String(dateObject.getDate()).padStart(2,'0');
  return {customer:String(customer||'Cliente').trim(),phone:String(phone||'').trim(),
   product:String(quote.product.name||quote.product.code||'Producto'),
   code:String(quote.product.code||''),quantity,colors:colors.filter(Boolean).map(String),
   unitPrice:Number(quote.unitPrice)||0,photoUnits:count,photoLabel:String(photoLabel||'Fotografía impresa'),
   photoUnitPrice:price,baseTotal,surcharge,total:baseTotal+surcharge,
-  date:dd+'/'+mm+'/'+yyyy,delivery:String(delivery||''),notes:String(notes||'').trim()};
+  date:dd+'/'+mm+'/'+yyyy,delivery:String(delivery||''),deliveryManual:!!deliveryManual,notes:String(notes||'').trim(),
+   thanksText:String(thanksText||DEFAULT_QUOTE_THANKS).trim().slice(0,48),paymentText:String(paymentText||DEFAULT_QUOTE_PAYMENT).trim().slice(0,90)};
 }
 export function quoteSvg(data){
  const q=data;
@@ -75,12 +92,12 @@ export function quoteSvg(data){
    ${line(910,675+i*63,value,'text-anchor="end" fill="'+dark+'" font-family="sans-serif" font-size="27"')}
   </g>`).join('')}
  ${q.notes?line(165,1036,'Observaciones: '+crop(q.notes,69),'fill="'+muted+'" font-family="sans-serif" font-size="19"'):''}
- ${q.delivery?line(165,1063,'Entrega orientativa: '+crop(q.delivery,35),'fill="'+muted+'" font-family="sans-serif" font-size="19"'):''}
+ ${q.delivery?line(165,1063,(q.deliveryManual?'Fecha de entrega: ':'Entrega estimada: ')+crop(localDate(q.delivery),35),'fill="'+muted+'" font-family="sans-serif" font-size="19"'):''}
  <rect x="192" y="1111" width="696" height="99" rx="49" fill="url(#pill)"/>
  ${line(540,1178,'TOTAL: '+quoteClp(q.total),'text-anchor="middle" fill="'+dark+'" font-family="Georgia,serif" font-size="57" font-weight="bold"')}
- ${line(540,1239,'Gracias por cotizar con nosotros','text-anchor="middle" fill="'+dark+'" font-family="cursive,Georgia,serif" font-size="32" font-style="italic"')}
- ${line(540,1276,'Puedes confirmar tu pedido con un abono o con el pago total.','text-anchor="middle" fill="'+dark+'" font-family="sans-serif" font-size="21"')}
- ${line(540,1300,'Valores en CLP · Sujeto a confirmación de disponibilidad','text-anchor="middle" fill="'+muted+'" font-family="sans-serif" font-size="16"')}
+ ${line(540,1239,crop(q.thanksText||DEFAULT_QUOTE_THANKS,48),'text-anchor="middle" fill="'+dark+'" font-family="cursive,Georgia,serif" font-size="32" font-style="italic"')}
+ ${footerLines(q.paymentText||DEFAULT_QUOTE_PAYMENT).map((part,i)=>line(540,1272+i*33,part,'text-anchor="middle" fill="'+dark+'" font-family="cursive,Georgia,serif" font-size="30" font-style="italic"')).join('')}
+
  </svg>`;
 }
 export function quoteImageName(data){

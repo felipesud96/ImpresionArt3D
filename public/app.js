@@ -7,7 +7,7 @@ import {taskCenterMarkup,orderListTable,filamentListTable,purchaseListTable,clie
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {saveAndRefresh} from './save-flow.js';
-import {quotationData,quoteSvg,quotePngBlob,downloadPreparedQuotePng,sharePreparedQuotePng} from './quote-image.js';
+import {quotationData,quoteSvg,quotePngBlob,downloadPreparedQuotePng,sharePreparedQuotePng,DEFAULT_QUOTE_THANKS,DEFAULT_QUOTE_PAYMENT} from './quote-image.js';
 import {optionalSupplyFor} from './optional-supply.js';
 import {quoteDraftValidate,saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft,readLocalQuotes,writeLocalQuotes} from './quote-drafts.js';
 import {quoteDraftsMarkup} from './quote-draft-views.js';
@@ -138,6 +138,7 @@ function quoteValuesFromForm(form,total=null){
   photoUnitPrice:photo?.pricePerSelection||0,
   boleta:val('boleta'),packCode:val('packCode'),packQty:num('packQty'),
   targetMarginPct:num('targetMarginPct'),hoursPerDay:num('hoursPerDay'),notes:val('quoteNotes'),
+  quoteDate:val('quoteDate'),delivery:val('quoteDelivery'),thanksText:val('quoteThanks'),paymentText:val('quotePayment'),
   total:total??(Number(form.dataset.quotedTotal)||null),
   status:quoteDraftsList().find(x=>x.id===activeQuoteDraftId)?.status||'Borrador'};
 }
@@ -624,7 +625,12 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
    <div class="quote-photo-amount" id="quotePhotoAmount">Adicional: $0</div>
   </div>
   <p class="quote-photo-hint" id="quotePhotoHint">Sin foto: no se cobra ni consume papel fotográfico.</p>
- </section>${field('Empaque (opcional)','packCode','select',{optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'}))})}${numberField('Unidades de empaque para toda la cotización','packQty',{value:draft?.packQty||0,min:0,step:1})}${field('¿Venta con boleta?','boleta','select',{value:draft?.boleta||'No',optionsList:['No','Sí']})}${numberField('Margen de ganancia deseado (%)','targetMarginPct',{value:draft?.targetMarginPct??35,min:0,max:94,step:1,required:true})}${numberField('Horas disponibles por día','hoursPerDay',{value:draft?.hoursPerDay||readPrintHours(),min:1,step:.5,max:24,required:true})}${field('Observaciones para el cliente','quoteNotes','textarea',{value:draft?.notes||'',full:true,placeholder:'Ej. Nombre personalizado o condiciones de entrega'})}<div class="full quote-result" id="quoteResult"><p>Calcula los valores para generar la imagen del cliente.</p></div><div class="quote-draft-toolbar full">
+ </section>${field('Empaque (opcional)','packCode','select',{optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'}))})}${numberField('Unidades de empaque para toda la cotización','packQty',{value:draft?.packQty||0,min:0,step:1})}${field('¿Venta con boleta?','boleta','select',{value:draft?.boleta||'No',optionsList:['No','Sí']})}${numberField('Margen de ganancia deseado (%)','targetMarginPct',{value:draft?.targetMarginPct??35,min:0,max:94,step:1,required:true})}${numberField('Horas disponibles por día','hoursPerDay',{value:draft?.hoursPerDay||readPrintHours(),min:1,step:.5,max:24,required:true})}${field('Fecha de la cotización','quoteDate','date',{value:draft?.quoteDate||today(),required:true})}${field('Fecha de entrega (editable)','quoteDelivery','date',{value:draft?.delivery||'',hint:'Opcional. Si la dejas vacía, se utilizará una fecha orientativa calculada.'})}<section class="quote-footer-editor full" id="quoteFooterEditor">
+  <h3>Personalizar imagen de cotización</h3>
+  <p>Puedes editar estos mensajes. La imagen se actualizará al recalcular, antes de descargarla o compartirla.</p>
+  ${field('Mensaje de agradecimiento','quoteThanks','text',{value:draft?.thanksText||DEFAULT_QUOTE_THANKS,full:true,required:true})}
+  ${field('Condición de pago / abono','quotePayment','textarea',{value:draft?.paymentText||DEFAULT_QUOTE_PAYMENT,full:true,required:true})}
+ </section>${field('Observaciones para el cliente','quoteNotes','textarea',{value:draft?.notes||'',full:true,placeholder:'Ej. Nombre personalizado o condiciones de entrega'})}<div class="full quote-result" id="quoteResult"><p>Calcula los valores para generar la imagen del cliente.</p></div><div class="quote-draft-toolbar full">
  <button type="button" class="button primary" id="saveQuoteDraft">Guardar borrador</button>
  <button type="button" class="button light" id="saveQuoteSent">Guardar como enviada</button>
  <a href="#cotizaciones" class="button light" id="viewAllQuotes">Ver mis cotizaciones</a>
@@ -868,7 +874,8 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
  if(kind==='quote'){
   const f=$('#recordForm');
   f.elements.baseCode?.addEventListener('change',()=>{variantSelectForForm(f);quotePreview()});
-  f.querySelectorAll('select,input').forEach(el=>el.addEventListener('change',quotePreview));
+  f.querySelectorAll('select,input,textarea').forEach(el=>el.addEventListener('change',quotePreview));
+  f.querySelectorAll('[name=quoteThanks],[name=quotePayment],[name=quoteNotes]').forEach(el=>el.addEventListener('input',quotePreview));
   f.elements.quotePhotoQty?.addEventListener('input',quotePreview);
   quotePreview();
   if(context.draft){
@@ -889,6 +896,10 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
    f.elements.quotePhotoQty.value=saved.photoUnits||0;
    f.elements.packCode.value=saved.packCode||'';
    f.elements.packQty.value=saved.packQty||0;
+   f.elements.quoteDate.value=saved.quoteDate||today();
+   f.elements.quoteDelivery.value=saved.delivery||'';
+   f.elements.quoteThanks.value=saved.thanksText||DEFAULT_QUOTE_THANKS;
+   f.elements.quotePayment.value=saved.paymentText||DEFAULT_QUOTE_PAYMENT;
    quotePreview();
    f.dataset.quotedTotal=saved.total==null?'':String(saved.total);
   }
@@ -1113,9 +1124,12 @@ async function calculateQuote(form){
    quote:q,customer:val('quoteClient'),phone:val('quotePhone'),colors,
    photoUnits,photoLabel:extra?.label||'Fotografía impresa',
    photoUnitPrice:Number(extra?.pricePerSelection||0),notes:val('quoteNotes'),
-   delivery:q.work?.estimatedDelivery||''
+   date:val('quoteDate')||today(),
+   delivery:val('quoteDelivery')||q.work?.estimatedDelivery||'',deliveryManual:!!val('quoteDelivery'),
+   thanksText:val('quoteThanks'),paymentText:val('quotePayment')
   });
   const clientPrice=clp(data.total);
+  const requestedDelivery=val('quoteDelivery')||q.work?.estimatedDelivery||'';
   form.dataset.quotedTotal=String(data.total);
   // Guardado automático al calcular; no genera ventas ni reserva materiales.
   try{
@@ -1141,19 +1155,24 @@ async function calculateQuote(form){
     </div></details>
    ${missingPaper?'<p class="helper-warning">Falta papel fotográfico disponible para la cantidad indicada. Confirma antes de aceptar el pedido.</p>':''}
    ${q.materials.some(x=>x.missing>0)?'<p class="helper-warning">Falta filamento para completar esta cotización.</p>':''}
-   <div class="quote-delivery">${icon('calendar')}<div><strong>Entrega orientativa: ${esc(dateDisplay(q.work.estimatedDelivery))}</strong><small>Sujeta a confirmación de materiales y producción.</small></div></div>
+   <div class="quote-delivery">${icon('calendar')}<div><strong>${val('quoteDelivery')?'Fecha de entrega propuesta':'Entrega orientativa'}: ${esc(dateDisplay(requestedDelivery))}</strong><small>La fecha se puede ajustar desde el formulario antes de descargar la imagen.</small></div></div>
    <div class="quote-image-panel"><h3>Así la recibirá el cliente</h3>
      <p>Incluye los datos del cliente, el detalle y el total, pero nunca tus costos internos.</p>
      <img src="${imgSrc}" alt="Vista previa de cotización ImpresionArt3D" id="quoteCardPreview" class="quote-share-image" loading="lazy">
    </div>
    <div class="quote-buttons quote-share-actions">
     <button type="button" class="button light" id="previewQuoteImage">Ver imagen completa</button>
+    <button type="button" class="button light" id="editQuoteImage">Editar imagen</button>
     <button type="button" class="button primary" id="downloadQuoteImage" disabled aria-busy="true">Preparando PNG…</button>
     <button type="button" class="button primary" id="shareQuoteImage" disabled>Preparando imagen…</button>
     <button type="button" class="button light" id="copyQuote">Copiar texto</button>
     <button type="button" class="button" id="quoteOrder">Aceptar y crear pedido</button>
    </div><p id="quoteImageStatus" class="subtle-note" role="status">Preparando tu imagen PNG para descargar y compartir…</p><p class="subtle-note">La cotización es referencial y no reserva stock hasta guardar el pedido.</p>`;
   $('#useGuidePrice')?.addEventListener('click',()=>{form.elements.price.value=q.pricing.recommendedUnit;calculateQuote(form)});
+  $('#editQuoteImage')?.addEventListener('click',()=>{
+   const section=$('#quoteFooterEditor');section?.scrollIntoView({behavior:'smooth',block:'center'});
+   form.elements.quoteThanks?.focus({preventScroll:true});
+  });
   $('#previewQuoteImage')?.addEventListener('click',()=>{
    const image=$('#quoteCardPreview');if(!image)return;
    image.classList.toggle('quote-preview-expanded');
