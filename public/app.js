@@ -1125,7 +1125,7 @@ async function calculateQuote(form){
    photoUnits,photoLabel:extra?.label||'Fotografía impresa',
    photoUnitPrice:Number(extra?.pricePerSelection||0),notes:val('quoteNotes'),
    date:val('quoteDate')||today(),
-   delivery:val('quoteDelivery')||q.work?.estimatedDelivery||'',
+   delivery:val('quoteDelivery')||q.work?.estimatedDelivery||'',deliveryManual:!!val('quoteDelivery'),
    thanksText:val('quoteThanks'),paymentText:val('quotePayment')
   });
   const clientPrice=clp(data.total);
