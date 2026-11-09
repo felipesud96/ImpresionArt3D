@@ -7,7 +7,7 @@ const crop=(value,length=50)=>{const s=String(value||'').trim();return s.length>
 const line=(x,y,value,opts='')=>'<text x="'+x+'" y="'+y+'" '+opts+'>'+quoteEscape(value)+'</text>';
 export function quotationData({quote,customer='',phone='',colors=[],photoUnits=0,photoLabel='Fotografía impresa',photoUnitPrice=0,notes='',date=new Date(),delivery=''}={}){
  if(!quote?.product||!Number.isFinite(Number(quote.gross)))throw new Error('Calcula primero una cotización válida.');
- const count=Math.max(0,Number(photoUnits)||0);
+ const count=Number(photoUnits??0);
  const quantity=Number(quote.quantity)||0;
  if(!Number.isSafeInteger(count)||count>quantity)throw new Error('La cantidad con foto debe estar entre 0 y las unidades cotizadas.');
  const price=Number(photoUnitPrice)||0;
