@@ -918,10 +918,40 @@ async function activateExtras(){if(state.features?.extraStorage){toast('Ya está
 function exportBackup(){if(!state)return;const safe={exportedAt:new Date().toISOString(),app:'ImpresionArt3D · PiVe',data:state};const file=new Blob([JSON.stringify(safe,null,2)],{type:'application/json'});const href=URL.createObjectURL(file),a=document.createElement('a');a.href=href;a.download='PiVe_respaldo_'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),2000);toast('Respaldo descargado. Guárdalo de forma privada.')}
 async function logoutApp(){if(!confirm('¿Cerrar sesión en ImpresionArt3D?'))return;try{await api('/api/logout',{method:'POST'})}catch{}location.reload()}
 function purchasePreview(){const f=$('#recordForm');if(!f)return;const filament=f.elements.category?.value==='Filamento';['color','gramsPerRoll'].forEach(name=>{const el=f.elements[name];if(el){el.parentElement.style.display=filament?'':'none';el.required=filament;}});const section=f.querySelector('.filament-tone-editor');if(section)section.hidden=!filament;const picker=f.elements.colorHex;if(picker)picker.disabled=!filament;}
-function quotePreview(){const f=$('#recordForm');if(!f)return;const p=state.products.find(x=>x.code===f.elements.code.value);if(!p)return;const changed=f.dataset.previewCode!==p.code;f.dataset.previewCode=p.code;
- if(changed)f.elements.price.value=p.price||0;
- for(let j=0;j<3;j++){const el=f.elements['color'+(j+1)];if(el){el.parentElement.style.display=p.colors[j]?.grams>0?'':'none';if(changed)el.value=p.colors[j]?.color||'';el.disabled=p.variantMode==='FIJA';}}
- const out=$('#quoteResult');if(out&&changed)out.innerHTML='<p>Elige la cantidad y presiona «Calcular cotización».</p>';
+function quotePreview(){
+ const form=$('#recordForm');if(!form||form.dataset.kind!=='quote')return;
+ const product=state.products.find(x=>x.code===form.elements.code.value);if(!product)return;
+ const changed=form.dataset.previewCode!==product.code;form.dataset.previewCode=product.code;
+ if(changed)form.elements.price.value=product.price||0;
+ for(let i=0;i<3;i++){
+  const el=form.elements['color'+(i+1)];
+  if(!el)continue;
+  el.parentElement.style.display=product.colors[i]?.grams>0?'':'none';
+  if(changed)el.value=product.colors[i]?.color||'';
+  el.disabled=product.variantMode==='FIJA';
+ }
+ const extra=optionalSupplyFor(product,state.products);
+ const box=$('#quotePhotoBox');if(box)box.hidden=!extra;
+ if(changed){
+  form.querySelector('[name=quotePhotoMode][value=no]').checked=true;
+  form.elements.quotePhotoQty.value='0';
+ }
+ const yes=!!extra&&form.querySelector('[name=quotePhotoMode]:checked')?.value==='yes';
+ const detail=$('#quotePhotoExtra');if(detail)detail.hidden=!yes;
+ const max=Math.max(1,Number(form.elements.quantity?.value)||1),count=form.elements.quotePhotoQty;
+ count.max=String(max);
+ if(!yes)count.value='0';
+ else if(!Number(count.value)||Number(count.value)<1)count.value='1';
+ else if(Number(count.value)>max)count.value=String(max);
+ const summary=$('#quotePhotoAmount');
+ if(summary)summary.textContent=count.value+' con foto · adicional '+clp(Number(count.value)*Number(extra?.pricePerSelection||0));
+ const help=$('#quotePhotoHint');
+ if(help)help.textContent=yes?'Se descontará el insumo correspondiente al registrar el pedido.':'Sin fotografía impresa: adicional $0 y sin consumo de papel.';
+ const target=$('#quoteResult');
+ if(target?.dataset.generated==='yes'){
+  target.dataset.generated='';
+  target.innerHTML='<p>Cambiaste los detalles. Vuelve a calcular para actualizar la cotización y su imagen.</p>';
+ }
 }
 async function calculateQuote(f){const fd=new FormData(f),val=x=>String(fd.get(x)||''),num=x=>Number(fd.get(x)||0);const target=$('#quoteResult');target.innerHTML='<p>Calculando precio y disponibilidad…</p>';
  try{const q=await api('/api/quote',{method:'POST',data:{code:val('code'),quantity:num('quantity'),price:num('price'),boleta:val('boleta'),hoursPerDay:num('hoursPerDay'),targetMargin:num('targetMarginPct')/100,colors:[val('color1'),val('color2'),val('color3')],packaging:val('packCode')&&num('packQty')?[{code:val('packCode'),quantity:num('packQty')}]:[]}});lastQuote=q;
