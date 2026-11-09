@@ -116,6 +116,8 @@ export function bindMultiOrderForm(form,state,preset={},h){
  const getProduct=row=>all.find(p=>p.code===row.querySelector('[data-role=code]')?.value);
  const recipe=p=>(p?.colors||[]).filter(c=>num(c.grams)>0);
  const extraFor=row=>optionalSupplyFor(getProduct(row),state.products);
+ const photoCandidate=product=>/porta[ -]?foto|porta[ -]?retrato|marco[ -]?foto|marco[ -]?retrato/i.test(String(product?.name||'')+' '+String(product?.category||''));
+ const photoVisibility=product=>Boolean(optionalSupplyFor(product,state.products)||photoCandidate(product));
  const extraForByProduct=p=>optionalSupplyFor(p,state.products);
  const customizationFor=row=>{
   const source=getProduct(row);
@@ -174,13 +176,23 @@ export function bindMultiOrderForm(form,state,preset={},h){
   row.querySelector('.multi-order-reference').textContent='Precio de Catálogo: '+clp(p.price)+' por unidad · '+amount(p.grams)+' g/un.';
   row.querySelector('.multi-color-entries').innerHTML='';
   const section=row.querySelector('.order-optional-supply');
-  section.hidden=!opt;
+  const candidate=photoVisibility(p);
+  section.hidden=!candidate;
+  section.classList.toggle('photo-unconfigured',candidate&&!opt);
+  const photoHint=row.querySelector('.order-photo-unconfigured');
+  if(photoHint)photoHint.hidden=!!opt;
+  const yesChoice=row.querySelector('[data-role=photo-choice][value=yes]');
+  yesChoice.disabled=!opt;
   if(opt){
    const material=state.packaging?.items?.find(x=>x.code===opt.code);
    row.querySelector('.order-optional-name').textContent=/foto|fotograf/i.test(opt.label)?'¿Incluye fotografía impresa?':'¿Incluye '+opt.label+'?';
    row.querySelector('.order-optional-description').textContent=
-    'Agrega '+clp(opt.pricePerSelection)+' por unidad y consume '+amount(opt.unitsPerSelection)+
-    ' unidad(es) de '+(material?.name||'insumo')+'. Selecciona Sí para añadirlo.';
+    'Con foto: +'+clp(opt.pricePerSelection)+' por unidad con fotografía. Consume '+amount(opt.unitsPerSelection)+
+    ' unidad(es) de '+(material?.name||'insumo')+'.';
+  }else if(candidate){
+   row.querySelector('.order-optional-name').textContent='¿Incluye fotografía impresa?';
+   row.querySelector('.order-optional-description').textContent=
+    'Puedes ofrecer este portafotos con foto, pero falta definir el papel y el precio adicional en el Catálogo.';
   }
   row.querySelector('[data-role=addon-qty]').value=0;
   row.querySelector('[data-role=photo-choice][value=no]').checked=true;
@@ -308,10 +320,13 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const formatted=lines.reduce((sum,l)=>sum+l.quantity,0);
   const totalGrams=[...grams.values()].reduce((sum,v)=>sum+v,0);
   const node=form.querySelector('#multiOrderSummary');
-  const photoSummary=lines.filter(x=>x.product&&extraForByProduct(x.product)).map(x=>{
+  const photoSummary=lines.filter(x=>x.product).map(x=>{
    const option=extraForByProduct(x.product);
-   return '<div class="order-photo-summary-row"><strong>'+esc(x.product.name||x.product.code)+'</strong><span>'+
-    (x.extras.units?option.label+': Sí · '+x.extras.units+' un. · '+clp(x.extras.surcharge):option.label+': No')+'</span></div>';
+   const label=option?.label||'Fotografía impresa';
+   const message=option
+    ?(x.extras.units?label+': Sí · '+x.extras.units+' un. · '+clp(x.extras.surcharge):label+': No')
+    :(photoCandidate(x.product)?'Foto: pendiente de configurar en Catálogo':'Sin adicional configurado');
+   return '<div class="order-photo-summary-row"><strong>'+esc(x.product.name||x.product.code)+' · '+amount(x.quantity)+' un.</strong><span>'+esc(message)+'</span></div>';
   }).join('');
   const quick=form.querySelector('#multiOrderQuickSummary');
   if(quick)quick.innerHTML='<div class="order-quick-top"><span>Resumen del pedido</span><strong>'+clp(total.gross)+'</strong></div>'+
@@ -368,6 +383,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="no" checked><span>Sin foto</span></label>'+
    '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="yes"><span>Con foto impresa</span></label></div>'+
    '<p class="order-photo-status" aria-live="polite">Sin fotografía impresa · sin costo adicional</p>'+
+   '<div class="order-photo-unconfigured" hidden><strong>Primero configura la foto en el Catálogo</strong><p>Selecciona el papel fotográfico y define cuánto cobrar por fotografía. Así el pedido podrá descontar el insumo automáticamente.</p><button type="button" class="button small light" data-configure-photo>Configurar fotografía de este producto</button></div>'+
    '<div class="order-addon-same" hidden><label class="field"><span>Unidades con foto</span>'+
    '<input type="number" data-role="addon-qty" min="0" step="1" value="0"></label></div>'+
    '<p class="order-addon-mixed" hidden>En cada fila de color, indica cuántas unidades llevarán foto impresa.</p></section>'+'<section class="order-customization-section" hidden><h5>Personalización del cliente</h5><p class="order-small-help">Estos datos quedarán guardados en este artículo del pedido.</p><div class="order-customization-fields"></div></section>';
