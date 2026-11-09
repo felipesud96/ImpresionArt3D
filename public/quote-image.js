@@ -74,6 +74,8 @@ export function quoteSvg(data){
    ${line(165,675+i*63,label+':','fill="'+dark+'" font-family="Georgia,serif" font-size="27" font-weight="bold"')}
    ${line(910,675+i*63,value,'text-anchor="end" fill="'+dark+'" font-family="sans-serif" font-size="27"')}
   </g>`).join('')}
+ ${q.notes?line(165,1036,'Observaciones: '+crop(q.notes,69),'fill="'+muted+'" font-family="sans-serif" font-size="19"'):''}
+ ${q.delivery?line(165,1063,'Entrega orientativa: '+crop(q.delivery,35),'fill="'+muted+'" font-family="sans-serif" font-size="19"'):''}
  <rect x="192" y="1111" width="696" height="99" rx="49" fill="url(#pill)"/>
  ${line(540,1178,'TOTAL: '+quoteClp(q.total),'text-anchor="middle" fill="'+dark+'" font-family="Georgia,serif" font-size="57" font-weight="bold"')}
  ${line(540,1246,'Gracias por cotizar con nosotros','text-anchor="middle" fill="'+dark+'" font-family="cursive,Georgia,serif" font-size="35" font-style="italic"')}
