@@ -16,8 +16,8 @@ test('La condición de pago es amable y está integrada al pie de la imagen',()=
  assert.match(svg,/Puedes confirmar tu pedido con un abono o con el pago total/);
  assert.match(svg,/Gracias por cotizar con nosotros/);
  assert.match(svg,/TOTAL: \$17\.500/);
- assert.match(svg,/Valores en CLP/);
- assert.match(svg,/font-size="21"/);
+ assert.doesNotMatch(svg,/Valores en CLP/);
+ assert.match(svg,/font-size="30"/);
 });
 test('PNG se prepara desde la misma imagen SVG que ve el cliente',async()=>{
  const calls=[];
