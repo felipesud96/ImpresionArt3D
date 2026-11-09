@@ -28,7 +28,9 @@ export function quoteDraftValidate(input,{now=new Date().toISOString(),id=''}={}
   packQty:Math.max(0,Number(input.packQty)||0),
   targetMarginPct:Math.max(0,Math.min(94,Number(input.targetMarginPct)||35)),
   hoursPerDay:Math.max(.5,Math.min(24,Number(input.hoursPerDay)||10)),
-  notes:text('notes',1000),delivery:text('delivery',80),
+  notes:text('notes',1000),delivery:text('delivery',80),quoteDate:text('quoteDate',10),
+  thanksText:text('thanksText',90)||'Gracias por cotizar con nosotros',
+  paymentText:text('paymentText',160)||'Puedes confirmar tu pedido con abono o con el pago total.',
   total,status,createdAt:String(input.createdAt||now),updatedAt:now,
   acceptedOrderRow:Number.isSafeInteger(Number(input.acceptedOrderRow))&&Number(input.acceptedOrderRow)>0?Number(input.acceptedOrderRow):null
  };
