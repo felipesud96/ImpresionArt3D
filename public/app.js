@@ -7,6 +7,8 @@ import {taskCenterMarkup,orderListTable,filamentListTable,purchaseListTable,clie
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {saveAndRefresh} from './save-flow.js';
+import {quotationData,quoteSvg,downloadQuotePng,shareQuotePng} from './quote-image.js';
+import {optionalSupplyFor} from './optional-supply.js';
 import {compactCatalog,productDetail} from './catalog.js';
 import {orderGroupingToolbar,groupedOrderCard} from './order-group-cards.js';
 import {sizeGroupWizardMarkup,bindSizeGroupWizard,readSizeGroupWizard} from './size-group-wizard.js';
@@ -512,7 +514,18 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
  if(kind==='client-detail')return {title:'Ficha del cliente · '+esc(context.name||''),hint:'Historial de pedidos, pagos y acciones rápidas.',form:clientDetailMarkup(state,context.name||'',viewHelpers())};
  if(kind==='catalog-detail'){const p=state.products.find(x=>x.code===context.code&&!x.isVariant);return {title:esc(p?.name||'Producto'),hint:'Información, variantes y clasificación de este producto.',form:productDetail(state,context.code,{esc,clp,amount,icon,favorites:[...favoriteCodes]})};}
  if(kind==='quote'){
-  const p=state.products.find(p=>p.code===context.code&&p.active!==false)||state.products.find(p=>p.active!==false);return {title:'Cotizar una impresión',hint:'Precio, 3 colores, stock y fecha orientativa de entrega.',form:`${field('Producto','baseCode','select',{optionsList:baseProducts().map(p=>({value:p.code,label:p.name})),value:p?.baseCode||p?.code||'',required:true,full:true})}${field('Variante / receta','code','select',{optionsList:variantOptions(p?.baseCode||p?.code),value:p?.code||'',required:true,full:true})}${numberField('Cantidad','quantity',{value:1,min:1,step:1,required:true})}${numberField('Precio unitario ($)','price',{value:p?.price||0,min:1,step:1,required:true})}${field('Color 1','color1','select',{optionsList:colors,value:p?.colors?.[0]?.color||''})}${field('Color 2','color2','select',{optionsList:colors,value:p?.colors?.[1]?.color||''})}${field('Color 3','color3','select',{optionsList:colors,value:p?.colors?.[2]?.color||''})}${field('Empaque (opcional)','packCode','select',{optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'}))})}${numberField('Unidades de empaque para toda la cotización','packQty',{value:0,min:0,step:1})}${field('¿Venta con boleta?','boleta','select',{value:'No',optionsList:['No','Sí']})}${numberField('Margen de ganancia deseado (%)','targetMarginPct',{value:35,min:0,max:94,step:1,required:true})}${numberField('Horas disponibles por día','hoursPerDay',{value:readPrintHours(),min:1,step:.5,max:24,required:true})}<div class="full quote-result" id="quoteResult"><p>Selecciona el producto y presiona Calcular cotización.</p></div>${submitFooter('Calcular cotización')}`};
+  const p=state.products.find(p=>p.code===context.code&&p.active!==false)||state.products.find(p=>p.active!==false);return {title:'Cotización para tu cliente',hint:'Genera una cotización y una imagen cálida para enviar por WhatsApp.',form:`<div class="quote-welcome full"><strong>Una cotización hecha con cariño</strong><span>Revisa los valores y descarga la imagen para el cliente.</span></div>${field('Nombre del cliente','quoteClient','text',{full:true,placeholder:'Ej. María González'})}${field('WhatsApp del cliente (opcional)','quotePhone','tel',{placeholder:'56912345678'})}${field('Producto','baseCode','select',{optionsList:baseProducts().map(p=>({value:p.code,label:p.name})),value:p?.baseCode||p?.code||'',required:true,full:true})}${field('Variante / receta','code','select',{optionsList:variantOptions(p?.baseCode||p?.code),value:p?.code||'',required:true,full:true})}${numberField('Cantidad','quantity',{value:1,min:1,step:1,required:true})}${numberField('Precio unitario ($)','price',{value:p?.price||0,min:1,step:1,required:true})}${field('Color 1','color1','select',{optionsList:colors,value:p?.colors?.[0]?.color||''})}${field('Color 2','color2','select',{optionsList:colors,value:p?.colors?.[1]?.color||''})}${field('Color 3','color3','select',{optionsList:colors,value:p?.colors?.[2]?.color||''})}<section class="quote-photo-box full" id="quotePhotoBox" hidden>
+  <div class="quote-photo-heading"><span aria-hidden="true">▧</span><div><h3>¿Incluye fotografía impresa?</h3><p>Selecciona lo que solicitó el cliente.</p></div></div>
+  <div class="quote-photo-radio" role="group" aria-label="Fotografía impresa">
+   <label><input name="quotePhotoMode" type="radio" value="no" checked><span>Sin foto</span></label>
+   <label><input name="quotePhotoMode" type="radio" value="yes"><span>Con foto impresa</span></label>
+  </div>
+  <div class="quote-photo-extra" id="quotePhotoExtra" hidden>
+   ${numberField('Unidades con fotografía','quotePhotoQty',{value:0,min:0,step:1})}
+   <div class="quote-photo-amount" id="quotePhotoAmount">Adicional: $0</div>
+  </div>
+  <p class="quote-photo-hint" id="quotePhotoHint">Sin foto: no se cobra ni consume papel fotográfico.</p>
+ </section>${field('Empaque (opcional)','packCode','select',{optionsList:(state.packaging?.items||[]).filter(x=>x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'}))})}${numberField('Unidades de empaque para toda la cotización','packQty',{value:0,min:0,step:1})}${field('¿Venta con boleta?','boleta','select',{value:'No',optionsList:['No','Sí']})}${numberField('Margen de ganancia deseado (%)','targetMarginPct',{value:35,min:0,max:94,step:1,required:true})}${numberField('Horas disponibles por día','hoursPerDay',{value:readPrintHours(),min:1,step:.5,max:24,required:true})}${field('Observaciones para el cliente','quoteNotes','textarea',{full:true,placeholder:'Ej. Nombre personalizado o condiciones de entrega'})}<div class="full quote-result" id="quoteResult"><p>Calcula los valores para generar la imagen del cliente.</p></div>${submitFooter('Calcular cotización')}`};
  }
 
  if(kind==='order-note'){
@@ -714,7 +727,7 @@ function enhanceProductEditor(form){
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
  const footer=grid.querySelector('.form-foot');if(footer)grid.append(footer);
 }
-function openModal(kind,context={}){const conf=contentModal(kind,context);$('#modalRoot').innerHTML=`<div class="modal-overlay" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':(kind==='order-multi'||kind==='order-edit')?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':kind==='filament-color'?'filament-editor-modal':kind==='purchase'?'filament-purchase-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button class="close" data-modal-close aria-label="Cerrar">${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
+function openModal(kind,context={}){const conf=contentModal(kind,context);$('#modalRoot').innerHTML=`<div class="modal-overlay" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':(kind==='order-multi'||kind==='order-edit')?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':kind==='filament-color'?'filament-editor-modal':kind==='purchase'?'filament-purchase-modal':kind==='quote'?'warm-quote-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button class="close" data-modal-close aria-label="Cerrar">${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
  if(kind==='client-detail'){
    $('#recordForm').addEventListener('submit',e=>e.preventDefault());
    $('#modalRoot').querySelectorAll('[data-detail-action]').forEach(btn=>btn.addEventListener('click',()=>{closeModal();action(btn.dataset.detailAction,btn.dataset)}));
@@ -745,7 +758,13 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);$('#mo
   if(order)bindOrderPricingForm($('#recordForm'),order,{clp,ivaRate:state.settings?.iva||.19});
  }
  if(kind==='order'){enhanceOrderWizard($('#recordForm'),{state,quotePreset,clp,amount,esc,percentage,field,numberField,openModal,variantSelectForForm});const f=$('#recordForm');f.elements.baseCode?.addEventListener('change',()=>{variantSelectForForm(f);orderPreview()});f.querySelectorAll('select,input').forEach(el=>{el.addEventListener('change',orderPreview);el.addEventListener('input',()=>{orderPreview();saveOrderDraft(f)})});orderPreview();}
- if(kind==='quote'){const f=$('#recordForm');f.elements.baseCode?.addEventListener('change',()=>{variantSelectForForm(f);quotePreview()});f.querySelectorAll('select,input').forEach(el=>el.addEventListener('change',quotePreview));quotePreview();}
+ if(kind==='quote'){
+  const f=$('#recordForm');
+  f.elements.baseCode?.addEventListener('change',()=>{variantSelectForForm(f);quotePreview()});
+  f.querySelectorAll('select,input').forEach(el=>el.addEventListener('change',quotePreview));
+  f.elements.quotePhotoQty?.addEventListener('input',quotePreview);
+  quotePreview();
+ }
  if(kind==='purchase'){$('#recordForm').elements.category.addEventListener('change',purchasePreview);bindFilamentTonePicker($('#recordForm'),state.inventory,esc);purchasePreview();}
  if(kind==='filament-color')bindFilamentTonePicker($('#recordForm'),state.inventory,esc);
  if(kind==='purchase-packaging-link'){
@@ -899,24 +918,135 @@ async function activateExtras(){if(state.features?.extraStorage){toast('Ya está
 function exportBackup(){if(!state)return;const safe={exportedAt:new Date().toISOString(),app:'ImpresionArt3D · PiVe',data:state};const file=new Blob([JSON.stringify(safe,null,2)],{type:'application/json'});const href=URL.createObjectURL(file),a=document.createElement('a');a.href=href;a.download='PiVe_respaldo_'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),2000);toast('Respaldo descargado. Guárdalo de forma privada.')}
 async function logoutApp(){if(!confirm('¿Cerrar sesión en ImpresionArt3D?'))return;try{await api('/api/logout',{method:'POST'})}catch{}location.reload()}
 function purchasePreview(){const f=$('#recordForm');if(!f)return;const filament=f.elements.category?.value==='Filamento';['color','gramsPerRoll'].forEach(name=>{const el=f.elements[name];if(el){el.parentElement.style.display=filament?'':'none';el.required=filament;}});const section=f.querySelector('.filament-tone-editor');if(section)section.hidden=!filament;const picker=f.elements.colorHex;if(picker)picker.disabled=!filament;}
-function quotePreview(){const f=$('#recordForm');if(!f)return;const p=state.products.find(x=>x.code===f.elements.code.value);if(!p)return;const changed=f.dataset.previewCode!==p.code;f.dataset.previewCode=p.code;
- if(changed)f.elements.price.value=p.price||0;
- for(let j=0;j<3;j++){const el=f.elements['color'+(j+1)];if(el){el.parentElement.style.display=p.colors[j]?.grams>0?'':'none';if(changed)el.value=p.colors[j]?.color||'';el.disabled=p.variantMode==='FIJA';}}
- const out=$('#quoteResult');if(out&&changed)out.innerHTML='<p>Elige la cantidad y presiona «Calcular cotización».</p>';
+function quotePreview(){
+ const form=$('#recordForm');if(!form||form.dataset.kind!=='quote')return;
+ const product=state.products.find(x=>x.code===form.elements.code.value);if(!product)return;
+ const changed=form.dataset.previewCode!==product.code;form.dataset.previewCode=product.code;
+ if(changed)form.elements.price.value=product.price||0;
+ for(let i=0;i<3;i++){
+  const el=form.elements['color'+(i+1)];
+  if(!el)continue;
+  el.parentElement.style.display=product.colors[i]?.grams>0?'':'none';
+  if(changed)el.value=product.colors[i]?.color||'';
+  el.disabled=product.variantMode==='FIJA';
+ }
+ const extra=optionalSupplyFor(product,state.products);
+ const box=$('#quotePhotoBox');if(box)box.hidden=!extra;
+ if(changed){
+  form.querySelector('[name=quotePhotoMode][value=no]').checked=true;
+  form.elements.quotePhotoQty.value='0';
+ }
+ const yes=!!extra&&form.querySelector('[name=quotePhotoMode]:checked')?.value==='yes';
+ const detail=$('#quotePhotoExtra');if(detail)detail.hidden=!yes;
+ const max=Math.max(1,Number(form.elements.quantity?.value)||1),count=form.elements.quotePhotoQty;
+ count.max=String(max);
+ if(!yes)count.value='0';
+ else if(!Number(count.value)||Number(count.value)<1)count.value='1';
+ else if(Number(count.value)>max)count.value=String(max);
+ const summary=$('#quotePhotoAmount');
+ if(summary)summary.textContent=count.value+' con foto · adicional '+clp(Number(count.value)*Number(extra?.pricePerSelection||0));
+ const help=$('#quotePhotoHint');
+ if(help)help.textContent=yes?'Se descontará el insumo correspondiente al registrar el pedido.':'Sin fotografía impresa: adicional $0 y sin consumo de papel.';
+ const target=$('#quoteResult');
+ if(target?.dataset.generated==='yes'){
+  target.dataset.generated='';
+  target.innerHTML='<p>Cambiaste los detalles. Vuelve a calcular para actualizar la cotización y su imagen.</p>';
+ }
 }
-async function calculateQuote(f){const fd=new FormData(f),val=x=>String(fd.get(x)||''),num=x=>Number(fd.get(x)||0);const target=$('#quoteResult');target.innerHTML='<p>Calculando precio y disponibilidad…</p>';
- try{const q=await api('/api/quote',{method:'POST',data:{code:val('code'),quantity:num('quantity'),price:num('price'),boleta:val('boleta'),hoursPerDay:num('hoursPerDay'),targetMargin:num('targetMarginPct')/100,colors:[val('color1'),val('color2'),val('color3')],packaging:val('packCode')&&num('packQty')?[{code:val('packCode'),quantity:num('packQty')}]:[]}});lastQuote=q;
+async function calculateQuote(form){
+ const fd=new FormData(form),val=k=>String(fd.get(k)||''),num=k=>Number(fd.get(k)||0);
+ const target=$('#quoteResult');target.dataset.generated='';
+ target.innerHTML='<p>Calculando valores y preparando imagen…</p>';
+ try{
+  const product=state.products.find(p=>p.code===val('code'));
+  const extra=optionalSupplyFor(product,state.products);
+  const withPhoto=!!extra&&val('quotePhotoMode')==='yes';
+  const photoUnits=withPhoto?num('quotePhotoQty'):0;
+  if(!Number.isSafeInteger(photoUnits)||photoUnits<0||photoUnits>num('quantity')||(withPhoto&&photoUnits<1))
+   throw new Error('Si seleccionas Con foto, indica entre 1 y el total de unidades.');
+  const q=await api('/api/quote',{method:'POST',data:{
+   code:val('code'),quantity:num('quantity'),price:num('price'),
+   boleta:val('boleta'),hoursPerDay:num('hoursPerDay'),
+   targetMargin:num('targetMarginPct')/100,
+   colors:[val('color1'),val('color2'),val('color3')],
+   packaging:val('packCode')&&num('packQty')?[{code:val('packCode'),quantity:num('packQty')}]:[]
+  }});
+  lastQuote=q;
   try{localStorage.setItem('pive_hpd',String(q.hoursPerDay))}catch{}
-  const lines=q.materials.map(o=>`<div class="quote-line">${dot(o.color)} ${esc(o.color)} · ${amount(o.grams)} g <strong>${clp(o.cost)}</strong>${o.missing>0?`<small class="neg">Faltan ${amount(o.missing)} g</small>`:''}</div>`).join('');
-  target.innerHTML=`<div class="quote-top"><small>Precio total a cobrar</small><strong>${clp(q.gross)}</strong><span>Ganancia estimada ${clp(q.profit)} · ${percentage(q.margin)} margen</span></div>
-  <div class="quote-lines">${q.pricing?`<div class="quote-price-guidance"><strong>Precio de equilibrio: ${clp(q.pricing.breakEvenUnit)} por unidad</strong><strong>Precio con ${percentage(q.pricing.marginTarget)} de margen: ${clp(q.pricing.recommendedUnit)} por unidad</strong><small>Referencial, sin gastos fijos que no estén asignados.</small><button type="button" class="button small" id="useGuidePrice">Usar precio sugerido</button></div>`:''}${lines}${q.packaging?.length?`<div class="quote-line">Empaque: ${q.packaging.map(x=>esc(x.name)+' ×'+x.quantity).join(', ')} <strong>${clp(q.packagingCost)}</strong></div>`:''}<div class="quote-line">${state?.dataBackend==='postgres'?'Electricidad de impresión':'Otros costos de producción'} <strong>${clp(q.otherCost)}</strong></div><div class="quote-line">IVA de la venta <strong>${clp(q.vat)}</strong></div><div class="quote-line bold">Costo total <strong>${clp(q.cost)}</strong></div><div class="quote-line">Diezmo estimado sobre ganancia <strong>${clp(q.tithe)}</strong></div></div>
-  <div class="quote-delivery">${icon('calendar')} <div><strong>Entrega orientativa: ${esc(dateDisplay(q.work.estimatedDelivery))}</strong><small>${amount(q.work.queueHours)} horas en cola + ${amount(q.work.orderHours)} h de este pedido, a ${amount(q.hoursPerDay)} h/día y un día de margen.</small></div></div>
-  ${q.materials.some(x=>x.missing>0)?'<p class="helper-warning">Falta material para completar esta cotización.</p>':''}
-  <div class="quote-buttons"><button class="button light" type="button" id="copyQuote">Copiar resumen</button><button class="button primary" type="button" id="quoteOrder">Crear pedido</button></div><p class="subtle-note">${esc(q.note)} Si incluyes empaque en la cotización, asígnalo en la ficha del pedido después de crearlo para reservar su stock.</p>`;
-  $('#useGuidePrice')?.addEventListener('click',()=>{f.elements.price.value=q.pricing.recommendedUnit;calculateQuote(f)});
-  $('#copyQuote').addEventListener('click',async()=>{const text=`Cotización ImpresionArt3D: ${q.product.name}\n${q.quantity} unidad(es) · ${clp(q.gross)}\nFecha orientativa: ${dateDisplay(q.work.estimatedDelivery)}\nSujeto a confirmar disponibilidad.`;try{await navigator.clipboard.writeText(text);toast('Cotización copiada')}catch{toast('El navegador no permite copiar automáticamente',true)}});
-  $('#quoteOrder').addEventListener('click',()=>{quotePreset={code:q.product.code,quantity:q.quantity,unitPrice:q.unitPrice,boleta:q.boleta,colors:q.materials.map(x=>x.color),delivery:q.work.estimatedDelivery,packaging:q.packaging||[]};openModal('order')});
- }catch(e){target.innerHTML=`<div class="alert-panel">${icon('alert')} ${esc(e.message)}</div>`}
+  const colors=[val('color1'),val('color2'),val('color3')].filter((name,i)=>Number(product.colors?.[i]?.grams)>0&&name);
+  const paper=state.packaging?.items?.find(x=>x.code===extra?.code);
+  const usedPaper=photoUnits*Number(extra?.unitsPerSelection||0);
+  const missingPaper=!!photoUnits&&(!paper||paper.active===false||usedPaper>Number(paper.available??0));
+  const data=quotationData({
+   quote:q,customer:val('quoteClient'),phone:val('quotePhone'),colors,
+   photoUnits,photoLabel:extra?.label||'Fotografía impresa',
+   photoUnitPrice:Number(extra?.pricePerSelection||0),notes:val('quoteNotes'),
+   delivery:q.work?.estimatedDelivery||''
+  });
+  const clientPrice=clp(data.total);
+  const imgSrc='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(quoteSvg(data));
+  const materials=q.materials.map(x=>`<div class="quote-line">${dot(x.color)} ${esc(x.color)} · ${amount(x.grams)} g <strong>${clp(x.cost)}</strong>${x.missing>0?`<small class="neg">Faltan ${amount(x.missing)} g</small>`:''}</div>`).join('');
+  target.dataset.generated='yes';
+  target.innerHTML=`<div class="quote-top warm-quote-total"><small>Total a cobrar al cliente · CLP</small><strong>${clientPrice}</strong>
+    <span>${esc(q.product.name)} · ${q.quantity} unidad(es)${photoUnits?' · '+photoUnits+' con fotografía':''}</span></div>
+   <details class="quote-finance-details"><summary>Ver cálculo interno y disponibilidad</summary>
+    <div class="quote-lines">
+     ${q.pricing?`<div class="quote-price-guidance"><strong>Equilibrio: ${clp(q.pricing.breakEvenUnit)} por unidad</strong>
+       <strong>Precio sugerido: ${clp(q.pricing.recommendedUnit)} por unidad</strong>
+       <button class="button small" type="button" id="useGuidePrice">Usar precio sugerido</button></div>`:''}
+     ${materials}
+     <div class="quote-line">Venta base <strong>${clp(q.gross)}</strong></div>
+     <div class="quote-line">Fotografía impresa (${photoUnits}) <strong>${clp(data.surcharge)}</strong></div>
+     ${photoUnits?`<div class="quote-line">Papel fotográfico estimado <strong>${amount(usedPaper)} unidades</strong></div>`:''}
+     <div class="quote-line">Costo de producción base <strong>${clp(q.cost)}</strong></div>
+     <div class="quote-line">Ganancia estimada de la venta base <strong>${clp(q.profit)}</strong></div>
+    </div></details>
+   ${missingPaper?'<p class="helper-warning">Falta papel fotográfico disponible para la cantidad indicada. Confirma antes de aceptar el pedido.</p>':''}
+   ${q.materials.some(x=>x.missing>0)?'<p class="helper-warning">Falta filamento para completar esta cotización.</p>':''}
+   <div class="quote-delivery">${icon('calendar')}<div><strong>Entrega orientativa: ${esc(dateDisplay(q.work.estimatedDelivery))}</strong><small>Sujeta a confirmación de materiales y producción.</small></div></div>
+   <div class="quote-image-panel"><h3>Así la recibirá el cliente</h3>
+     <p>Incluye los datos del cliente, el detalle y el total, pero nunca tus costos internos.</p>
+     <img src="${imgSrc}" alt="Vista previa de cotización ImpresionArt3D" id="quoteCardPreview" class="quote-share-image" loading="lazy">
+   </div>
+   <div class="quote-buttons quote-share-actions">
+    <button type="button" class="button light" id="previewQuoteImage">Ver imagen completa</button>
+    <button type="button" class="button primary" id="downloadQuoteImage">Descargar imagen PNG</button>
+    <button type="button" class="button primary" id="shareQuoteImage">Enviar por WhatsApp</button>
+    <button type="button" class="button light" id="copyQuote">Copiar texto</button>
+    <button type="button" class="button" id="quoteOrder">Crear pedido</button>
+   </div><p class="subtle-note">La cotización es referencial y no reserva stock hasta guardar el pedido.</p>`;
+  $('#useGuidePrice')?.addEventListener('click',()=>{form.elements.price.value=q.pricing.recommendedUnit;calculateQuote(form)});
+  $('#previewQuoteImage')?.addEventListener('click',()=>{
+   const image=$('#quoteCardPreview');if(!image)return;
+   image.classList.toggle('quote-preview-expanded');
+   image.scrollIntoView({behavior:'smooth',block:'center'});
+  });
+  const message='Hola '+data.customer+', te compartimos la cotización de ImpresionArt3D. '+data.product+' · '+data.quantity+' unidad(es). Total: '+clientPrice+'. Sujeto a confirmación de disponibilidad.';
+  $('#copyQuote')?.addEventListener('click',async()=>{
+   try{await navigator.clipboard.writeText(message);toast('Resumen copiado para WhatsApp')}
+   catch{toast('No se pudo copiar el texto automáticamente.',true)}
+  });
+  $('#downloadQuoteImage')?.addEventListener('click',async()=>{
+   try{await downloadQuotePng(data);toast('Imagen PNG descargada')}
+   catch(error){toast(error.message,true)}
+  });
+  $('#shareQuoteImage')?.addEventListener('click',async()=>{
+   try{
+    if(await shareQuotePng(data)){toast('Abierto el menú para compartir imagen');return}
+    await downloadQuotePng(data);
+    const phone=String(data.phone||'').replace(/\D/g,'');
+    window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+    toast('Imagen descargada. Adjunta el PNG al mensaje de WhatsApp.');
+   }catch(error){if(error?.name!=='AbortError')toast(error.message,true)}
+  });
+  $('#quoteOrder')?.addEventListener('click',()=>{
+   quotePreset={items:[{code:q.product.code,quantity:q.quantity,unitPrice:q.unitPrice,
+     colors,addOnUnits:photoUnits}],client:val('quoteClient'),phone:val('quotePhone'),
+     boleta:q.boleta,date:today(),status:'Por hacer',
+     delivery:q.work?.estimatedDelivery||'',detail:val('quoteNotes')};
+   openModal('order-multi');
+  });
+ }catch(error){target.innerHTML=`<div class="alert-panel">${icon('alert')} ${esc(error.message)}</div>`}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
