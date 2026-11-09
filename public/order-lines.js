@@ -70,7 +70,7 @@ export function renderMultiOrderForm(state,preset={},h){
   return '<section class="order-editor-section order-products-section"><div class="order-section-heading"><span class="step-number">1</span><div><h3>Productos y colores</h3><p>'+(preset.editing?'Agrega productos, quita los que ya no quiere o ajusta las cantidades y los colores.':'Agrega los artículos y decide cuántos quieres de cada color.')+'</p></div></div>'+
   '<div id="multiOrderLines" class="multi-order-lines"></div>'+
   '<button type="button" class="button order-add-product" id="multiAddLine">+ Agregar otro producto</button>'+
-  '<p class="order-small-help">Si el cliente pide cuatro esferas, usa una sola tarjeta y reparte sus cuatro unidades entre los colores.</p></section>'+
+  '<p class="order-small-help">Si el cliente pide cuatro esferas, usa una sola tarjeta y reparte sus cuatro unidades entre los colores.</p><aside class="order-quick-summary" id="multiOrderQuickSummary" aria-live="polite"></aside></section>'+
   '<section class="order-editor-section order-customer-section"><div class="order-section-heading"><span class="step-number">2</span><div><h3>Cliente y entrega</h3><p>Una sola ficha y un solo cobro para el pedido completo.</p></div></div>'+
   '<div class="order-section-fields">'+
   f('Nombre del cliente','client','text',{required:true,value:preset.client||'',full:true,placeholder:'Nombre y apellido'})+
@@ -116,6 +116,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
  const getProduct=row=>all.find(p=>p.code===row.querySelector('[data-role=code]')?.value);
  const recipe=p=>(p?.colors||[]).filter(c=>num(c.grams)>0);
  const extraFor=row=>optionalSupplyFor(getProduct(row),state.products);
+ const extraForByProduct=p=>optionalSupplyFor(p,state.products);
  const customizationFor=row=>{
   const source=getProduct(row);
   return source?.personalizationFields?.length?source.personalizationFields:
@@ -176,12 +177,13 @@ export function bindMultiOrderForm(form,state,preset={},h){
   section.hidden=!opt;
   if(opt){
    const material=state.packaging?.items?.find(x=>x.code===opt.code);
-   row.querySelector('.order-optional-name').textContent=opt.label;
+   row.querySelector('.order-optional-name').textContent=/foto|fotograf/i.test(opt.label)?'¿Incluye fotografía impresa?':'¿Incluye '+opt.label+'?';
    row.querySelector('.order-optional-description').textContent=
     'Agrega '+clp(opt.pricePerSelection)+' por unidad y consume '+amount(opt.unitsPerSelection)+
-    ' unidad(es) de '+(material?.name||'insumo')+'. Si no lo lleva, indica cero.';
+    ' unidad(es) de '+(material?.name||'insumo')+'. Selecciona Sí para añadirlo.';
   }
   row.querySelector('[data-role=addon-qty]').value=0;
+  row.querySelector('[data-role=photo-choice][value=no]').checked=true;
   row.querySelector('.order-allowed-colors').textContent=palette.length
    ?'Colores permitidos en el Catálogo: '+palette.join(', ')
    :'Este producto no tiene colores disponibles. Revisa su paleta en el Catálogo.';
@@ -213,17 +215,34 @@ export function bindMultiOrderForm(form,state,preset={},h){
   row.querySelector('[data-add-color]').disabled=entries.length>=choices(row).length||entries.length>=maxItems;
   return valid;
  }
+ const wantsPhoto=row=>row.querySelector('[data-role=photo-choice]:checked')?.value==='yes';
+ function syncPhotoControls(row){
+  const option=extraFor(row),selected=!!option&&wantsPhoto(row),mixed=colorMode(row)==='mixed';
+  row.classList.toggle('photo-selected',selected);
+  row.querySelector('.order-addon-same').hidden=!selected||mixed;
+  row.querySelector('.order-addon-mixed').hidden=!selected||!mixed;
+  row.querySelector('[data-role=addon-qty]').disabled=!selected||mixed;
+  for(const el of row.querySelectorAll('[data-role=split-addon]')){
+   el.disabled=!selected||!mixed;
+   el.closest('.field').hidden=!selected;
+  }
+  const extras=countAddOns(row);
+  const total=Number(row.querySelector('[data-role=quantity]').value)||0;
+  const output=row.querySelector('.order-photo-status');
+  if(output)output.textContent=selected
+   ?extras.units+' de '+total+' unidades con '+option.label.toLowerCase()+' · adicional '+clp(extras.surcharge)
+   :'Sin '+(option?.label||'fotografía impresa').toLowerCase()+' · sin costo adicional';
+ }
  function updateMode(row){
   const mixed=colorMode(row)==='mixed';
   row.querySelector('.multi-color-distribution').hidden=!mixed;
   row.querySelector('.multi-order-colors').hidden=mixed;
-  row.querySelector('.order-addon-same').hidden=mixed;
-  row.querySelector('.order-addon-mixed').hidden=!mixed;
+  // Cantidades opcionales visibles únicamente al seleccionar «Con foto».
   if(mixed&&!row.querySelector('.multi-color-entries').children.length){
    appendSplitRow(row,choices(row)[0],Math.max(1,num(row.querySelector('[data-role=quantity]').value)||1));
   }
   row.querySelectorAll('.multi-color-distribution input,.multi-color-distribution select').forEach(el=>el.disabled=!mixed);
-  row.querySelector('[data-role=addon-qty]').disabled=mixed||!extraFor(row);
+  syncPhotoControls(row);
   updateCounter(row);
  }
  function lineParts(row){
@@ -237,7 +256,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const opt=extraFor(row);
   if(!opt)return {units:0,surcharge:0,cost:0,valid:true};
   const total=Number(row.querySelector('[data-role=quantity]').value)||0;
-  const units=colorMode(row)==='mixed'
+  const units=!wantsPhoto(row)?0:colorMode(row)==='mixed'
    ?splitEntries(row).reduce((sum,x)=>sum+x.addOnUnits,0)
    :Number(row.querySelector('[data-role=addon-qty]').value||0);
   const valid=Number.isSafeInteger(units)&&units>=0&&units<=total;
@@ -253,6 +272,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const other=Math.max(0,num(getProduct(row)?.unitCost)-num(getProduct(row)?.filamentCost))*q;
   const material=parts.reduce((sum,c)=>sum+c.grams*num(state.inventory.find(i=>i.color===c.color)?.costPerGram),0);
   const extra=countAddOns(row);
+  syncPhotoControls(row);
   row.querySelector('.multi-color-line-summary').textContent='Pedido: '+groups+' · '+amount(grams)+' g'+
    (extra.units?' · '+extra.units+' con '+extraFor(row).label.toLowerCase():'')+
    ' · fabricación estimada '+clp(material+other+extra.cost);
@@ -288,6 +308,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const formatted=lines.reduce((sum,l)=>sum+l.quantity,0);
   const totalGrams=[...grams.values()].reduce((sum,v)=>sum+v,0);
   const node=form.querySelector('#multiOrderSummary');
+  const photoSummary=lines.filter(x=>x.product&&extraForByProduct(x.product)).map(x=>{
+   const option=extraForByProduct(x.product);
+   return '<div class="order-photo-summary-row"><strong>'+esc(x.product.name||x.product.code)+'</strong><span>'+
+    (x.extras.units?option.label+': Sí · '+x.extras.units+' un. · '+clp(x.extras.surcharge):option.label+': No')+'</span></div>';
+  }).join('');
+  const quick=form.querySelector('#multiOrderQuickSummary');
+  if(quick)quick.innerHTML='<div class="order-quick-top"><span>Resumen del pedido</span><strong>'+clp(total.gross)+'</strong></div>'+
+   '<p>'+amount(formatted)+' unidad(es) · '+amount(totalGrams)+' g de filamento</p>'+
+   (photoSummary||'<p>Agrega productos para continuar.</p>')+
+   '<p class="order-quick-note">Todos los valores en pesos chilenos (CLP).</p>';
   node.innerHTML='<div class="order-preview-metrics"><div><small>Productos</small><strong>'+amount(formatted)+' unidades</strong></div>'+
    '<div><small>Filamento estimado</small><strong>'+amount(totalGrams)+' g</strong></div>'+
    '<div><small>Venta total</small><strong>'+clp(total.gross)+'</strong></div></div>'+
@@ -333,15 +363,22 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<button type="button" class="button small" data-add-color>+ Agregar otro color</button>'+
    '<p class="multi-color-counter" aria-live="polite"></p></div>'+
    '<div class="multi-color-line-summary" aria-live="polite"></div></div>'+
-   '<section class="order-optional-supply" hidden><h5 class="order-optional-name">Fotografía impresa</h5><p class="order-optional-description"></p>'+
-   '<div class="order-addon-same"><label class="field"><span>¿Cuántas unidades llevan este adicional?</span>'+
+   '<section class="order-optional-supply" hidden><div class="order-photo-heading"><span class="order-photo-icon" aria-hidden="true">▧</span><div><h5 class="order-optional-name">¿Incluye fotografía impresa?</h5><p class="order-photo-lead">Indica lo que solicitó el cliente.</p></div></div><p class="order-optional-description"></p>'+
+   '<div class="order-photo-choices" role="group" aria-label="Fotografía impresa">'+
+   '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="no" checked><span>Sin foto</span></label>'+
+   '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="yes"><span>Con foto impresa</span></label></div>'+
+   '<p class="order-photo-status" aria-live="polite">Sin fotografía impresa · sin costo adicional</p>'+
+   '<div class="order-addon-same" hidden><label class="field"><span>Unidades con foto</span>'+
    '<input type="number" data-role="addon-qty" min="0" step="1" value="0"></label></div>'+
    '<p class="order-addon-mixed" hidden>En cada fila de color, indica cuántas unidades llevarán foto impresa.</p></section>'+'<section class="order-customization-section" hidden><h5>Personalización del cliente</h5><p class="order-small-help">Estos datos quedarán guardados en este artículo del pedido.</p><div class="order-customization-fields"></div></section>';
   mount.append(row);
   row.querySelector('[data-role=base-code]').value=chosen.isVariant?chosen.baseCode:chosen.code;
   setupSizeOptions(row,chosen.code);
   displayColors(row,(presetLine.colors||[]).map(x=>typeof x==='string'?x:x.color),presetLine.personalization||[]);
-  row.querySelector('[data-role=addon-qty]').value=presetLine.optionalSupply?.units??presetLine.addOnUnits??0;
+  const initialPhotoUnits=Number(presetLine.optionalSupply?.units??presetLine.addOnUnits??0);
+  row.querySelector('[data-role=addon-qty]').value=initialPhotoUnits;
+  row.querySelector('[data-role=photo-choice][value='+(initialPhotoUnits?'yes':'no')+']').checked=true;
+  syncPhotoControls(row);
   row.querySelector('[data-role=base-code]').addEventListener('change',()=>{
    setupSizeOptions(row);
    const p=getProduct(row);
@@ -361,6 +398,18 @@ export function bindMultiOrderForm(form,state,preset={},h){
    refreshRow(row);
   }));
   row.querySelectorAll('[data-role=color-mode]').forEach(el=>el.addEventListener('change',()=>{updateMode(row);refreshRow(row)}));
+  row.querySelectorAll('[data-role=photo-choice]').forEach(el=>el.addEventListener('change',()=>{
+   if(!wantsPhoto(row)){
+    row.querySelector('[data-role=addon-qty]').value=0;
+    row.querySelectorAll('[data-role=split-addon]').forEach(field=>field.value=0);
+   }else if(colorMode(row)==='same'){
+    row.querySelector('[data-role=addon-qty]').value=Math.max(1,Number(row.querySelector('[data-role=addon-qty]').value)||0);
+   }else{
+    const first=row.querySelector('[data-role=split-addon]');
+    if(first)first.value=Math.min(Number(first.closest('.multi-color-entry').querySelector('[data-role=split-qty]').value)||1,Math.max(1,Number(first.value)||0));
+   }
+   syncPhotoControls(row);refreshRow(row);
+  }));
   row.querySelector('[data-add-color]').addEventListener('click',()=>{
    const first=[...row.querySelectorAll('[data-role=split-qty]')].find(el=>Number(el.value)>1);
    if(first)first.value=Number(first.value)-1;
@@ -402,10 +451,11 @@ export function serializeMultiOrderForm(form,state=null){
   const mode=row.querySelector('[data-role=color-mode]:checked')?.value||row.querySelector('[data-role=color-mode]')?.value||'same';
   const fields=[...row.querySelectorAll('[data-color-index]')].map(x=>x.value);
   const parts=fields.length;
+  const withPhoto=row.querySelector('[data-role=photo-choice]:checked')?.value==='yes';
   const groups=[...row.querySelectorAll('.multi-color-entry')].map(g=>({
    color:g.querySelector('[data-role=split-color]').value,
    quantity:Number(g.querySelector('[data-role=split-qty]').value),
-   addOnUnits:Number(g.querySelector('[data-role=split-addon]')?.value||0)
+   addOnUnits:withPhoto?Number(g.querySelector('[data-role=split-addon]')?.value||0):0
   }));
   // Si tenemos el estado cargado, la paleta del Catálogo prevalece sobre
   // cualquier opción manipulada o antigua que quede en el formulario.
@@ -433,7 +483,7 @@ export function serializeMultiOrderForm(form,state=null){
      return withPersonalization(option&&selected?{...line,addOnUnits:selected}:line);
     });
    }
-   const selected=Number(row.querySelector('[data-role=addon-qty]')?.value||0);
+   const selected=withPhoto?Number(row.querySelector('[data-role=addon-qty]')?.value||0):0;
    if(!Number.isSafeInteger(selected)||selected<0||selected>quantity)
     throw new Error('Revisa la cantidad de fotografías: máximo '+quantity+'.');
    return lines.map(line=>withPersonalization(option&&selected?{...line,addOnUnits:selected}:line));
