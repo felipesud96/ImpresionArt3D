@@ -294,3 +294,47 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
  .quote-draft-card{padding:18px}
  .quote-draft-toolbar .button{flex:1 1 145px}
 }
+
+/* Plantilla de cotización editable: los mensajes y fechas se editan antes de crear el PNG. */
+.warm-quote-modal .quote-footer-editor{
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:11px;
+ border:1px solid #d9c0a9;
+ border-radius:18px;
+ padding:19px 22px;
+ background:linear-gradient(145deg,#fffdf8,#f5e9dd);
+ box-shadow:0 6px 22px rgba(105,76,55,.06);
+ min-width:0;
+}
+.warm-quote-modal .quote-footer-editor h3{
+ margin:0;
+ color:#563c2c;
+ font:700 22px Georgia,serif;
+}
+.warm-quote-modal .quote-footer-editor>p{
+ font-size:12px;
+ line-height:1.55;
+ color:#89725f;
+ margin:0 0 4px;
+}
+.warm-quote-modal .quote-footer-editor .field{min-width:0;width:100%}
+.warm-quote-modal .quote-footer-editor .field input,
+.warm-quote-modal .quote-footer-editor .field textarea{
+ display:block;
+ width:100%;
+ background:#fffefb;
+ border:1px solid #e3d1be;
+ border-radius:12px;
+ color:#543d2f;
+}
+.warm-quote-modal .quote-footer-editor .field textarea{min-height:76px;resize:vertical}
+.warm-quote-modal #editQuoteImage{
+ border:1px solid #bda188;
+ color:#6b4a32;
+ background:#f5e9dd;
+}
+@media(max-width:700px){
+ .warm-quote-modal .quote-footer-editor{padding:15px}
+ .warm-quote-modal .quote-footer-editor h3{font-size:19px}
+}
