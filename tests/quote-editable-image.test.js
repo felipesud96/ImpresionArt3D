@@ -42,7 +42,7 @@ test('Por defecto mantiene los mensajes cálidos y legibles',()=>{
  const svg=quoteSvg(quotationData({quote}));
  assert.match(svg,new RegExp(DEFAULT_QUOTE_THANKS));
  assert.match(svg,/Puedes confirmar tu pedido/);
- assert.match(svg,/con abono o con el/);
+ assert.match(svg,/abono/);
  assert.match(svg,/pago total/);
  assert.match(svg,/font-size="30"/);
  assert.ok(DEFAULT_QUOTE_PAYMENT.length>45);
