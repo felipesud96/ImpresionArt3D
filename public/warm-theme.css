@@ -259,3 +259,38 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
  .button,.nav-link,.module-subnav-tabs a{transition:none}
  .button:hover{transform:none}
 }
+
+/* Cotizaciones guardadas: propuestas, no pedidos ni ventas confirmadas. */
+.quote-drafts-page{max-width:1500px;margin:auto;min-height:55vh}
+.quote-drafts-page .page-head{display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.quote-drafts-page .page-head h1{font-family:Georgia,serif}
+.quote-drafts-notice{padding:15px 20px;border:1px solid #dabb96;border-radius:14px;background:#fff4e5;color:#76573f;font-size:13px;line-height:1.65;margin-bottom:20px}
+.quote-draft-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 23px}
+.quote-draft-summary>div{display:grid;gap:8px;padding:16px 20px;background:#fffbf6;border:1px solid #e8d8c8;border-radius:17px}
+.quote-draft-summary small{color:#867261;font-weight:750}
+.quote-draft-summary strong{color:#593e2e;font-size:28px;font-family:Georgia,serif}
+.quote-draft-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:18px;align-items:start}
+.quote-draft-card{padding:24px;display:grid;gap:12px;min-width:0}
+.quote-draft-card h3{font-family:Georgia,serif;font-size:23px;line-height:1.2;margin:0;color:#533d2e;overflow-wrap:anywhere}
+.quote-draft-card>p{color:#856d5a;font-size:13px;line-height:1.5;margin:0}
+.quote-draft-head{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap}
+.quote-draft-head small{font-size:11px;color:#998473}
+.quote-status{display:inline-flex;align-items:center;border-radius:50px;padding:7px 12px;background:#f3e5d7;color:#75553c;font-size:12px;font-weight:800}
+.quote-status-Enviada{background:#e7eafa;color:#52648c}
+.quote-status-Aceptada{background:#e4f5e9;color:#286949}
+.quote-status-Rechazada{background:#f9e8e4;color:#a35349}
+.quote-draft-total{color:#795237;font:700 25px Georgia,serif;padding:12px 0;border-top:1px solid #e9dace;border-bottom:1px solid #e9dace}
+.quote-draft-actions{display:flex;gap:8px;flex-wrap:wrap}
+.quote-draft-actions .button{font-size:12px;min-height:38px}
+.quote-draft-complete{font-weight:750;color:#236a48!important}
+.quote-drafts-empty{grid-column:1/-1;text-align:center;padding:40px 24px}
+.quote-drafts-empty h2{font-family:Georgia,serif}
+.quote-drafts-empty .button{margin:8px auto}
+.quote-draft-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid #ead7c6}
+.quote-draft-toolbar .button{min-height:44px}
+.quote-draft-hint{font-size:12px;color:#8a7564;margin:-4px 0 14px}
+@media(max-width:700px){
+ .quote-draft-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .quote-draft-card{padding:18px}
+ .quote-draft-toolbar .button{flex:1 1 145px}
+}

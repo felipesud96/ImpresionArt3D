@@ -1,6 +1,7 @@
 // Motor de estado independiente de Google Sheets. El estado completo se persiste en PostgreSQL.
 // Mantiene los números de fila antiguos como IDs de compatibilidad con la interfaz.
 import {randomUUID} from 'node:crypto';
+import {saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft} from '../public/quote-drafts.js';
 import {quote} from './quote.js';
 import {priceGuidance,businessInsights} from './insights.js';
 import {calculateElectricityCost,activeElectricityTariff} from './cost-engine.js';
@@ -151,6 +152,7 @@ export function projectDatabaseState(data){
  state.packaging||={enabled:true,items:[],purchases:[],assignments:[]};
  state.packaging.enabled=true;
  state.catalogCategories||=[...DEFAULT_CATEGORIES];
+ state.quoteDrafts=Array.isArray(data.quoteDrafts)?structuredClone(data.quoteDrafts):[];
  rebuildStock(state,data);rebuildPackaging(state);recomputeGoal(state,data);calculateCurrentProductPrices(state,data);
  return businessInsights(state);
 }
@@ -518,7 +520,16 @@ function assignOrderPackaging(state,row,lines){
 export function applyDatabaseAction(data,action,input={}){
  const state=data.state;
  let result={ok:true};
- if(action==='set-energy'){
+ if(action==='save-quote-draft'){
+  const next=saveQuoteDraftList(data.quoteDrafts||[],input);
+  data.quoteDrafts=next.items;result=next.entry;
+ } else if(action==='quote-status'){
+  data.quoteDrafts=setQuoteDraftStatus(data.quoteDrafts||[],String(input.id||''),String(input.status||''),{orderRow:input.orderRow});
+  result=data.quoteDrafts.find(x=>x.id===input.id);
+ } else if(action==='delete-quote-draft'){
+  data.quoteDrafts=removeQuoteDraft(data.quoteDrafts||[],String(input.id||''));
+  result={id:input.id,deleted:true};
+ } else if(action==='set-energy'){
   const watts=numeric(input.averageWatts,'potencia promedio (W)');
   if(watts>2000)fail('Potencia fuera de rango.');
   if(!data.energy)data.energy={averageWatts:null,tariffs:[]};
