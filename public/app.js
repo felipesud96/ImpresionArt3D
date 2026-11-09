@@ -7,7 +7,7 @@ import {taskCenterMarkup,orderListTable,filamentListTable,purchaseListTable,clie
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {saveAndRefresh} from './save-flow.js';
-import {quotationData,quoteSvg,downloadQuotePng,shareQuotePng} from './quote-image.js';
+import {quotationData,quoteSvg,quotePngBlob,downloadPreparedQuotePng,sharePreparedQuotePng} from './quote-image.js';
 import {optionalSupplyFor} from './optional-supply.js';
 import {compactCatalog,productDetail} from './catalog.js';
 import {orderGroupingToolbar,groupedOrderCard} from './order-group-cards.js';
@@ -1014,11 +1014,11 @@ async function calculateQuote(form){
    </div>
    <div class="quote-buttons quote-share-actions">
     <button type="button" class="button light" id="previewQuoteImage">Ver imagen completa</button>
-    <button type="button" class="button primary" id="downloadQuoteImage">Descargar imagen PNG</button>
-    <button type="button" class="button primary" id="shareQuoteImage">Enviar por WhatsApp</button>
+    <button type="button" class="button primary" id="downloadQuoteImage" disabled aria-busy="true">Preparando PNG…</button>
+    <button type="button" class="button primary" id="shareQuoteImage" disabled>Preparando imagen…</button>
     <button type="button" class="button light" id="copyQuote">Copiar texto</button>
     <button type="button" class="button" id="quoteOrder">Crear pedido</button>
-   </div><p class="subtle-note">La cotización es referencial y no reserva stock hasta guardar el pedido.</p>`;
+   </div><p id="quoteImageStatus" class="subtle-note" role="status">Preparando tu imagen PNG para descargar y compartir…</p><p class="subtle-note">La cotización es referencial y no reserva stock hasta guardar el pedido.</p>`;
   $('#useGuidePrice')?.addEventListener('click',()=>{form.elements.price.value=q.pricing.recommendedUnit;calculateQuote(form)});
   $('#previewQuoteImage')?.addEventListener('click',()=>{
    const image=$('#quoteCardPreview');if(!image)return;
@@ -1030,19 +1030,62 @@ async function calculateQuote(form){
    try{await navigator.clipboard.writeText(message);toast('Resumen copiado para WhatsApp')}
    catch{toast('No se pudo copiar el texto automáticamente.',true)}
   });
-  $('#downloadQuoteImage')?.addEventListener('click',async()=>{
-   try{await downloadQuotePng(data);toast('Imagen PNG descargada')}
-   catch(error){toast(error.message,true)}
-  });
-  $('#shareQuoteImage')?.addEventListener('click',async()=>{
+  // Preparar PNG al calcular la cotización, antes de pulsar botones.
+  // Compartir archivos y activar descargas necesitan una interacción directa,
+  // sin esperas de canvas ni conversiones asíncronas dentro del clic.
+  let pngReady=null;
+  const downloadButton=$('#downloadQuoteImage');
+  const shareButton=$('#shareQuoteImage');
+  const status=$('#quoteImageStatus');
+  const prepareImage=async()=>{
    try{
-    if(await shareQuotePng(data)){toast('Abierto el menú para compartir imagen');return}
-    await downloadQuotePng(data);
-    const phone=String(data.phone||'').replace(/\D/g,'');
-    window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
-    toast('Imagen descargada. Adjunta el PNG al mensaje de WhatsApp.');
-   }catch(error){if(error?.name!=='AbortError')toast(error.message,true)}
+    status.textContent='Preparando imagen PNG…';
+    const blob=await quotePngBlob(data);
+    // Si se recalculó la cotización durante la conversión, ya no existe
+    // este resultado y no se deben activar botones de una cotización vieja.
+    if(!target.isConnected||target.dataset.generated!=='yes'||downloadButton!==document.getElementById('downloadQuoteImage'))return;
+    pngReady=blob;
+    downloadButton.disabled=false;
+    downloadButton.removeAttribute('aria-busy');
+    downloadButton.textContent='Descargar imagen PNG';
+    shareButton.disabled=false;
+    shareButton.textContent='Enviar por WhatsApp';
+    status.textContent='Imagen lista para descargar o enviar al cliente.';
+   }catch(error){
+    if(!target.isConnected||downloadButton!==document.getElementById('downloadQuoteImage'))return;
+    status.textContent='No se pudo preparar el PNG: '+error.message;
+    status.classList.add('neg');
+    downloadButton.disabled=false;
+    downloadButton.removeAttribute('aria-busy');
+    downloadButton.textContent='Reintentar PNG';
+    shareButton.disabled=true;
+   }
+  };
+  downloadButton?.addEventListener('click',()=>{
+   if(!pngReady){downloadButton.disabled=true;downloadButton.textContent='Preparando PNG…';prepareImage();return}
+   try{downloadPreparedQuotePng(data,pngReady);toast('Cotización PNG descargada')}
+   catch(error){toast('No se pudo descargar: '+error.message,true)}
   });
+  const whatsappUrl='https://wa.me/'+String(data.phone||'').replace(/\\D/g,'')+'?text='+encodeURIComponent(message);
+  shareButton?.addEventListener('click',()=>{
+   if(!pngReady){toast('La imagen aún no está lista.',true);return}
+   try{
+    const sharing=sharePreparedQuotePng(data,pngReady);
+    if(sharing){
+     sharing.then(()=>toast('Imagen compartida')).catch(error=>{
+      if(error?.name!=='AbortError')toast('No se pudo compartir: '+error.message,true);
+     });
+     return;
+    }
+    // WhatsApp Web no permite adjuntar imágenes a través de enlaces.
+    // Descargar y abrir el chat desde el mismo clic: el usuario adjunta PNG.
+    downloadPreparedQuotePng(data,pngReady);
+    const opened=window.open(whatsappUrl,'_blank','noopener,noreferrer');
+    status.textContent='PNG descargado. Adjunta esa imagen en WhatsApp para enviarla al cliente.';
+    toast(opened===null?'Descargamos la imagen. Abre WhatsApp y adjunta el PNG.':'WhatsApp abierto. Adjunta el PNG descargado.');
+   }catch(error){toast('No se pudo preparar WhatsApp: '+error.message,true)}
+  });
+  prepareImage();
   $('#quoteOrder')?.addEventListener('click',()=>{
    quotePreset={items:[{code:q.product.code,quantity:q.quantity,unitPrice:q.unitPrice,
      colors,addOnUnits:photoUnits}],client:val('quoteClient'),phone:val('quotePhone'),
