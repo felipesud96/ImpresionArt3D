@@ -12,6 +12,20 @@ export async function postgresApi(req,res,pathname,{json,body}){
   const {payload,revision}=await readDatabase();
   return json(res,200,{...projectDatabaseState(payload),storageRevision:revision});
  }
+ if(pathname==='/api/quote-drafts'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('save-quote-draft',await body(req))});
+ }
+ const quoteDraft=pathname.match(/^\/api\/quote-drafts\/([^/]+)$/);
+ if(quoteDraft&&req.method==='PATCH'){
+  const data=await body(req);return json(res,200,{ok:true,record:await routeAct('save-quote-draft',{...data,id:decodeURIComponent(quoteDraft[1])})});
+ }
+ if(quoteDraft&&req.method==='DELETE'){
+  return json(res,200,{ok:true,record:await routeAct('delete-quote-draft',{id:decodeURIComponent(quoteDraft[1])})});
+ }
+ const quoteStatus=pathname.match(/^\/api\/quote-drafts\/([^/]+)\/status$/);
+ if(quoteStatus&&req.method==='PATCH'){
+  return json(res,200,{ok:true,record:await routeAct('quote-status',{...(await body(req)),id:decodeURIComponent(quoteStatus[1])})});
+ }
  if(pathname==='/api/quote'&&req.method==='POST'){
   const input=await body(req),{payload}=await readDatabase();
   return json(res,200,currentQuote(payload,input));
