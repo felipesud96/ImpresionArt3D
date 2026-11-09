@@ -69,7 +69,7 @@ test('Cotización sin calcular no se presenta como $0',()=>{
 test('En Google Sheets los borradores permanecen en el navegador después de recargar',()=>{
  const entries=new Map();
  const store={getItem:key=>entries.get(key)||null,setItem:(key,value)=>entries.set(key,value)};
- const first=saveQuoteDraftList([],{...seed},{now:date});
+ const first=saveQuoteDraftList([],{...seed},date);
  writeLocalQuotes(store,first.items);
  const second=readLocalQuotes(store);
  assert.equal(second.length,1);
