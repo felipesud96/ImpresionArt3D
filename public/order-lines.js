@@ -369,6 +369,16 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<div class="multi-order-pair">'+inputMarkup('quantity','Cantidad total',presetLine.quantity||1,1,1)+
    inputMarkup('price','Precio por unidad ($)',presetLine.unitPrice??chosen.price,1,1)+'</div>'+
    '<p class="multi-order-reference"></p>'+
+   '<section class="order-optional-supply" hidden><div class="order-photo-heading"><span class="order-photo-icon" aria-hidden="true">▧</span><div><h5 class="order-optional-name">¿Incluye fotografía impresa?</h5><p class="order-photo-lead">Indica lo que solicitó el cliente.</p></div></div><p class="order-optional-description"></p>'+
+   '<div class="order-photo-choices" role="group" aria-label="Fotografía impresa">'+
+   '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="no" checked><span>Sin foto</span></label>'+
+   '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="yes"><span>Con foto impresa</span></label></div>'+
+   '<p class="order-photo-status" aria-live="polite">Sin fotografía impresa · sin costo adicional</p>'+
+   '<div class="order-photo-unconfigured" hidden><strong>Primero configura la foto en el Catálogo</strong><p>Selecciona el papel fotográfico y define cuánto cobrar por fotografía. Así el pedido podrá descontar el insumo automáticamente.</p><button type="button" class="button small light" data-configure-photo>Configurar fotografía de este producto</button></div>'+
+   '<div class="order-addon-same" hidden><label class="field"><span>Unidades con foto</span>'+
+   '<input type="number" data-role="addon-qty" min="0" step="1" value="0"></label></div>'+
+   '<p class="order-addon-mixed" hidden>En cada fila de color, indica cuántas unidades llevarán foto impresa.</p></section>'+
+
    '<div class="multi-order-color-section"><h5>¿De qué colores los quiere el cliente?</h5><p class="order-allowed-colors"></p><p class="recipe-hint"></p>'+
    '<div class="multi-order-mode">'+
    '<label class="order-mode-choice"><input type="radio" data-role="color-mode" name="'+id+'" value="same" checked><span><strong>Todas iguales</strong><small>Un solo color para todas las unidades</small></span></label>'+
@@ -378,15 +388,7 @@ export function bindMultiOrderForm(form,state,preset={},h){
    '<button type="button" class="button small" data-add-color>+ Agregar otro color</button>'+
    '<p class="multi-color-counter" aria-live="polite"></p></div>'+
    '<div class="multi-color-line-summary" aria-live="polite"></div></div>'+
-   '<section class="order-optional-supply" hidden><div class="order-photo-heading"><span class="order-photo-icon" aria-hidden="true">▧</span><div><h5 class="order-optional-name">¿Incluye fotografía impresa?</h5><p class="order-photo-lead">Indica lo que solicitó el cliente.</p></div></div><p class="order-optional-description"></p>'+
-   '<div class="order-photo-choices" role="group" aria-label="Fotografía impresa">'+
-   '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="no" checked><span>Sin foto</span></label>'+
-   '<label class="order-photo-choice"><input type="radio" name="photo-choice-'+id+'" data-role="photo-choice" value="yes"><span>Con foto impresa</span></label></div>'+
-   '<p class="order-photo-status" aria-live="polite">Sin fotografía impresa · sin costo adicional</p>'+
-   '<div class="order-photo-unconfigured" hidden><strong>Primero configura la foto en el Catálogo</strong><p>Selecciona el papel fotográfico y define cuánto cobrar por fotografía. Así el pedido podrá descontar el insumo automáticamente.</p><button type="button" class="button small light" data-configure-photo>Configurar fotografía de este producto</button></div>'+
-   '<div class="order-addon-same" hidden><label class="field"><span>Unidades con foto</span>'+
-   '<input type="number" data-role="addon-qty" min="0" step="1" value="0"></label></div>'+
-   '<p class="order-addon-mixed" hidden>En cada fila de color, indica cuántas unidades llevarán foto impresa.</p></section>'+'<section class="order-customization-section" hidden><h5>Personalización del cliente</h5><p class="order-small-help">Estos datos quedarán guardados en este artículo del pedido.</p><div class="order-customization-fields"></div></section>';
+'<section class="order-customization-section" hidden><h5>Personalización del cliente</h5><p class="order-small-help">Estos datos quedarán guardados en este artículo del pedido.</p><div class="order-customization-fields"></div></section>';
   mount.append(row);
   row.querySelector('[data-role=base-code]').value=chosen.isVariant?chosen.baseCode:chosen.code;
   setupSizeOptions(row,chosen.code);
@@ -395,6 +397,11 @@ export function bindMultiOrderForm(form,state,preset={},h){
   row.querySelector('[data-role=addon-qty]').value=initialPhotoUnits;
   row.querySelector('[data-role=photo-choice][value='+(initialPhotoUnits?'yes':'no')+']').checked=true;
   syncPhotoControls(row);
+  row.querySelector('[data-configure-photo]').addEventListener('click',()=>{
+   const product=getProduct(row);
+   const base=state.products.find(x=>x.code===(product?.baseCode||product?.code)&&!x.isVariant)||product;
+   h.onConfigurePhoto?.(base);
+  });
   row.querySelector('[data-role=base-code]').addEventListener('change',()=>{
    setupSizeOptions(row);
    const p=getProduct(row);
