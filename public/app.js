@@ -874,7 +874,8 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
  if(kind==='quote'){
   const f=$('#recordForm');
   f.elements.baseCode?.addEventListener('change',()=>{variantSelectForForm(f);quotePreview()});
-  f.querySelectorAll('select,input').forEach(el=>el.addEventListener('change',quotePreview));
+  f.querySelectorAll('select,input,textarea').forEach(el=>el.addEventListener('change',quotePreview));
+  f.querySelectorAll('[name=quoteThanks],[name=quotePayment],[name=quoteNotes]').forEach(el=>el.addEventListener('input',quotePreview));
   f.elements.quotePhotoQty?.addEventListener('input',quotePreview);
   quotePreview();
   if(context.draft){
@@ -1161,12 +1162,17 @@ async function calculateQuote(form){
    </div>
    <div class="quote-buttons quote-share-actions">
     <button type="button" class="button light" id="previewQuoteImage">Ver imagen completa</button>
+    <button type="button" class="button light" id="editQuoteImage">Editar imagen</button>
     <button type="button" class="button primary" id="downloadQuoteImage" disabled aria-busy="true">Preparando PNG…</button>
     <button type="button" class="button primary" id="shareQuoteImage" disabled>Preparando imagen…</button>
     <button type="button" class="button light" id="copyQuote">Copiar texto</button>
     <button type="button" class="button" id="quoteOrder">Aceptar y crear pedido</button>
    </div><p id="quoteImageStatus" class="subtle-note" role="status">Preparando tu imagen PNG para descargar y compartir…</p><p class="subtle-note">La cotización es referencial y no reserva stock hasta guardar el pedido.</p>`;
   $('#useGuidePrice')?.addEventListener('click',()=>{form.elements.price.value=q.pricing.recommendedUnit;calculateQuote(form)});
+  $('#editQuoteImage')?.addEventListener('click',()=>{
+   const section=$('#quoteFooterEditor');section?.scrollIntoView({behavior:'smooth',block:'center'});
+   form.elements.quoteThanks?.focus({preventScroll:true});
+  });
   $('#previewQuoteImage')?.addEventListener('click',()=>{
    const image=$('#quoteCardPreview');if(!image)return;
    image.classList.toggle('quote-preview-expanded');
