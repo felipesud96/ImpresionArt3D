@@ -9,7 +9,7 @@ export function quotationData({quote,customer='',phone='',colors=[],photoUnits=0
  if(!quote?.product||!Number.isFinite(Number(quote.gross)))throw new Error('Calcula primero una cotización válida.');
  const count=Number(photoUnits??0);
  const quantity=Number(quote.quantity)||0;
- if(!Number.isSafeInteger(count)||count>quantity)throw new Error('La cantidad con foto debe estar entre 0 y las unidades cotizadas.');
+ if(!Number.isSafeInteger(count)||count<0||count>quantity)throw new Error('La cantidad con foto debe estar entre 0 y las unidades cotizadas.');
  const price=Number(photoUnitPrice)||0;
  if(!Number.isFinite(price)||price<0)throw new Error('El precio de la foto no es válido.');
  const baseTotal=Math.round(Number(quote.gross)||0);
