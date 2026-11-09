@@ -37,7 +37,7 @@ export function saveQuoteDraftList(drafts,input,now=new Date().toISOString()){
  const rows=Array.isArray(drafts)?drafts:[];
  const old=rows.find(x=>x.id===input.id);
  if(old?.status==='Aceptada')throw Error('Una cotización aceptada no puede editarse.');
- if(old&&input.status==='Aceptada')throw Error('Para aceptar una cotización, crea primero el pedido.');
+ if(input.status==='Aceptada')throw Error('Para aceptar una cotización, crea primero el pedido.');
  const entry=quoteDraftValidate({...old,...input,createdAt:old?.createdAt||now},{id:old?.id||'',now});
  return {entry,items:[entry,...rows.filter(x=>x.id!==entry.id)].slice(0,500)};
 }
