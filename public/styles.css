@@ -1204,3 +1204,232 @@
  .order-photo-choices,.quote-photo-radio{grid-template-columns:minmax(0,1fr)}
  .warm-quote-modal .quote-share-actions .button{flex:1 1 100%}
 }
+
+
+/* Pedidos y cotizaciones: pantalla completa, no un recuadro flotante.
+   El resto de las ventanas conserva su comportamiento normal. */
+.modal-overlay.order-workspace-page{
+ position:fixed;
+ inset:0;
+ z-index:300;
+ display:block;
+ width:100vw;
+ height:100dvh;
+ min-height:100vh;
+ max-height:none;
+ overflow:hidden;
+ padding:0;
+ margin:0;
+ background:#fffaf5;
+ backdrop-filter:none;
+}
+.modal-overlay.order-workspace-page>.modal-panel{
+ display:flex;
+ flex-direction:column;
+ width:100%;
+ max-width:100%;
+ min-width:0;
+ height:100dvh;
+ min-height:100dvh;
+ max-height:100dvh;
+ overflow-y:auto;
+ overflow-x:hidden;
+ margin:0;
+ border:0;
+ border-radius:0;
+ box-shadow:none;
+ background:#fffaf5;
+ overscroll-behavior:contain;
+}
+.modal-overlay.order-workspace-page>.modal-panel>.modal-head{
+ flex:none;
+ position:sticky;
+ top:0;
+ z-index:12;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:22px;
+ padding:18px clamp(20px,4vw,74px);
+ width:100%;
+ min-width:0;
+ background:#fff9f3;
+ border-bottom:1px solid #e8d7c8;
+ box-shadow:0 4px 12px rgba(77,54,34,.04);
+}
+.order-workspace-page .modal-head>div{max-width:1070px;min-width:0}
+.order-workspace-page .modal-head h2{font-size:clamp(23px,2.7vw,35px);margin:0 0 3px}
+.order-workspace-page .modal-head p{margin:0;line-height:1.45}
+.order-workspace-page .modal-head .workspace-back{
+ position:static;
+ display:flex;
+ align-items:center;
+ gap:9px;
+ flex:none;
+ width:auto;
+ min-width:0;
+ height:auto;
+ max-width:none;
+ padding:11px 14px;
+ border:1px solid #dec8b5;
+ border-radius:12px;
+ background:white;
+ color:#705943;
+ font-weight:750;
+ cursor:pointer;
+}
+.order-workspace-page .modal-head .workspace-back svg{
+ width:15px;
+ height:15px;
+}
+.order-workspace-page .modal-head .workspace-back span{white-space:nowrap}
+.modal-overlay.order-workspace-page>.modal-panel>.modal-body{
+ flex:1 0 auto;
+ width:100%;
+ max-width:none;
+ min-width:0;
+ margin:0;
+ padding:25px clamp(16px,4vw,72px) 60px;
+ background:#fffaf5;
+}
+.order-workspace-page #recordForm{width:100%;max-width:1600px;margin:0 auto}
+.order-workspace-page #recordForm>.form-grid{width:100%;max-width:none}
+.order-workspace-page .order-products-section{
+ grid-template-columns:minmax(0,1.8fr) minmax(310px,.8fr);
+ gap:15px 25px;
+}
+.order-workspace-page .order-quick-summary{
+ top:112px;
+ align-self:start;
+ position:sticky;
+}
+.order-workspace-page .order-products-section>.order-section-heading{
+ padding-bottom:8px;
+}
+.order-workspace-page .multi-order-lines{
+ display:grid;
+ gap:18px;
+ width:100%;
+}
+.order-workspace-page .multi-order-line{
+ padding:22px 25px;
+ border-radius:19px;
+}
+.order-workspace-page .order-optional-supply{
+ padding:19px;
+ margin:15px 0 20px;
+ border:1px solid #d5b89c;
+ box-shadow:0 4px 18px #7450350d;
+}
+.order-workspace-page .order-photo-unconfigured{
+ display:grid;
+ gap:9px;
+ padding:15px;
+ border:1px solid #e1bf8c;
+ border-radius:13px;
+ color:#725132;
+ background:#fff6e6;
+}
+.order-workspace-page .order-photo-unconfigured[hidden]{
+ display:none!important;
+}
+.order-workspace-page .order-photo-unconfigured strong{font-size:14px}
+.order-workspace-page .order-photo-unconfigured p{margin:0;font-size:12px;line-height:1.6}
+.order-workspace-page .order-photo-unconfigured button{
+ justify-self:start;
+ padding:8px 12px;
+ background:#fff;
+ border-color:#bb9a75;
+ color:#70513b;
+}
+.order-workspace-page .order-photo-choice:has(input:disabled){
+ opacity:.52;
+ cursor:not-allowed;
+}
+.order-workspace-page .order-photo-choice:has(input:disabled)>span{
+ background:#ede6df;
+ border-color:#dbccc0;
+}
+.order-workspace-page .order-photo-status{
+ font-size:13px;
+}
+.order-workspace-page .order-photo-choices{
+ gap:12px;
+}
+.order-workspace-page .order-photo-choice>span{
+ font-size:14px;
+ min-height:56px;
+}
+.order-workspace-page .order-customization-section{
+ border-color:#e8dbce;
+ background:#fffaf4;
+}
+.order-workspace-page .order-color-choice,
+.order-workspace-page .multi-order-mode{
+ border-radius:13px;
+}
+.order-workspace-page .form-foot{
+ position:sticky;
+ bottom:0;
+ z-index:9;
+ display:flex;
+ justify-content:flex-end;
+ align-items:center;
+ gap:12px;
+ padding:18px 10px;
+ margin-top:20px;
+ background:#fffaf5f0;
+ backdrop-filter:blur(7px);
+ border-top:1px solid #e4d4c4;
+}
+.order-workspace-page .warm-quote-modal .form-foot{
+ position:static;
+}
+.order-workspace-page .order-products-section>.order-small-help{
+ max-width:760px;
+}
+.order-workspace-page .warm-quote-modal .quote-result{
+ max-width:920px;
+ justify-self:center;
+ width:100%;
+}
+.order-workspace-page .warm-quote-modal .quote-photo-box{
+ border-color:#d3b69d;
+}
+@media(max-width:1060px){
+ .order-workspace-page .order-products-section{
+  grid-template-columns:minmax(0,1fr);
+ }
+ .order-workspace-page .order-products-section>.order-quick-summary{
+  grid-column:1;
+  grid-row:5;
+  position:static;
+  max-width:none;
+ }
+}
+@media(max-width:700px){
+ .modal-overlay.order-workspace-page>.modal-panel>.modal-head{
+  padding:14px 17px;
+  gap:10px;
+  align-items:flex-start;
+ }
+ .order-workspace-page .modal-head h2{font-size:21px}
+ .order-workspace-page .modal-head p{font-size:11px}
+ .order-workspace-page .modal-head .workspace-back{
+  padding:10px;
+  min-height:40px;
+  font-size:11px;
+ }
+ .order-workspace-page .modal-head .workspace-back span{display:none}
+ .modal-overlay.order-workspace-page>.modal-panel>.modal-body{
+  padding:18px 12px 45px;
+ }
+ .order-workspace-page .multi-order-line{padding:15px}
+ .order-workspace-page .order-photo-choices{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .order-workspace-page .order-photo-choice>span{font-size:12px}
+ .order-workspace-page .form-foot{flex-wrap:wrap}
+ .order-workspace-page .form-foot .button{flex:1 1 140px}
+}
+@media(max-width:380px){
+ .order-workspace-page .order-photo-choices{grid-template-columns:minmax(0,1fr)}
+}
