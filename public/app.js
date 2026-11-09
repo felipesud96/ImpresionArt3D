@@ -153,6 +153,19 @@ async function saveOpenQuotation(form,{status=null,close=false}={}){
   return draft;
  }catch(error){toast(error.message,true);return null}
 }
+async function finishAcceptedQuote(row){
+ if(!pendingAcceptedQuoteId)return;
+ const id=pendingAcceptedQuoteId;
+ pendingAcceptedQuoteId='';
+ if(!Number.isSafeInteger(Number(row))||Number(row)<=0){
+  toast('Pedido creado. No se pudo vincular automáticamente la cotización; verifica su estado.',true);
+  return;
+ }
+ try{
+  await quoteDraftStatus(id,'Aceptada',Number(row));
+  toast('Cotización aceptada y vinculada al pedido #'+(Number(row)-5));
+ }catch(error){toast('El pedido se guardó, pero no se pudo actualizar la cotización: '+error.message,true)}
+}
 function startOrderFromQuote(draft){
  if(!draft||draft.status==='Aceptada')return;
  const base=state.products.find(p=>p.code===draft.code);
@@ -975,7 +988,7 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
   try{
    const payload=serializeMultiOrderForm(f,state);
    const r=await mutation('/api/items','POST',{kind:'orders',data:payload});
-   if(r){clearOrderDraft();quotePreset=null;}
+   if(r){clearOrderDraft();quotePreset=null;await finishAcceptedQuote(r.record?.row);}
   }catch(error){toast(error.message,true)}
   return;
  }
@@ -1016,7 +1029,7 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
  else if(k==='order-meta'){path='/api/extras/entry';Object.assign(data,{type:'order',orderRow:Number(f.dataset.row),phone:val('phone'),delivery:val('delivery')});}
  if(k==='product-edit'){path=`/api/items/products/${f.dataset.row}`;method='PATCH';}
  const result=await mutation(path,method,path==='/api/items'?{kind:k==='order'?'orders':k==='product'?'products':k==='purchase'?'purchases':'waste',data}:data);
- if(result&&k==='order')clearOrderDraft();
+ if(result&&k==='order'){clearOrderDraft();await finishAcceptedQuote(result.record?.row)}
  if(result&&k==='packaging-item'&&f.dataset.returnTo==='order')openModal('order');
  if(result&&k==='packaging-item'&&f.dataset.returnTo==='packaging-purchase')openModal('packaging-purchase');
 }
@@ -1067,6 +1080,7 @@ function quotePreview(){
  if(help)help.textContent=yes?'Se descontará el insumo correspondiente al registrar el pedido.':'Sin fotografía impresa: adicional $0 y sin consumo de papel.';
  const target=$('#quoteResult');
  if(target?.dataset.generated==='yes'){
+  form.dataset.quotedTotal='';
   target.dataset.generated='';
   target.innerHTML='<p>Cambiaste los detalles. Vuelve a calcular para actualizar la cotización y su imagen.</p>';
  }
@@ -1102,6 +1116,12 @@ async function calculateQuote(form){
    delivery:q.work?.estimatedDelivery||''
   });
   const clientPrice=clp(data.total);
+  form.dataset.quotedTotal=String(data.total);
+  // Guardado automático al calcular; no genera ventas ni reserva materiales.
+  try{
+   const saved=await saveQuoteDraftFromValues(quoteValuesFromForm(form,data.total));
+   activeQuoteDraftId=saved.id;
+  }catch(error){toast('No se pudo guardar el borrador: '+error.message,true)}
   const imgSrc='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(quoteSvg(data));
   const materials=q.materials.map(x=>`<div class="quote-line">${dot(x.color)} ${esc(x.color)} · ${amount(x.grams)} g <strong>${clp(x.cost)}</strong>${x.missing>0?`<small class="neg">Faltan ${amount(x.missing)} g</small>`:''}</div>`).join('');
   target.dataset.generated='yes';
@@ -1131,7 +1151,7 @@ async function calculateQuote(form){
     <button type="button" class="button primary" id="downloadQuoteImage" disabled aria-busy="true">Preparando PNG…</button>
     <button type="button" class="button primary" id="shareQuoteImage" disabled>Preparando imagen…</button>
     <button type="button" class="button light" id="copyQuote">Copiar texto</button>
-    <button type="button" class="button" id="quoteOrder">Crear pedido</button>
+    <button type="button" class="button" id="quoteOrder">Aceptar y crear pedido</button>
    </div><p id="quoteImageStatus" class="subtle-note" role="status">Preparando tu imagen PNG para descargar y compartir…</p><p class="subtle-note">La cotización es referencial y no reserva stock hasta guardar el pedido.</p>`;
   $('#useGuidePrice')?.addEventListener('click',()=>{form.elements.price.value=q.pricing.recommendedUnit;calculateQuote(form)});
   $('#previewQuoteImage')?.addEventListener('click',()=>{
@@ -1200,12 +1220,9 @@ async function calculateQuote(form){
    }catch(error){toast('No se pudo preparar WhatsApp: '+error.message,true)}
   });
   prepareImage();
-  $('#quoteOrder')?.addEventListener('click',()=>{
-   quotePreset={items:[{code:q.product.code,quantity:q.quantity,unitPrice:q.unitPrice,
-     colors,addOnUnits:photoUnits}],client:val('quoteClient'),phone:val('quotePhone'),
-     boleta:q.boleta,date:today(),status:'Por hacer',
-     delivery:q.work?.estimatedDelivery||'',detail:val('quoteNotes')};
-   openModal('order-multi');
+  $('#quoteOrder')?.addEventListener('click',async()=>{
+   const draft=await saveOpenQuotation(form);
+   if(draft)startOrderFromQuote(draft);
   });
  }catch(error){target.innerHTML=`<div class="alert-panel">${icon('alert')} ${esc(error.message)}</div>`}
 }
