@@ -9,6 +9,8 @@ import {searchResults} from './search.js';
 import {saveAndRefresh} from './save-flow.js';
 import {quotationData,quoteSvg,quotePngBlob,downloadPreparedQuotePng,sharePreparedQuotePng} from './quote-image.js';
 import {optionalSupplyFor} from './optional-supply.js';
+import {quoteDraftValidate,saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft,readLocalQuotes,writeLocalQuotes} from './quote-drafts.js';
+import {quoteDraftsMarkup} from './quote-draft-views.js';
 import {compactCatalog,productDetail} from './catalog.js';
 import {orderGroupingToolbar,groupedOrderCard} from './order-group-cards.js';
 import {sizeGroupWizardMarkup,bindSizeGroupWizard,readSizeGroupWizard} from './size-group-wizard.js';
@@ -51,7 +53,7 @@ const symbols={
 };
 const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${symbols[name]||symbols.package}</svg>`;
 document.querySelectorAll('[data-symbol]').forEach(e=>e.innerHTML=icon(e.dataset.symbol));
-let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set(),materialType='insumo',productionFilter='Todos';
+let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set(),materialType='insumo',productionFilter='Todos',activeQuoteDraftId='',pendingAcceptedQuoteId='';
 const LIST_MODE_KEY='impresionart3d_view_mode_v2';
 const tableViews=new Set(['pedidos','filamentos','compras','clientes']);
 let listModes={};try{listModes=JSON.parse(localStorage.getItem(LIST_MODE_KEY)||'{}')||{}}catch{}
@@ -93,6 +95,74 @@ const swatch=name=>displayFilamentHex(name,(state?.inventory||[]).find(item=>ite
 const dot=c=>`<span class="color-dot" style="--swatch:${swatch(c)}" title="${esc(c)}"></span>`;
 const productVisual=(product,className='product-visual')=>product?.imageUrl?`<div class="${className} has-image"><img src="${esc(product.imageUrl)}" alt="${esc(product.name||product.code||'Producto')}"></div>`:`<div class="${className}">${icon('package')}</div>`;
 const sectionHref=k=>`href="#${k}"`;
+const quoteDraftsList=()=>state?.dataBackend==='postgres'?(state.quoteDrafts||[]):readLocalQuotes(localStorage);
+async function saveQuoteDraftFromValues(values){
+ const source=quoteDraftsList();
+ const previous=source.find(x=>x.id===values.id);
+ const input={...previous,...values,status:previous?.status||values.status||'Borrador'};
+ if(state?.dataBackend==='postgres'){
+  const path=previous?'/api/quote-drafts/'+encodeURIComponent(previous.id):'/api/quote-drafts';
+  const result=await api(path,{method:previous?'PATCH':'POST',data:input});
+  state.quoteDrafts=saveQuoteDraftList(source,result.record).items;
+  return result.record;
+ }
+ const next=saveQuoteDraftList(source,input);
+ writeLocalQuotes(localStorage,next.items);
+ return next.entry;
+}
+async function quoteDraftStatus(id,status,orderRow=null){
+ const items=quoteDraftsList();
+ if(state?.dataBackend==='postgres'){
+  const result=await api('/api/quote-drafts/'+encodeURIComponent(id)+'/status',{method:'PATCH',data:{status,orderRow}});
+  state.quoteDrafts=setQuoteDraftStatus(items,id,status,{orderRow});
+  return result.record;
+ }
+ const list=setQuoteDraftStatus(items,id,status,{orderRow});
+ writeLocalQuotes(localStorage,list);
+ return list.find(x=>x.id===id);
+}
+async function deleteQuoteDraftById(id){
+ if(state?.dataBackend==='postgres'){
+  await api('/api/quote-drafts/'+encodeURIComponent(id),{method:'DELETE'});
+  state.quoteDrafts=removeQuoteDraft(quoteDraftsList(),id);
+ }else writeLocalQuotes(localStorage,removeQuoteDraft(quoteDraftsList(),id));
+}
+function quoteValuesFromForm(form,total=null){
+ const fd=new FormData(form),val=name=>String(fd.get(name)||''),num=name=>Number(fd.get(name)||0);
+ const product=state.products.find(p=>p.code===val('code'));
+ const photo=optionalSupplyFor(product,state.products);
+ const amount=val('quotePhotoMode')==='yes'&&photo?num('quotePhotoQty'):0;
+ return {id:activeQuoteDraftId||'',customer:val('quoteClient'),phone:val('quotePhone'),
+  code:val('code'),productName:product?.name||'',quantity:num('quantity'),price:num('price'),
+  colors:[val('color1'),val('color2'),val('color3')],photoUnits:amount,
+  photoUnitPrice:photo?.pricePerSelection||0,
+  boleta:val('boleta'),packCode:val('packCode'),packQty:num('packQty'),
+  targetMarginPct:num('targetMarginPct'),hoursPerDay:num('hoursPerDay'),notes:val('quoteNotes'),
+  total:total??(Number(form.dataset.quotedTotal)||null),
+  status:quoteDraftsList().find(x=>x.id===activeQuoteDraftId)?.status||'Borrador'};
+}
+async function saveOpenQuotation(form,{status=null,close=false}={}){
+ try{
+  if(!form.reportValidity())return null;
+  const old=quoteDraftsList().find(x=>x.id===activeQuoteDraftId);
+  const draft=await saveQuoteDraftFromValues({...quoteValuesFromForm(form),status:old?.status||'Borrador'});
+  activeQuoteDraftId=draft.id;
+  if(status&&status!==draft.status)await quoteDraftStatus(draft.id,status);
+  toast(status==='Enviada'?'Cotización guardada como enviada':'Cotización guardada como borrador');
+  if(close){closeModal();location.hash='cotizaciones';}
+  return draft;
+ }catch(error){toast(error.message,true);return null}
+}
+function startOrderFromQuote(draft){
+ if(!draft||draft.status==='Aceptada')return;
+ const base=state.products.find(p=>p.code===draft.code);
+ if(!base){toast('El producto de esta cotización ya no existe en el Catálogo.',true);return}
+ pendingAcceptedQuoteId=draft.id;
+ quotePreset={items:[{code:draft.code,quantity:draft.quantity,unitPrice:draft.price,
+   colors:draft.colors,addOnUnits:draft.photoUnits}],client:draft.customer,phone:draft.phone,
+   boleta:draft.boleta,date:today(),status:'Por hacer',delivery:draft.delivery||'',detail:draft.notes};
+ openModal(state.dataBackend==='postgres'?'order-multi':'order');
+}
 function toast(message,isError=false){const t=document.createElement('div');t.className='toast'+(isError?' error':'');t.innerHTML=`${icon(isError?'alert':'check')}<span>${esc(message)}</span>`;$('#toastRegion').append(t);setTimeout(()=>t.remove(),3800)}
 async function api(path,{method='GET',data}={}){const r=await fetch(path,{method,credentials:'same-origin',cache:method==='GET'?'no-store':'default',headers:{...(data?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':csrf}:{})},body:data?JSON.stringify(data):undefined});let result;try{result=await r.json()}catch{throw new Error('No se pudo leer la respuesta del servidor.')}if(!r.ok)throw new Error(result.error||'Error de conexión.');return result}
 async function init(){currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');buildNav();globalSearchSetup();window.addEventListener('hashchange',()=>{currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');filter=currentPage==='pedidos'?'Por hacer':'Todos';search=pendingSearch||'';pendingSearch='';render()});$('#refreshBtn').addEventListener('click',()=>load(true));$('#loginForm').addEventListener('submit',login);document.querySelector('#quickFab')?.addEventListener('click',showQuick);try{const session=await api('/api/session');csrf=session.csrf;mode=session.mode;$('#loginRoot').hidden=true;await load()}catch(e){if(e.message.includes('Inicia sesión')){$('#loginRoot').hidden=false;$('#main').innerHTML='';}else{$('#main').innerHTML=`<div class="card panel-pad"><h2>No se pudo abrir ImpresionArt3D</h2><p class="subtle-note">${esc(e.message)}</p><button class="button primary" data-action="retry">Reintentar</button></div>`}}}
@@ -234,7 +304,7 @@ function showMoreNavigation(){
  $('#mobileMoreBtn').setAttribute('aria-expanded','true');
  root.querySelector('[data-mobile-route]')?.focus();
 }
-function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const group=moduleForRoute(currentPage),moreButton=$('#mobileMoreBtn');if(moreButton){const selected=moduleNavigationGroups().more.some(([route])=>route===group.route);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=group.label+' / '+(NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio');document.querySelectorAll('[data-module-nav]').forEach(n=>{const active=n.dataset.moduleNav===group.route;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,{...viewHelpers(),productionFilter},search,getCrealityPanelUrl()),catalogo:catalog,inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=moduleTabsMarkup(currentPage)+views[currentPage]();bindPage()}
+function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const group=moduleForRoute(currentPage),moreButton=$('#mobileMoreBtn');if(moreButton){const selected=moduleNavigationGroups().more.some(([route])=>route===group.route);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=group.label+' / '+(NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio');document.querySelectorAll('[data-module-nav]').forEach(n=>{const active=n.dataset.moduleNav===group.route;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,{...viewHelpers(),productionFilter},search,getCrealityPanelUrl()),catalogo:catalog,cotizaciones:()=>quoteDraftsMarkup(quoteDraftsList(),{esc,clp,icon,backend:state.dataBackend}),inventario:()=>inventoryOverview(state,viewHelpers()),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=moduleTabsMarkup(currentPage)+views[currentPage]();bindPage()}
 function moduleTabsMarkup(route){
  const module=moduleForRoute(route),tabs=moduleTabs(route);
  if(tabs.length<2&&module.id!=='ventas')return '';
@@ -476,7 +546,23 @@ function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(da
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
-case 'group-existing-size':return openModal('group-existing-size',{code:data.code});case 'new-product':return openModal('product');case 'edit-product':return openModal('product-edit',{row:Number(data.row)});case 'new-variant':return openModal('variant',{baseCode:data.code});case 'edit-variant':return openModal('variant-edit',{code:data.code});case 'edit-filament-tone':return openModal('filament-color',{color:data.color});case 'new-purchase':return openModal('purchase',{color:data.color||'',category:data.category||'Filamento'});case 'link-packaging':return openModal('purchase-packaging-link',{row:Number(data.row)});case 'material-tab':materialType=data.kind==='empaque'?'empaque':'insumo';return render();case 'reclassify-material':return reclassifyMaterial(data.code,data.kind);case 'new-pack-item':return openModal('packaging-item',{kind:materialType});case 'new-pack-purchase':return openModal('packaging-purchase');case 'assign-pack':return openModal('packaging-order',{row:Number(data.row)});case 'receive-packaging':return mutation('/api/packaging/purchases/'+encodeURIComponent(data.id)+'/receive','PATCH',{});case 'goto-empaques':location.hash='empaques';return;case 'new-waste':return openModal('waste');case 'quote':return openModal('quote');case 'goto-compras':location.hash='compras';return;case 'goto-configuracion':location.hash='configuracion';return;case 'payment':return openModal('payment',{row:+data.row});case 'saving-deposit':return openModal('saving',{kind:'Depósito'});case 'saving-withdraw':return openModal('saving',{kind:'Retiro'});case 'expense':return openModal('expense');case 'threshold':return openModal('threshold');case 'order-meta':return openModal('order-meta',{row:+data.row});case 'edit-order':return openEditOrder(Number(data.row));case 'order-pricing':return openModal('order-pricing',{row:+data.row});case 'extras-setup':return activateExtras();case 'export':return exportBackup();case 'logout':return logoutApp();case 'goal-settings':return openModal('goal');case 'edit-month':return openModal('month');case 'paid-quotas':return openModal('quotas',{row:+data.row});case 'retry':return load()}}
+case 'group-existing-size':return openModal('group-existing-size',{code:data.code});case 'new-product':return openModal('product');case 'edit-product':return openModal('product-edit',{row:Number(data.row)});case 'new-variant':return openModal('variant',{baseCode:data.code});case 'edit-variant':return openModal('variant-edit',{code:data.code});case 'edit-filament-tone':return openModal('filament-color',{color:data.color});case 'new-purchase':return openModal('purchase',{color:data.color||'',category:data.category||'Filamento'});case 'link-packaging':return openModal('purchase-packaging-link',{row:Number(data.row)});case 'material-tab':materialType=data.kind==='empaque'?'empaque':'insumo';return render();case 'reclassify-material':return reclassifyMaterial(data.code,data.kind);case 'new-pack-item':return openModal('packaging-item',{kind:materialType});case 'new-pack-purchase':return openModal('packaging-purchase');case 'assign-pack':return openModal('packaging-order',{row:Number(data.row)});case 'receive-packaging':return mutation('/api/packaging/purchases/'+encodeURIComponent(data.id)+'/receive','PATCH',{});case 'goto-empaques':location.hash='empaques';return;case 'new-waste':return openModal('waste');case 'quote':activeQuoteDraftId='';return openModal('quote');case 'quote-open':return openStoredQuote(data.id);case 'quote-accept':return startOrderFromQuote(quoteDraftsList().find(q=>q.id===data.id));case 'quote-send':case 'quote-draft-status':return changeQuoteStatus(data.id,id==='quote-send'?'Enviada':data.status);case 'quote-remove':return removeStoredQuote(data.id);case 'goto-compras':location.hash='compras';return;case 'goto-configuracion':location.hash='configuracion';return;case 'payment':return openModal('payment',{row:+data.row});case 'saving-deposit':return openModal('saving',{kind:'Depósito'});case 'saving-withdraw':return openModal('saving',{kind:'Retiro'});case 'expense':return openModal('expense');case 'threshold':return openModal('threshold');case 'order-meta':return openModal('order-meta',{row:+data.row});case 'edit-order':return openEditOrder(Number(data.row));case 'order-pricing':return openModal('order-pricing',{row:+data.row});case 'extras-setup':return activateExtras();case 'export':return exportBackup();case 'logout':return logoutApp();case 'goal-settings':return openModal('goal');case 'edit-month':return openModal('month');case 'paid-quotas':return openModal('quotas',{row:+data.row});case 'retry':return load()}}
+async function changeQuoteStatus(id,status){
+ try{await quoteDraftStatus(id,status);toast('Cotización actualizada');render()}
+ catch(error){toast(error.message,true)}
+}
+async function removeStoredQuote(id){
+ if(!confirm('¿Eliminar esta cotización? Esta acción no afecta los pedidos.'))return;
+ try{await deleteQuoteDraftById(id);toast('Cotización eliminada');render()}
+ catch(error){toast(error.message,true)}
+}
+function openStoredQuote(id){
+ const draft=quoteDraftsList().find(x=>x.id===id);
+ if(!draft)return toast('No se encontró la cotización.',true);
+ if(draft.status==='Aceptada')return toast('Esta cotización ya fue aceptada y convertida en pedido.',true);
+ activeQuoteDraftId=draft.id;
+ openModal('quote',{code:draft.code,draft});
+}
 const options=(values,chosen='',placeholder='Seleccionar')=>`<option value="">${esc(placeholder)}</option>${values.map(v=>{const key=typeof v==='string'?v:v.value;const label=typeof v==='string'?v:v.label;return `<option value="${esc(key)}" ${String(key)===String(chosen)?'selected':''}>${esc(label)}</option>`}).join('')}`;
 const field=(label,name,type='text',{value='',required=false,placeholder='',min='',step='',full=false,hint='',optionsList=null,readonly=false}={})=>`<label class="field ${full?'full':''}"><span>${esc(label)}</span>${optionsList?`<select name="${name}" ${required?'required':''}>${options(optionsList,value)}</select>`:type==='textarea'?`<textarea name="${name}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`:`<input type="${type}" name="${name}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${required?'required':''} ${readonly?'readonly':''} ${min!==''?`min="${min}"`:''} ${step!==''?`step="${step}"`:''}>`}${hint?`<span class="hint">${esc(hint)}</span>`:''}</label>`;
 const colorsDrop=()=>state.inventory.map(i=>i.color);
