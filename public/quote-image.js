@@ -78,37 +78,65 @@ export function quoteSvg(data){
  ${q.delivery?line(165,1063,'Entrega orientativa: '+crop(q.delivery,35),'fill="'+muted+'" font-family="sans-serif" font-size="19"'):''}
  <rect x="192" y="1111" width="696" height="99" rx="49" fill="url(#pill)"/>
  ${line(540,1178,'TOTAL: '+quoteClp(q.total),'text-anchor="middle" fill="'+dark+'" font-family="Georgia,serif" font-size="57" font-weight="bold"')}
- ${line(540,1246,'Gracias por cotizar con nosotros','text-anchor="middle" fill="'+dark+'" font-family="cursive,Georgia,serif" font-size="35" font-style="italic"')}
- ${line(540,1283,'Valores en CLP · Sujeto a confirmación de disponibilidad','text-anchor="middle" fill="'+muted+'" font-family="sans-serif" font-size="20"')}
+ ${line(540,1239,'Gracias por cotizar con nosotros','text-anchor="middle" fill="'+dark+'" font-family="cursive,Georgia,serif" font-size="32" font-style="italic"')}
+ ${line(540,1276,'Puedes confirmar tu pedido con un abono o con el pago total.','text-anchor="middle" fill="'+dark+'" font-family="sans-serif" font-size="21"')}
+ ${line(540,1300,'Valores en CLP · Sujeto a confirmación de disponibilidad','text-anchor="middle" fill="'+muted+'" font-family="sans-serif" font-size="16"')}
  </svg>`;
 }
 export function quoteImageName(data){
  const slug=String(data.customer||'cliente').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').slice(0,36).replace(/^-|-$/g,'')||'cliente';
  return 'Cotizacion_ImpresionArt3D_'+slug+'.png';
 }
-export async function quotePngBlob(data){
- const svg=quoteSvg(data),blob=new Blob([svg],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(blob);
- try{
-  const img=new Image();
-  await new Promise((resolve,reject)=>{
-   img.onload=resolve;img.onerror=()=>reject(new Error('No se pudo generar la imagen de la cotización.'));
-   img.src=url;
-  });
-  const canvas=document.createElement('canvas');canvas.width=QUOTE_WIDTH;canvas.height=QUOTE_HEIGHT;
-  const ctx=canvas.getContext('2d');if(!ctx)throw new Error('El navegador no permite generar imágenes.');
-  ctx.drawImage(img,0,0,QUOTE_WIDTH,QUOTE_HEIGHT);
-  return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('No se pudo guardar la imagen.')),'image/png'));
- }finally{URL.revokeObjectURL(url)}
-}
-export async function downloadQuotePng(data){
- const blob=await quotePngBlob(data),url=URL.createObjectURL(blob),link=document.createElement('a');
- link.href=url;link.download=quoteImageName(data);document.body.appendChild(link);link.click();link.remove();
- setTimeout(()=>URL.revokeObjectURL(url),5000);
+// Preparamos la imagen antes de que el usuario pulse Descargar / Compartir.
+ // Así ambas acciones conservan el gesto directo del usuario, requisito de
+ // varios navegadores (especialmente móviles) para descargas y Web Share.
+export function downloadPreparedQuotePng(data,blob){
+ if(!(blob instanceof Blob)||!blob.size)throw new Error('La imagen PNG todavía no está lista.');
+ const url=URL.createObjectURL(blob),anchor=document.createElement('a');
+ anchor.href=url;anchor.download=quoteImageName(data);anchor.style.display='none';
+ document.body.appendChild(anchor);
+ try{anchor.click()}finally{anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
  return blob;
 }
+export function sharePreparedQuotePng(data,blob){
+ if(!(blob instanceof Blob)||!blob.size)throw new Error('La imagen PNG todavía no está lista.');
+ if(typeof File==='undefined')return false;
+ const file=new File([blob],quoteImageName(data),{type:'image/png'});
+ if(typeof navigator==='undefined'||!navigator.share||!navigator.canShare?.({files:[file]}))return false;
+ // El llamador debe invocarla inmediatamente desde el clic, sin await previo.
+ return navigator.share({files:[file],title:'Cotización ImpresionArt3D',
+  text:'Te compartimos tu cotización de ImpresionArt3D.'}).then(()=>true);
+}
+export async function quotePngBlob(data){
+ const svg=quoteSvg(data);
+ const svgUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+ const image=new Image();
+ // La misma fuente que utiliza la vista previa; evita fallas del blob URL
+ // cuando el navegador no permite cargar SVG como recurso de imagen.
+ image.decoding='sync';
+ await new Promise((resolve,reject)=>{
+  image.onload=resolve;
+  image.onerror=()=>reject(new Error('El navegador no pudo abrir la cotización como imagen. Prueba actualizar la página.'));
+  image.src=svgUrl;
+  if(image.complete&&image.naturalWidth>0)resolve();
+ });
+ const canvas=document.createElement('canvas');
+ canvas.width=QUOTE_WIDTH;canvas.height=QUOTE_HEIGHT;
+ const ctx=canvas.getContext('2d',{alpha:false});
+ if(!ctx)throw new Error('Este navegador no permite generar PNG.');
+ ctx.fillStyle='#fffaf5';ctx.fillRect(0,0,QUOTE_WIDTH,QUOTE_HEIGHT);
+ try{ctx.drawImage(image,0,0,QUOTE_WIDTH,QUOTE_HEIGHT)}
+ catch{throw new Error('No se pudo dibujar la cotización. Actualiza la página y vuelve a intentar.')}
+ return await new Promise((resolve,reject)=>{
+  try{canvas.toBlob(blob=>blob?.size?resolve(blob):reject(new Error('La conversión a PNG no produjo una imagen válida.')),'image/png')}
+  catch{reject(new Error('El navegador bloqueó la conversión a PNG.'))}
+ });
+}
+export async function downloadQuotePng(data){
+ const blob=await quotePngBlob(data);
+ return downloadPreparedQuotePng(data,blob);
+}
 export async function shareQuotePng(data){
- const blob=await quotePngBlob(data),file=new File([blob],quoteImageName(data),{type:'image/png'});
- if(!navigator.share||!navigator.canShare?.({files:[file]}))return false;
- await navigator.share({files:[file],title:'Cotización ImpresionArt3D',text:'Te compartimos tu cotización de ImpresionArt3D.'});
- return true;
+ const blob=await quotePngBlob(data);
+ return await sharePreparedQuotePng(data,blob);
 }
