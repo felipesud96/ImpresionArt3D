@@ -1066,7 +1066,7 @@ async function calculateQuote(form){
    try{downloadPreparedQuotePng(data,pngReady);toast('Cotización PNG descargada')}
    catch(error){toast('No se pudo descargar: '+error.message,true)}
   });
-  const whatsappUrl='https://wa.me/'+String(data.phone||'').replace(/\\D/g,'')+'?text='+encodeURIComponent(message);
+  const whatsappUrl='https://wa.me/'+String(data.phone||'').replace(/\D/g,'')+'?text='+encodeURIComponent(message);
   shareButton?.addEventListener('click',()=>{
    if(!pngReady){toast('La imagen aún no está lista.',true);return}
    try{
