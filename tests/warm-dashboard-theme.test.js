@@ -9,9 +9,10 @@ const worker=get('sw.js');
 test('Tema cálido cargado después de los estilos originales en todas las pantallas',()=>{
  const base=document.indexOf('/styles.css?v=29');
  const warm=document.indexOf('/warm-theme.css?v=8');
- const app=document.indexOf('/app.js?v=40');
+ const app=document.indexOf('/app.js?v=41');
  const design=document.indexOf('/design-system.css?v=1');
- assert.ok(base>=0&&warm>base&&design>warm&&app>design);
+ const phase2=document.indexOf('/phase2.css?v=1');
+ assert.ok(base>=0&&warm>base&&design>warm&&phase2>design&&app>phase2);
  assert.match(document,/name="theme-color" content="#382d2b"/);
 });
 test('Toda la interfaz usa tonos de la misma identidad de marca',()=>{
@@ -31,9 +32,10 @@ test('Los estados de error y éxito mantienen colores reconocibles',()=>{
  assert.match(theme,/\.pill\.red\{background:#fae8e5;color:#a64842\}/);
 });
 test('La caché de la aplicación instala el tema nuevo y elimina versiones viejas',()=>{
- assert.match(worker,/pive-shell-phase1-v50/);
+ assert.match(worker,/pive-shell-phase2-v51/);
  assert.match(worker,/\/warm-theme\.css/);
  assert.match(worker,/\/design-system\.css/);
+ assert.match(worker,/\/phase2\.css/);
  assert.match(worker,/\/form-experience\.js/);
  assert.match(worker,/\/cost-policy\.js/);
  assert.match(worker,/caches\.delete\(k\)/);

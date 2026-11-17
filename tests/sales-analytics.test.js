@@ -103,7 +103,7 @@ test('Navegación integra el submódulo sin reemplazar Resultados ni Ahorro',()=
  const nav=readFileSync(new URL('../public/navigation.js',import.meta.url),'utf8');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(nav,/\['estadisticas','Estadísticas'/);
- assert.match(nav,/\['finanzas','Resultados'\],\['estadisticas','Estadísticas'\],\['ahorro','Ahorro'\]/);
+ assert.match(nav,/\['finanzas','Resultados'\],\['caja','Caja 13 semanas'\],\['estadisticas','Estadísticas'\],\['ahorro','Ahorro'\]/);
  assert.match(app,/estadisticas:\(\)=>salesAnalyticsMarkup\(state,analyticsFilters/);
  assert.match(app,/data-analytics-filter/);
 });

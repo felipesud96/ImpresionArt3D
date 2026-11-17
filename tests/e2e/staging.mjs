@@ -20,6 +20,14 @@ const start=async({mobile=false,mockPostgres=false}={})=>{
   const state=await response.json();
   state.dataBackend='postgres';
   state.features={...(state.features||{}),packaging:true,extraStorage:true};
+  const selected=state.sales.find(x=>!['Cancelado','Entregado'].includes(x.status));
+  if(selected){
+   selected.recipeSnapshots=[{line:0,code:selected.code,version:1,recipe:{hours:1},chosenColors:selected.colors,quantity:selected.quantity}];
+   state.productionTracking=[{orderRow:selected.row,client:selected.client,product:selected.product,
+    code:selected.code,status:selected.status,quantity:selected.quantity,
+    estimatedHours:2,estimatedGrams:20,estimatedCost:900,actualHours:0,actualGrams:0,
+    failedUnits:0,actualCost:null,observations:[]}];
+  }
   state.packaging={enabled:true,items:[
    {code:'BAG-1',kind:'empaque',name:'Bolsa celofán 10 × 15',unitCost:14,available:50,active:true},
    {code:'MAG-1',kind:'insumo',name:'Imán redondo',unitCost:100,available:10,active:true}
@@ -85,6 +93,44 @@ try{
  assert.ok(geom.editorRight<=geom.width+2,
   'Los insumos no deben desbordar el teléfono: '+JSON.stringify(geom));
  await p.screenshot({path:'artifacts/demo-mobile-materials.png',fullPage:true});
+ // Fase 2: cerrar primero el modal; un cambio de hash no debe hacerse detrás de él.
+ await p.locator('#modalOverlay [data-modal-close]').first().click();
+ await p.locator('#modalOverlay').waitFor({state:'detached'});
+ await p.goto(origin+'/#inventario',{waitUntil:'domcontentloaded'});
+ await p.locator('[data-replenishment="leadDays"]').waitFor({timeout:10000});
+ await p.locator('[data-replenishment="leadDays"]').selectOption('30');
+ assert.equal(await p.locator('[data-replenishment="leadDays"]').inputValue(),'30');
+ await p.goto(origin+'/#caja',{waitUntil:'domcontentloaded'});
+ await p.locator('[data-cash-scenario="openingCash"]').waitFor({timeout:10000});
+ assert.equal(await p.locator('.phase2-table tbody tr').count(),13);
+ await p.locator('[data-cash-scenario="openingCash"]').fill('20000');
+ await p.locator('[data-cash-scenario="openingCash"]').dispatchEvent('change');
+ assert.equal(await p.locator('[data-cash-scenario="openingCash"]').inputValue(),'20000');
+ await p.screenshot({path:'artifacts/phase2-mobile-cash.png',fullPage:true});
+ await p.goto(origin+'/#produccion',{waitUntil:'domcontentloaded'});
+ const observation=p.locator('button[data-action="production-observation"]').first();
+ await observation.waitFor({timeout:10000});
+ await observation.click();
+ await p.locator('#recordForm[data-kind="production-observation"]').waitFor();
+ let savedObservation=null;
+ await p.route('**/api/production/observations',async route=>{
+  savedObservation=route.request().postDataJSON();
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,record:{id:'mock-observation'}})});
+ });
+ await p.locator('#recordForm [name="actualHours"]').fill('1.25');
+ await p.locator('#recordForm [name="actualGrams"]').fill('24');
+ await p.locator('#recordForm [name="failedUnits"]').fill('1');
+ await p.screenshot({path:'artifacts/phase2-mobile-production.png',fullPage:true});
+ await p.locator('#recordForm button[type="submit"]').click();
+ await p.locator('#recordForm').waitFor({state:'detached',timeout:12000});
+ assert.equal(savedObservation.actualHours,1.25);
+ assert.equal(savedObservation.actualGrams,24);
+ assert.equal(savedObservation.failedUnits,1);
+ assert.ok(savedObservation.requestKey?.length>=8);
+ assert.equal(savedObservation.actualCost,null);
+ // Cerrar interceptores antes de destruir el contexto evita fallos espurios
+ // de route.fetch cuando la SPA aún actualiza datos después de guardar.
+ await p.unrouteAll({behavior:'ignoreErrors'});
  await mobile.context.close();
  assert.deepEqual(errors,[],'No deben existir errores de JavaScript en las pantallas probadas.');
  console.log('STAGING E2E OK: catálogo, producto, costo, receta progresiva, extras, imanes y móvil');
