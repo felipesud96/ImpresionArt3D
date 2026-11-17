@@ -1,5 +1,10 @@
 // Varios insumos fijos independientes del empaque y de extras elegidos por cliente.
 const escapeHTML=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+// Los registros antiguos sin clasificación pertenecen a Empaques.
+export function packagingChoices(items=[]){
+ return items.filter(x=>x.active!==false&&String(x.kind||'empaque').toLowerCase()==='empaque')
+  .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'es'));
+}
 export function fixedSupplyChoices(items=[]){
  return items.filter(x=>x.kind==='insumo'&&x.active!==false).map(x=>({
   code:String(x.code),name:String(x.name),unitCost:Number(x.unitCost)||0,available:Number(x.available)||0
@@ -37,7 +42,7 @@ export function fixedSuppliesMarkup(product,resources=[]){
  const options=code=>'<option value="">Seleccionar insumo</option>'+choices.map(x=>
   '<option value="'+escapeHTML(x.code)+'"'+(code===x.code?' selected':'')+'>'+escapeHTML(x.name)+' · $'+Math.round(x.unitCost).toLocaleString('es-CL')+'/un.</option>').join('');
  const row=({code='',quantityPerUnit=1}={})=>'<div class="fixed-material-row" data-fixed-material-row><label class="field"><span>Insumo</span><select data-fixed-code>'+options(code)+'</select></label><label class="field"><span>Consumo por unidad</span><input data-fixed-qty type="number" min="0.0001" max="10000" step="0.0001" value="'+escapeHTML(quantityPerUnit)+'"></label><button class="button small light" type="button" data-remove-fixed-material aria-label="Quitar insumo">Quitar</button></div>';
- return '<section class="fixed-material-editor full" id="fixedMaterialEditor"><div class="fixed-material-heading"><div><strong>Insumos fijos adicionales</strong><p>Puedes añadir varios materiales sin reemplazar el empaque. Se suman al costo de cada producto y se descuentan al registrar pedidos.</p></div><button class="button small light" type="button" id="addFixedMaterial">+ Agregar insumo</button></div><div id="fixedMaterialRows">'+seed.map(x=>row(x)).join('')+'</div><p class="hint" id="fixedMaterialHint">'+(choices.length?'Indica el consumo por producto. Admite fracciones, por ejemplo 0,25 hoja. Hasta 6 insumos fijos.':'Aún no hay insumos activos. Créalo en Materiales → Insumos y vuelve aquí.')+'</p><div class="form-summary fixed-material-total"><span>Costo de insumos fijos por producto</span><strong id="fixedMaterialTotal">$0</strong></div><p class="hint">Si un material solo se usa cuando el cliente lo solicita, configúralo en el paso 6, no aquí.</p></section>';
+ return '<section class="fixed-material-editor full" id="fixedMaterialEditor"><div class="fixed-material-heading"><div><strong>Insumos fijos adicionales</strong><p>Puedes añadir varios materiales sin reemplazar el empaque. Se suman al costo de cada producto y se descuentan al registrar pedidos.</p></div><div class="fixed-material-actions"><button class="button small light" type="button" id="addFixedMaterial">+ Agregar insumo</button><button class="button small light" type="button" id="createFixedMaterial">Crear nuevo</button></div></div><div id="fixedMaterialRows">'+seed.map(x=>row(x)).join('')+'</div><p class="hint" id="fixedMaterialHint">'+(choices.length?'Indica el consumo por producto. Admite fracciones, por ejemplo 0,25 hoja. Hasta 6 insumos fijos.':'Aún no hay insumos activos. Créalo en Materiales → Insumos y vuelve aquí.')+'</p><div class="form-summary fixed-material-total"><span>Costo de insumos fijos por producto</span><strong id="fixedMaterialTotal">$0</strong></div><p class="hint">Si un material solo se usa cuando el cliente lo solicita, configúralo en el paso 6, no aquí.</p></section>';
 }
 export function bindFixedSupplies(form,resources=[]){
  const editor=form.querySelector('#fixedMaterialEditor');
@@ -62,15 +67,32 @@ export function bindFixedSupplies(form,resources=[]){
  editor.querySelector('#addFixedMaterial')?.addEventListener('click',()=>{
   if(list.querySelectorAll('[data-fixed-material-row]').length>=6)return;
   const div=document.createElement('div');div.className='fixed-material-row';div.dataset.fixedMaterialRow='';
-  div.innerHTML=rowMarkup();list.append(div);refreshCost();div.querySelector('[data-fixed-code]')?.focus();
+  div.innerHTML=rowMarkup();list.append(div);refreshCost();refreshFixedSupplyOptions(form,resources);div.querySelector('[data-fixed-code]')?.focus();
  });
  list.addEventListener('change',refreshCost);
  list.addEventListener('input',refreshCost);
  list.addEventListener('click',e=>{
   if(e.target.closest('[data-remove-fixed-material]')){
    e.target.closest('[data-fixed-material-row]')?.remove();
+   refreshFixedSupplyOptions(form,resources);
    refreshCost();
   }
  });
  refreshCost();
+ refreshFixedSupplyOptions(form,resources);
+}
+
+export function refreshFixedSupplyOptions(form,resources=[]){
+ const choices=fixedSupplyChoices(resources);
+ for(const select of form.querySelectorAll('[data-fixed-code]')){
+  const current=select.value;
+  select.replaceChildren(new Option('Seleccionar insumo',''),...choices.map(x=>
+   new Option(x.name+' · $'+Math.round(x.unitCost).toLocaleString('es-CL')+'/un.',x.code)));
+  // No perder una selección al crear otro material.
+  select.value=current;
+ }
+ const hint=form.querySelector('#fixedMaterialHint');
+ if(hint&&choices.length)hint.textContent='Indica el consumo por producto. Puedes usar fracciones, por ejemplo 0,25 hoja. Hasta 6 insumos fijos.';
+ const add=form.querySelector('#addFixedMaterial');
+ if(add)add.disabled=form.querySelectorAll('[data-fixed-material-row]').length>=6;
 }
