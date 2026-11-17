@@ -23,7 +23,7 @@ export function productionTrackingMarkup(state,{esc,clp}){
    '<span>Gramos: <b>'+num(t.actualGrams)+'</b> / '+(t.estimatedGrams?num(t.estimatedGrams)+' previstos':'sin referencia')+'</span>'+
    '<span>Fallas: <b>'+num(t.failedUnits)+'</b></span>'+
    '<span>Costo real: <b>'+(t.actualCost===null?'No registrado':clp(t.actualCost))+'</b></span></div>'+
-   '<button class="button small light" type="button" data-action="production-observation" data-row="'+t.orderRow+'">Registrar producción</button></div>';
+   '<div class="phase2-ticket-buttons"><button class="button small light" type="button" data-action="production-work-order" data-row="'+t.orderRow+'">Ficha técnica</button>'+ '<button class="button small primary" type="button" data-action="production-observation" data-row="'+t.orderRow+'">Registrar producción</button></div></div>';
  }).join('');
  return '<section class="card panel-pad phase2-panel" aria-label="Seguimiento real de producción">'+
   '<div class="section-head"><div><h2>Seguimiento de fabricación</h2>'+
@@ -100,4 +100,54 @@ export function cashflowMarkup(state,{esc,clp},{openingCash=0,weeklyOutflow=0,co
   '<p class="phase2-notice">'+esc(data.notice)+'</p>'+
   '<p class="subtle-note">Se usa la fecha de entrega como supuesto de cobro, no como garantía. Se excluyen cobros recibidos. Sin calendario confiable no se proyectan cuotas, impuestos ni compras futuras.</p>'+
   '</section></div>';
+}
+
+/** Ficha técnica del pedido. La versión histórica se consulta sin modificarla. */
+export function productionWorkOrderModal(state,context,{esc,clp}){
+ const row=Number(context.row);
+ const order=(state.sales||[]).find(x=>Number(x.row)===row);
+ if(!order)return {title:'Pedido no encontrado',form:'<p>Actualiza Producción y vuelve a intentarlo.</p>'};
+ const snapshots=order.recipeSnapshots||[];
+ const lines=Array.isArray(order.items)&&order.items.length?order.items:[order];
+ const materials=state.packaging?.items||[];
+ const detail=lines.map((line,index)=>{
+  const snapshot=snapshots[index];
+  const recipe=snapshot?.recipe;
+  const current=(state.products||[]).find(x=>x.code===line.code);
+  const reference=recipe||current||{};
+  const historical=!!recipe;
+  const colors=snapshot?.chosenColors||line.colors||[];
+  const fixed=(recipe?.fixedSupplies||[]).map(m=>{
+   const material=materials.find(x=>x.code===m.code);
+   return '<li>'+esc(material?.name||m.code)+' · '+num(m.quantityPerUnit)+' por unidad</li>';
+  }).join('');
+  const packaging=recipe?.defaultPackaging;
+  const bag=materials.find(x=>x.code===packaging?.code);
+  const name=String(line.product||current?.name||line.code||'Producto');
+  const personalization=(line.personalization||[]).map(x=>
+   '<li>'+esc(x.label)+': <strong>'+esc(x.value)+'</strong></li>').join('');
+  return '<section class="phase2-wo-line"><h3>'+esc(name)+'</h3><p>'+
+   esc(line.code||'')+' · '+num(line.quantity)+' unidades · '+
+   (historical?'Versión física '+snapshot.version:'Receta actual usada solo como referencia')+'</p>'+
+   '<div class="phase2-wo-grid"><div><strong>Colores del pedido</strong><ul>'+
+   (colors.length?colors.map(c=>'<li>'+esc(c.color||'')+' · '+num(c.grams)+' g en total</li>').join(''):'<li>Consultar pedido</li>')+
+   '</ul></div><div><strong>Configuración de fabricación</strong><ul>'+
+   '<li>Tiempo de receta: '+num(reference.hours||0)+' h por unidad</li>'+
+   '<li>Empaque: '+(packaging?esc(bag?.name||packaging.code)+' · '+num(packaging.quantityPerUnit)+' por unidad':'sin empaque en la receta')+'</li>'+
+   '</ul></div></div>'+
+   (fixed?'<div><strong>Insumos fijos</strong><ul>'+fixed+'</ul></div>':'')+
+   (personalization?'<div><strong>Personalización</strong><ul>'+personalization+'</ul></div>':'')+
+   (!historical?'<p class="phase2-notice">Pedido antiguo: no existe una versión física congelada. No asumir que la receta actual es la utilizada en la fabricación.</p>':'')+
+   '</section>';
+ }).join('');
+ return {title:'Orden de fabricación · Pedido #'+(row-5),
+  hint:'Ficha interna para preparar y revisar la fabricación. No modifica los registros del pedido.',
+  form:'<section class="phase2-work-order full" id="phase2PrintArea">'+
+   '<div class="phase2-wo-header"><strong>ImpresionArt3D · Taller</strong>'+
+   '<span>Pedido #'+(row-5)+' · '+esc(order.client||'')+'</span>'+
+   '<span>Entrega: '+esc(order.delivery||'Sin fecha comprometida')+'</span></div>'+
+   detail+
+   '<p class="subtle-note">Antes de imprimir, confirma el perfil de Creality Print, adhesión, boquilla y disponibilidad real del material. Estos parámetros todavía no están vinculados a una máquina específica.</p>'+
+   '</section><div class="form-foot"><button class="button light" type="button" data-modal-close>Cerrar</button>'+
+   '<button class="button primary" type="button" id="printWorkOrder">Imprimir ficha</button></div>'};
 }
