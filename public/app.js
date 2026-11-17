@@ -888,6 +888,98 @@ function enhanceProductEditor(form){
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
  const footer=grid.querySelector('.form-foot');if(footer)grid.append(footer);
 }
+function bindProductMaterialCreator(form,updateFixedChoices){
+ const creator=form.querySelector('#inlineMaterialCreator');
+ const packSelect=form.elements.packCode;
+ const packQty=form.elements.packQty;
+ if(!creator||!packSelect)return;
+ const message=creator.querySelector('#inlineMaterialError');
+ const saveButton=creator.querySelector('#saveInlineMaterial');
+ const showPackagingCost=()=>{
+  const material=(state.packaging?.items||[]).find(x=>x.code===packSelect.value);
+  const enabled=!!material;
+  if(packQty){
+   packQty.disabled=!enabled;
+   packQty.closest('.field').hidden=!enabled;
+  }
+  const summary=form.querySelector('#packagingUnitCost');
+  if(summary)summary.textContent=enabled
+   ?'Costo de empaque por producto: '+clp(Number(material.unitCost||0)*Number(packQty?.value||0))
+   :packagingChoices(state.packaging?.items||[]).length
+    ?'Sin empaque seleccionado. Puedes dejarlo así.'
+    :'No hay empaques registrados todavía. Usa «Nuevo empaque» para añadir tu bolsa de celofán.';
+ };
+ const updateSelect=code=>{
+  const previous=code||packSelect.value;
+  packSelect.replaceChildren(new Option('Sin empaque',''),
+   ...packagingChoices(state.packaging?.items||[]).map(x=>new Option(x.name+' · '+clp(x.unitCost)+'/un.',x.code)));
+  packSelect.value=previous;
+  if(packSelect.selectedIndex<0)packSelect.value='';
+  if(code&&packQty)packQty.value='1';
+  showPackagingCost();
+ };
+ const open=kind=>{
+  creator.hidden=false;
+  creator.dataset.kind=kind;
+  creator.querySelector('#inlineMaterialTitle').textContent=kind==='empaque'?'Nuevo empaque':'Nuevo insumo fijo';
+  creator.querySelector('#inlineMaterialName').value='';
+  creator.querySelector('#inlineMaterialInitial').value='0';
+  creator.querySelector('#inlineMaterialCost').value='0';
+  message.textContent='';
+  creator.querySelector('#inlineMaterialName').focus();
+ };
+ form.querySelector('#createPackagingMaterial')?.addEventListener('click',()=>open('empaque'));
+ form.querySelector('#createFixedMaterial')?.addEventListener('click',()=>open('insumo'));
+ creator.querySelector('#cancelInlineMaterial')?.addEventListener('click',()=>{creator.hidden=true});
+ packSelect.addEventListener('change',showPackagingCost);
+ packQty?.addEventListener('input',showPackagingCost);
+ saveButton.addEventListener('click',async()=>{
+  const kind=creator.dataset.kind;
+  const name=creator.querySelector('#inlineMaterialName').value.trim();
+  const initial=Number(creator.querySelector('#inlineMaterialInitial').value);
+  const initialUnitCost=Number(creator.querySelector('#inlineMaterialCost').value);
+  if(!name||!Number.isSafeInteger(initial)||initial<0||!Number.isFinite(initialUnitCost)||initialUnitCost<0||(initial>0&&initialUnitCost<=0)){
+   message.textContent='Indica un nombre, unidades enteras y el costo positivo de cada unidad que ya tienes.';
+   return;
+  }
+  saveButton.disabled=true;
+  const productSave=form.querySelector('button[type="submit"]');
+  if(productSave)productSave.disabled=true;
+  message.textContent='Registrando material…';
+  try{
+   const result=await api('/api/packaging/items',{method:'POST',data:{kind,name,initial,initialUnitCost,minimum:0}});
+   const updated=await api('/api/state?fresh=1');
+   state.packaging=updated.packaging;
+   updateSelect(kind==='empaque'?result.item?.code:'');
+   updateFixedChoices(state.packaging?.items||[]);
+   if(kind==='insumo'){
+    const add=form.querySelector('#addFixedMaterial');
+    if(add&&!add.disabled){
+     add.click();
+     const rows=form.querySelectorAll('[data-fixed-material-row]');
+     const select=rows[rows.length-1]?.querySelector('[data-fixed-code]');
+     if(select){select.value=result.item?.code||'';select.dispatchEvent(new Event('change',{bubbles:true}));}
+    }
+   }
+   const optional=form.elements.optionalSupplyCode;
+   if(optional){
+    const previous=optional.value;
+    optional.replaceChildren(new Option('Seleccionar',''),...(state.packaging?.items||[])
+     .filter(x=>x.kind==='insumo'&&x.active!==false)
+     .map(x=>new Option(x.name+' · '+clp(x.unitCost)+'/unidad',x.code)));
+    optional.value=previous;
+   }
+   creator.hidden=true;
+   toast('Material registrado. Tu producto sigue abierto para terminarlo.');
+  }catch(error){message.textContent=error.message;toast(error.message,true)}
+  finally{
+   saveButton.disabled=false;
+   if(productSave)productSave.disabled=false;
+  }
+ });
+ updateSelect();
+}
+
 function openModal(kind,context={}){const conf=contentModal(kind,context);const wholePage=['order-multi','order-edit','quote'].includes(kind);$('#modalRoot').innerHTML=`<div class="modal-overlay ${wholePage?'order-workspace-page':''}" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':(kind==='order-multi'||kind==='order-edit')?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':kind==='filament-color'?'filament-editor-modal':kind==='purchase'?'filament-purchase-modal':kind==='quote'?'warm-quote-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button type="button" class="close ${wholePage?'workspace-back':''}" data-modal-close aria-label="${wholePage?'Volver a pedidos':'Cerrar'}">${wholePage?'<span>← Volver a pedidos</span>':''}${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.id||context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
  if(kind==='client-detail'){
    $('#recordForm').addEventListener('submit',e=>e.preventDefault());
