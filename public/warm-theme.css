@@ -423,3 +423,48 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
  .analytics-metrics,.analytics-highlights{grid-template-columns:minmax(0,1fr)}
  .analytics-custom-dates{flex-wrap:wrap}
 }
+
+/* CFO · Centro de decisiones manufacturero. Usa el tema cálido compartido. */
+.cfo-dashboard{display:grid;gap:22px;padding-top:18px}
+.cfo-dashboard .analytics-section{min-width:0;margin-bottom:0}
+.cfo-dashboard .analytics-metrics{margin:12px 0}
+.cfo-intro{background:linear-gradient(140deg,#fffdf8,#f7ebdf)}
+.cfo-intro .analytics-heading h2{font-size:29px}
+.cfo-quadrants{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.cfo-quadrant{border:1px solid #ddc9b6;border-radius:16px;padding:20px;background:#fcf5ee;min-width:0}
+.cfo-quadrant>div{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.cfo-quadrant strong{font:700 19px Georgia,serif}
+.cfo-quadrant span{font-size:11px;font-weight:700;white-space:nowrap}
+.cfo-quadrant p{font-size:12px;color:#856f5d;line-height:1.5}
+.cfo-quadrant ul{margin:10px 0 0;padding:0;list-style:none}
+.cfo-quadrant li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #dccdbf;font-size:13px;color:#4b392b;overflow-wrap:anywhere}
+.cfo-quadrant li small{flex:none;font-size:11px;font-weight:800;color:#735139}
+.cfo-q-star{background:#e9f2e9;border-color:#c8dccb}
+.cfo-q-opportunity{background:#fff2dc;border-color:#e9d2a5}
+.cfo-q-busy{background:#eaf0f6;border-color:#cddbea}
+.cfo-q-review{background:#f9eae6;border-color:#ead1c9}
+.cfo-pareto{display:grid;gap:11px}
+.cfo-pareto-row,.cfo-trend-row{display:grid;grid-template-columns:minmax(100px,220px) minmax(40px,1fr) 75px 105px;align-items:center;gap:12px;font-size:12px;color:#664c37}
+.cfo-pareto-row>span,.cfo-trend-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cfo-pareto-row>strong,.cfo-trend-row>strong{text-align:right;font-variant-numeric:tabular-nums}
+.cfo-pareto-row>small,.cfo-trend-row>small{text-align:right;color:#856c58}
+.cfo-pareto .analytics-bar-track>span{background:linear-gradient(90deg,#cba17a,#806044)}
+.cfo-controls{margin:10px 0 18px}
+.cfo-controls .analytics-field{min-width:190px;max-width:420px}
+.cfo-simulation-info{background:#f9f0e5;border-radius:12px;border:1px solid #eadac8;color:#76563b;padding:13px 16px;margin:12px 0 16px;line-height:1.6;font-size:13px}
+.cfo-trends{display:grid;gap:12px}
+.cfo-recommendations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cfo-recommendation{border:1px solid #e9d8c5;background:#fffaf4;border-radius:13px;padding:17px}
+.cfo-recommendation strong{font-size:15px;color:#68482d}
+.cfo-recommendation p{color:#84705f;font-size:12px;line-height:1.6;margin:8px 0 0}
+.cfo-dashboard .analytics-table td{white-space:nowrap}
+.cfo-dashboard .analytics-table th:first-child,.cfo-dashboard .analytics-table td:first-child{text-align:left}
+.cfo-dashboard .analytics-table{min-width:620px}
+.cfo-dashboard .analytics-notice{background:#fff4e6;border:1px solid #e6cfad;border-radius:12px;color:#805b33;padding:12px 15px}
+@media(max-width:780px){
+ .cfo-dashboard{gap:14px}
+ .cfo-quadrants,.cfo-recommendations{grid-template-columns:minmax(0,1fr)}
+ .cfo-pareto-row,.cfo-trend-row{grid-template-columns:105px minmax(0,1fr) 66px;gap:7px}
+ .cfo-pareto-row>small,.cfo-trend-row>small{grid-column:2/-1;text-align:right}
+ .cfo-intro .analytics-heading h2{font-size:23px}
+}
