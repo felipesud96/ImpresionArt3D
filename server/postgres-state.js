@@ -561,7 +561,9 @@ export function applyDatabaseAction(data,action,input={}){
  if(watchingRecipes)data.recipeVersions=recordRecipeVersions(data.recipeVersions||{},state.products||[]);
  let result={ok:true};
  if(action==='record-production-observation'){
-  result=recordProductionObservation(data,input);
+  // La observación no toca el estado de negocio, ni fuerza recálculos de stock.
+  // Se guarda aparte y la próxima lectura calcula la comparación con el costo congelado.
+  return recordProductionObservation(data,input);
  } else if(action==='save-cfo-operation'){
   const next=updateOperations(data.cfoOperations||[],input,state.products||[]);
   data.cfoOperations=next.records;result=next.entry;
