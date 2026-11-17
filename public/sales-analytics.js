@@ -57,8 +57,9 @@ export function buildSalesAnalytics(sales=[],products=[],options={}){
  const catalog=new Map((products||[]).filter(p=>p?.code).map(p=>[String(p.code),p]));
  const groups=new Map();
  const orders=[],skipped=[];
+ const knownStatuses=new Set(['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado']);
  for(const order of sales||[]){
-  if(!order||order.status==='Cancelado')continue;
+  if(!order||!knownStatuses.has(order.status))continue;
   if(status==='delivered'&&order.status!=='Entregado')continue;
   if(status==='paid'&&order.payment!=='Pagado')continue;
   const date=validDate(order.date);
