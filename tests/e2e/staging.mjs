@@ -10,7 +10,8 @@ const browser=await chromium.launch({headless:true});
 const start=async({mobile=false,mockPostgres=false}={})=>{
  const context=await browser.newContext({
   viewport:mobile?{width:390,height:844}:{width:1280,height:900},
-  deviceScaleFactor:1
+  deviceScaleFactor:1,
+  serviceWorkers:'block' // Las respuestas ficticias no deben ocultarse detrás de la caché PWA.
  });
  const page=await context.newPage();
  page.on('pageerror',err=>errors.push(err.message));
