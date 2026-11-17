@@ -77,8 +77,10 @@
  .phase2-wo-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media print{
- body *{visibility:hidden!important}
- #phase2PrintArea,#phase2PrintArea *{visibility:visible!important}
+ /* No ocultar páginas ajenas cuando el usuario usa Imprimir sin una ficha abierta. */
+ body:has(#phase2PrintArea) *{visibility:hidden!important}
+ body:has(#phase2PrintArea) #phase2PrintArea,
+ body:has(#phase2PrintArea) #phase2PrintArea *{visibility:visible!important}
  #phase2PrintArea{position:absolute!important;left:0;top:0;width:100%!important;
   display:block!important;padding:0!important;background:#fff!important;color:#111!important}
  .phase2-wo-line{break-inside:avoid;box-shadow:none!important}
