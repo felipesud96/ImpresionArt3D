@@ -128,6 +128,9 @@ try{
  assert.equal(savedObservation.failedUnits,1);
  assert.ok(savedObservation.requestKey?.length>=8);
  assert.equal(savedObservation.actualCost,null);
+ // Cerrar interceptores antes de destruir el contexto evita fallos espurios
+ // de route.fetch cuando la SPA aún actualiza datos después de guardar.
+ await p.unrouteAll({behavior:'ignoreErrors'});
  await mobile.context.close();
  assert.deepEqual(errors,[],'No deben existir errores de JavaScript en las pantallas probadas.');
  console.log('STAGING E2E OK: catálogo, producto, costo, receta progresiva, extras, imanes y móvil');
