@@ -1,0 +1,90 @@
+// Smoke tests de navegador contra servidor DEMO_MODE=true.
+// Nunca solicita credenciales, Supabase, Cloudinary ni acceso al entorno real.
+import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {chromium} from 'playwright';
+const origin=process.env.E2E_URL||'http://127.0.0.1:10000';
+mkdirSync('artifacts',{recursive:true});
+const errors=[];
+const browser=await chromium.launch({headless:true});
+const start=async({mobile=false,mockPostgres=false}={})=>{
+ const context=await browser.newContext({
+  viewport:mobile?{width:390,height:844}:{width:1280,height:900},
+  deviceScaleFactor:1
+ });
+ const page=await context.newPage();
+ page.on('pageerror',err=>errors.push(err.message));
+ if(mockPostgres)await page.route('**/api/state*',async route=>{
+  const response=await route.fetch();
+  const state=await response.json();
+  state.dataBackend='postgres';
+  state.features={...(state.features||{}),packaging:true,extraStorage:true};
+  state.packaging={enabled:true,items:[
+   {code:'BAG-1',kind:'empaque',name:'Bolsa celofán 10 × 15',unitCost:14,available:50,active:true},
+   {code:'MAG-1',kind:'insumo',name:'Imán redondo',unitCost:100,available:10,active:true}
+  ],purchases:[],assignments:[]};
+  await route.fulfill({response,contentType:'application/json',body:JSON.stringify(state)});
+ });
+ await page.goto(origin+'/#catalogo',{waitUntil:'domcontentloaded'});
+ await page.locator('#catalogBrowse').waitFor({timeout:20000});
+ await page.locator('[data-action="new-product"]').click();
+ await page.locator('#recordForm[data-kind="product"]').waitFor({timeout:10000});
+ return {context,page};
+};
+try{
+ const desktop=await start();
+ const page=desktop.page,form=page.locator('#recordForm');
+ assert.equal(await page.locator('.product-recipe-row').count(),3);
+ assert.equal(await page.locator('.product-recipe-row').nth(1).isVisible(),false);
+ await page.getByRole('button',{name:'Agregar otra parte'}).click();
+ assert.equal(await page.locator('.product-recipe-row').nth(1).isVisible(),true);
+ await page.getByRole('button',{name:'Quitar última parte'}).click();
+ assert.equal(await page.locator('.product-recipe-row').nth(1).isVisible(),false);
+ assert.equal(await page.locator('.product-recipe-row').nth(1).locator('select').isDisabled(),true);
+ // Prueba un guardado real, exclusivamente en la sesión ficticia.
+ await form.locator('[name="code"]').fill('SMOKE-E2E-01');
+ await form.locator('[name="name"]').fill('Producto de prueba aislada');
+ await form.locator('[name="price"]').fill('3500');
+ await form.locator('[name="hours"]').fill('1');
+ await form.locator('[name="color0"]').selectOption('Blanco');
+ await form.locator('[name="grams0"]').fill('10');
+ await page.screenshot({path:'artifacts/demo-desktop-form.png',fullPage:true});
+ await form.locator('button[type="submit"]').click();
+ await page.locator('#recordForm').waitFor({state:'detached',timeout:10000});
+ const response=await page.request.get(origin+'/api/state');
+ assert.equal(response.ok(),true);
+ const state=await response.json();
+ assert.ok(state.products.some(p=>p.code==='SMOKE-E2E-01'),
+  'El formulario debe guardar el producto nuevo únicamente en DEMO.');
+ await desktop.context.close();
+
+ const mobile=await start({mobile:true,mockPostgres:true});
+ const p=mobile.page;
+ assert.equal(await p.locator('[name="packCode"]').count(),1);
+ assert.ok((await p.locator('[name="packCode"] option').allTextContents()).some(v=>v.includes('Celofán')));
+ assert.equal(await p.locator('input[name="magnets"]').count(),0,'El imán no es un campo obligatorio.');
+ const optional=p.locator('.product-optional-section');
+ assert.equal(await optional.count(),2);
+ assert.equal(await optional.first().locator('.product-section-fields').isVisible(),false);
+ await optional.first().locator('input[type="checkbox"]').first().check();
+ assert.equal(await optional.first().locator('.product-section-fields').isVisible(),true);
+ assert.equal(await p.locator('[name="optionalSupplyCode"]').isEnabled(),true);
+ await optional.nth(1).locator('input[type="checkbox"]').first().check();
+ assert.equal(await p.locator('[name="customLabel0"]').isEnabled(),true);
+ await p.locator('#addFixedMaterial').click();
+ await p.locator('[data-fixed-material-row] select').selectOption('MAG-1');
+ const geom=await p.evaluate(()=>{
+  const panel=document.querySelector('.product-editor-modal');
+  const editor=document.querySelector('#fixedMaterialEditor');
+  return {width:innerWidth,panelRight:panel?.getBoundingClientRect().right,
+   panelLeft:panel?.getBoundingClientRect().left,editorRight:editor?.getBoundingClientRect().right};
+ });
+ assert.ok(geom.panelRight<=geom.width+2&&geom.panelLeft>=-2,
+  'El modal de producto debe caber en el teléfono: '+JSON.stringify(geom));
+ assert.ok(geom.editorRight<=geom.width+2,
+  'Los insumos no deben desbordar el teléfono: '+JSON.stringify(geom));
+ await p.screenshot({path:'artifacts/demo-mobile-materials.png',fullPage:true});
+ await mobile.context.close();
+ assert.deepEqual(errors,[],'No deben existir errores de JavaScript en las pantallas probadas.');
+ console.log('STAGING E2E OK: catálogo, producto, costo, receta progresiva, extras, imanes y móvil');
+}finally{await browser.close()}
