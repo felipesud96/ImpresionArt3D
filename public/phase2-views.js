@@ -8,8 +8,10 @@ const options=(values,selected)=>values.map(v=>'<option value="'+v+'" '+(Number(
 export function productionTrackingMarkup(state,{esc,clp}){
  if(state.dataBackend!=='postgres')
   return '<section class="card panel-pad phase2-panel"><h2>Registro de fabricación</h2><p>Disponible cuando el negocio utiliza PostgreSQL.</p></section>';
- const tickets=(state.productionTracking||[]).filter(x=>!['Entregado','Cancelado'].includes(x.status));
- const rows=tickets.slice(0,14).map(t=>{
+ const active=(state.productionTracking||[]).filter(x=>!['Entregado','Cancelado'].includes(x.status));
+ const recentlyDelivered=(state.productionTracking||[]).filter(x=>x.status==='Entregado').slice(0,4);
+ const tickets=[...active.slice(0,14),...recentlyDelivered];
+ const rows=tickets.map(t=>{
   const order=(state.sales||[]).find(x=>Number(x.row)===t.orderRow);
   const versions=[...new Set((order?.recipeSnapshots||[]).map(x=>x.version).filter(Boolean))];
   const version=versions.length?'Receta '+versions.map(x=>'v'+x).join(', '):'Receta histórica sin versión';
@@ -26,7 +28,7 @@ export function productionTrackingMarkup(state,{esc,clp}){
  return '<section class="card panel-pad phase2-panel" aria-label="Seguimiento real de producción">'+
   '<div class="section-head"><div><h2>Seguimiento de fabricación</h2>'+
   '<p class="subtle-note">Horas, gramos y fallas por pedido. No modifica stock, cobros ni costos históricos.</p></div>'+
-  '<span class="phase2-tag">'+tickets.length+' pedidos activos</span></div>'+
+  '<span class="phase2-tag">'+active.length+' pedidos activos</span></div']+
   (rows?'<div class="phase2-ticket-list">'+rows+'</div>':'<p class="phase2-empty">No hay pedidos activos.</p>')+
   '<p class="subtle-note">Si necesitas descontar material fallido, utiliza la sección Filamentos → Registrar pérdida. No se descuenta dos veces.</p></section>';
 }
