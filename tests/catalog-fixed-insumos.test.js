@@ -20,7 +20,7 @@ test('Punto 5 mantiene empaque separado de insumos fijos y facilita crear materi
  assert.match(code,/fixedSuppliesMarkup\(p,state\.packaging\?\.items\|\|\[\]\)/);
  assert.match(code,/bindFixedSupplies/);
  assert.match(code,/fixedSupplies:readFixedSupplies\(f\)/);
- assert.match(code,/Los extras elegidos por el cliente van en el paso 6/);
+ assert.match(code,/los extras opcionales van en el paso 6/);
 });
 test('Un insumo fijo se calcula en costo y se reserva al guardar pedido, sin duplicar su coste',()=>{
  const data=ready();
