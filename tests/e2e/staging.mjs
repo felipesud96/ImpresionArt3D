@@ -62,7 +62,7 @@ try{
  const mobile=await start({mobile:true,mockPostgres:true});
  const p=mobile.page;
  assert.equal(await p.locator('[name="packCode"]').count(),1);
- assert.ok((await p.locator('[name="packCode"] option').allTextContents()).some(v=>v.includes('Celofán')));
+ assert.ok((await p.locator('[name="packCode"] option').allTextContents()).some(v=>v.toLocaleLowerCase('es-CL').includes('celofán')));
  assert.equal(await p.locator('input[name="magnets"]').count(),0,'El imán no es un campo obligatorio.');
  const optional=p.locator('.product-optional-section');
  assert.equal(await optional.count(),2);
