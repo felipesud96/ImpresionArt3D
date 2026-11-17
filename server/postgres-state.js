@@ -311,7 +311,7 @@ function validateMultiOrder(state,input,data){
     saleAmount:extra.price
    }:null});
  }
- if(packages.size>6)fail('El pedido utiliza más de seis tipos de empaques e insumos. Revisa los productos.',409);
+ if(packages.size>40)fail('El pedido utiliza más de cuarenta materiales diferentes. Revisa las recetas.',409);
  const rushFee=input.rushFee===undefined||input.rushFee===''?0:numeric(input.rushFee,'recargo de urgencia',true);
  if(rushFee>100000000)fail('El recargo de urgencia excede el máximo.');
  const gross=money(subtotal+rushFee);
@@ -518,8 +518,8 @@ function assignOrderPackaging(state,row,lines){
  const order=state.sales.find(x=>x.row===row);if(!order)fail('Pedido no encontrado.',404);
  const old=N(order.packagingCost),newLines=[];
  const positive=(lines||[]).filter(x=>x.code&&N(x.quantity)>0);
- if(positive.length>6||new Set(positive.map(x=>x.code)).size!==positive.length)
-  fail('Revisa los materiales: máximo seis tipos distintos por pedido.');
+ if(positive.length>40||new Set(positive.map(x=>x.code)).size!==positive.length)
+  fail('Revisa los materiales: máximo cuarenta tipos distintos por pedido.');
  for(const l of positive){
   const item=state.packaging.items.find(x=>x.code===l.code&&x.active!==false);
   if(!item)fail('Empaque no encontrado.');
