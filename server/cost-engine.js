@@ -1,4 +1,5 @@
 // Costeo futuro independiente de las fórmulas de Google Sheets.
+import {recipeCost} from '../public/cost-policy.js';
 // Usa la receta por unidad y las horas YA registradas en cada producto/variante.
 const roundCLP = value => Math.round((value + Number.EPSILON) * 100) / 100;
 function valid(value, label, {allowZero=false}={}) {
@@ -64,7 +65,10 @@ export function calculateManufacturingCost({
   });
   const packages = packagingLines.map(line => {
     const count = valid(line.quantity, 'cantidad de empaque', {allowZero:true});
-    if (!Number.isInteger(count)) throw new Error('La cantidad de empaque debe ser entera.');
+    if (line.kind==='insumo') {
+      if (Math.abs(count*10000-Math.round(count*10000))>0.000001)
+        throw new Error('El consumo de insumos admite cuatro decimales.');
+    } else if (!Number.isInteger(count)) throw new Error('La cantidad de empaque debe ser entera.');
     const unitPrice = valid(line.unitCost, 'costo unitario de empaque');
     return {code:String(line.code||''),name:String(line.name||''),quantityPerUnit:count,unitCostClp:unitPrice,costPerUnitClp:roundCLP(count*unitPrice)};
   });
@@ -73,10 +77,18 @@ export function calculateManufacturingCost({
     hours:product.hours,
     clpPerKwh:tariff?.clpPerKwh
   });
-  const filamentPerUnit = roundCLP(materialLines.reduce((sum,x)=>sum+x.costPerUnitClp,0));
-  const packagingPerUnit = roundCLP(packages.reduce((sum,x)=>sum+x.costPerUnitClp,0));
-  const electricityPerUnit = electricity.costClp;
-  const unitTotal = roundCLP(filamentPerUnit+packagingPerUnit+electricityPerUnit);
+  // La misma política utilizada por Catálogo, Pedidos y Cotizaciones.
+  const derived=recipeCost({
+   ...product,defaultPackaging:null,
+   fixedSupplies:packages.map(x=>({code:x.code,quantityPerUnit:x.quantityPerUnit}))
+  },inventory,packages.map(x=>({code:x.code,name:x.name,unitCost:x.unitCostClp})),{
+   averageWatts:printer?.averageWatts,clpPerKwh:tariff?.clpPerKwh
+  });
+  if(!derived.complete)throw new Error('Costos incompletos: '+derived.missing.join(', '));
+  const filamentPerUnit=derived.filament;
+  const packagingPerUnit=derived.packagingAndSupplies;
+  const electricityPerUnit=derived.electricity;
+  const unitTotal=derived.unitCost;
   return {
     schemaVersion:1,
     productCode:String(product.code||''),
