@@ -8,8 +8,8 @@ const worker=get('sw.js');
 
 test('Tema cálido cargado después de los estilos originales en todas las pantallas',()=>{
  const base=document.indexOf('/styles.css?v=29');
- const warm=document.indexOf('/warm-theme.css?v=5');
- const app=document.indexOf('/app.js?v=35');
+ const warm=document.indexOf('/warm-theme.css?v=6');
+ const app=document.indexOf('/app.js?v=36');
  assert.ok(base>=0&&warm>base&&app>warm);
  assert.match(document,/name="theme-color" content="#382d2b"/);
 });
@@ -30,7 +30,7 @@ test('Los estados de error y éxito mantienen colores reconocibles',()=>{
  assert.match(theme,/\.pill\.red\{background:#fae8e5;color:#a64842\}/);
 });
 test('La caché de la aplicación instala el tema nuevo y elimina versiones viejas',()=>{
- assert.match(worker,/pive-shell-fixed-insumos-v45/);
+ assert.match(worker,/pive-shell-multiple-insumos-v46/);
  assert.match(worker,/\/warm-theme\.css/);
  assert.match(worker,/caches\.delete\(k\)/);
 });
