@@ -1,4 +1,5 @@
 // Formularios de pedidos con múltiples productos y precios acordados.
+import {orderEstimate} from './cost-policy.js';
 // El Catálogo solo aporta valores predeterminados; los pedidos guardan el precio real.
 import {selectableColorsFor} from './color-options.js';
 import {optionalSupplyFor} from './optional-supply.js';
@@ -281,13 +282,12 @@ export function bindMultiOrderForm(form,state,preset={},h){
   const parts=lineParts(row),q=Number(row.querySelector('[data-role=quantity]').value)||0;
   const groups=colorMode(row)==='mixed'?splitEntries(row).map(e=>plural(e.quantity,e.color)).join(' · '):selectedColors(row).length===1?plural(q,selectedColors(row)[0]):selectedColors(row).join(' + ');
   const grams=parts.reduce((sum,c)=>sum+c.grams,0);
-  const other=Math.max(0,num(getProduct(row)?.unitCost)-num(getProduct(row)?.filamentCost))*q;
-  const material=parts.reduce((sum,c)=>sum+c.grams*num(state.inventory.find(i=>i.color===c.color)?.costPerGram),0);
   const extra=countAddOns(row);
+  const estimate=orderEstimate(getProduct(row),parts,q,state.inventory,extra.cost);
   syncPhotoControls(row);
   row.querySelector('.multi-color-line-summary').textContent='Pedido: '+groups+' · '+amount(grams)+' g'+
    (extra.units?' · '+extra.units+' con '+extraFor(row).label.toLowerCase():'')+
-   ' · fabricación estimada '+clp(material+other+extra.cost);
+   ' · fabricación estimada '+(estimate.complete?clp(estimate.cost):'revisar costos');
   row.querySelector('[data-role=addon-qty]').max=q;
   for(const e of row.querySelectorAll('.multi-color-entry')){
    const addon=e.querySelector('[data-role=split-addon]');
@@ -305,13 +305,12 @@ export function bindMultiOrderForm(form,state,preset={},h){
   });
   const extra=Number(form.elements.rushFee?.value)||0;
   const total=orderTotal(lines,extra,form.elements.boleta?.value,state.settings?.iva||.19);
-  const grams=new Map();let cost=0;
+  const grams=new Map();let cost=0;const costWarnings=new Set();
   for(const line of lines){
-   cost+=Math.max(0,num(line.product?.unitCost)-num(line.product?.filamentCost))*line.quantity+line.extras.cost;
-   for(const part of line.parts){
-    grams.set(part.color,(grams.get(part.color)||0)+part.grams);
-    cost+=part.grams*num(state.inventory.find(i=>i.color===part.color)?.costPerGram);
-   }
+   const estimate=orderEstimate(line.product,line.parts,line.quantity,state.inventory,line.extras.cost);
+   cost+=estimate.cost;
+   for(const item of estimate.missing)costWarnings.add(item);
+   for(const part of line.parts)grams.set(part.color,(grams.get(part.color)||0)+part.grams);
   }
   cost=money(cost);
    const originalColors=new Map((preset.originalColors||[]).map(c=>[c.color,Number(c.grams)||0]));
@@ -336,7 +335,8 @@ export function bindMultiOrderForm(form,state,preset={},h){
   node.innerHTML='<div class="order-preview-metrics"><div><small>Productos</small><strong>'+amount(formatted)+' unidades</strong></div>'+
    '<div><small>Filamento estimado</small><strong>'+amount(totalGrams)+' g</strong></div>'+
    '<div><small>Venta total</small><strong>'+clp(total.gross)+'</strong></div></div>'+
-   '<div class="order-preview-finance"><span>Fabricación estimada '+clp(cost)+'</span><strong>Margen referencial '+clp(total.net-cost)+'</strong></div>'+
+   '<div class="order-preview-finance"><span>Fabricación estimada '+(costWarnings.size?'Sin datos completos':clp(cost))+'</span><strong>'+(costWarnings.size?'Margen pendiente de costos':'Margen referencial '+clp(total.net-cost))+'</strong></div>'+
+   (costWarnings.size?'<p class="order-help-warning">Completa los costos antes de confiar en el margen: '+[...costWarnings].map(esc).join(', ')+'.</p>':'')+
    (bad?'<p class="order-help-warning">Revisa la distribución de colores: debe sumar la cantidad de unidades.</p>':'')+
     (shortages.length?'<p class="order-help-warning">Atención al stock: '+shortages.map(x=>esc(x[0])).join(', ')+'. Puedes revisar Filamentos antes de imprimir.</p>':'')+
     (preset.editing?'<div class="order-edit-comparison">'+
