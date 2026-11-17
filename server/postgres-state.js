@@ -99,6 +99,9 @@ function rebuildStock(state,data){
 function rebuildPackaging(state){
  const pack=state.packaging||{items:[],purchases:[],assignments:[]};pack.items||=[];pack.purchases||=[];pack.assignments||=[];
  for(const item of pack.items){
+  // Los registros anteriores a la clasificación no tenían kind: son empaques.
+  item.kind=String(item.kind||'empaque').trim().toLowerCase();
+  if(!['empaque','insumo'].includes(item.kind))item.kind='empaque';
   const incoming=pack.purchases.filter(x=>x.code===item.code&&x.received);
   item.purchased=incoming.reduce((sum,p)=>sum+N(p.quantity),0);
   const boughtCost=incoming.reduce((sum,p)=>sum+N(p.total),0);
@@ -787,7 +790,11 @@ export function applyDatabaseAction(data,action,input={}){
  } else if(action==='package-item'){
   const name=String(input.name||'').trim();if(!name)fail('Escribe el nombre del material.');
   const kind=String(input.kind||'empaque');if(!['empaque','insumo'].includes(kind))fail('Tipo de material inválido.');
-  const code='PKG-'+String(state.packaging.items.length+1).padStart(3,'0');
+  const comparable=x=>String(x||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CL');
+  if(state.packaging.items.some(x=>x.active!==false&&(x.kind||'empaque')===kind&&comparable(x.name)===comparable(name)))
+   fail('Ya existe un '+(kind==='empaque'?'empaque':'insumo')+' con ese nombre. Selecciónalo en lugar de registrarlo de nuevo.',409);
+  const next=1+Math.max(0,...state.packaging.items.map(x=>Number(/^PKG-(\d+)$/.exec(x.code)?.[1])||0));
+  const code='PKG-'+String(next).padStart(3,'0');
   const item={code,name,kind,minimum:N(input.minimum),initial:numeric(input.initial,'stock inicial',true),initialUnitCost:numeric(input.initialUnitCost,'costo inicial',true),active:true};
   if(item.initial>0 && item.initialUnitCost<=0)fail('Indica el costo por unidad del stock inicial.');
   state.packaging.items.push(item);result={code};

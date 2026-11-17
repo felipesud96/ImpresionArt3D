@@ -574,3 +574,89 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
   grid-column:1;
  }
 }
+
+
+/* Materiales del producto: una jerarquía clara y sin formularios anidados. */
+.product-editor-modal .product-packaging-control,
+.product-editor-modal .product-create-material{
+ grid-column:1 / -1;
+ min-width:0;
+ box-sizing:border-box;
+ width:100%;
+ padding:16px;
+ border:1px solid var(--warm-line,#e8d9ca);
+ border-radius:14px;
+ background:#fffdf9;
+}
+.product-editor-modal .product-packaging-control{display:grid;gap:13px}
+.product-editor-modal .product-material-subheading{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:10px;
+ min-width:0;
+}
+.product-editor-modal .product-material-subheading > div{display:grid;gap:5px;min-width:0}
+.product-editor-modal .product-material-subheading strong{
+ color:#5a3c2b;font-size:15px;font-weight:750;
+}
+.product-editor-modal .product-material-subheading small{
+ color:#8b7464;font-size:12px;line-height:1.45;
+}
+.product-editor-modal .product-packaging-grid,
+.product-editor-modal .product-create-fields{
+ display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);
+ align-items:start;gap:12px;
+}
+.product-editor-modal .product-packaging-grid > .field,
+.product-editor-modal .product-create-fields > .field{
+ min-width:0;width:100%;margin:0;
+}
+.product-editor-modal .product-packaging-grid .field input,
+.product-editor-modal .product-packaging-grid .field select,
+.product-editor-modal .product-create-fields .field input{
+ box-sizing:border-box;width:100%;min-width:0;max-width:100%;
+}
+.product-editor-modal .product-packaging-grid > .field[hidden],
+.product-editor-modal .product-create-material[hidden]{display:none!important}
+.product-editor-modal .product-material-cost{
+ margin:0;color:#785d47;font-size:12px;line-height:1.5;
+}
+.product-editor-modal .product-create-material{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:13px;
+ background:#f8f0e8;border-color:#e2cdbb;
+}
+.product-editor-modal .product-create-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.product-editor-modal .product-create-material .hint{font-size:12px;line-height:1.5;margin:0}
+.product-editor-modal .product-create-actions{
+ display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;
+}
+.product-editor-modal .product-create-material .form-error{margin:0;min-height:0}
+.product-editor-modal .fixed-material-actions{
+ display:flex;gap:8px;align-items:center;flex-wrap:wrap;
+}
+.product-editor-modal .fixed-material-actions .button{min-height:40px}
+.product-editor-modal .fixed-material-editor{
+ padding:16px;background:#fffdf9;
+ border-color:var(--warm-line,#e8d9ca);
+}
+.product-editor-modal .fixed-material-row{
+ grid-template-columns:minmax(0,1.7fr) minmax(0,.85fr) auto;
+ gap:10px;padding:10px;
+}
+@media(max-width:720px){
+ .product-editor-modal .product-packaging-grid{grid-template-columns:minmax(0,1fr)}
+ .product-editor-modal .product-create-fields{grid-template-columns:minmax(0,1fr)}
+ .product-editor-modal .product-packaging-control,
+ .product-editor-modal .product-create-material,
+ .product-editor-modal .fixed-material-editor{padding:13px}
+ .product-editor-modal .fixed-material-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .product-editor-modal .fixed-material-row > [data-remove-fixed-material]{grid-column:1/-1;justify-self:end}
+}
+@media(max-width:450px){
+ .product-editor-modal .fixed-material-row{grid-template-columns:minmax(0,1fr)}
+ .product-editor-modal .fixed-material-row > [data-remove-fixed-material]{grid-column:1}
+ .product-editor-modal .fixed-material-actions{width:100%}
+ .product-editor-modal .fixed-material-actions .button{flex:1 1 auto}
+}

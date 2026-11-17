@@ -9,7 +9,7 @@ import {searchResults} from './search.js';
 import {saveAndRefresh} from './save-flow.js';
 import {quotationData,quoteSvg,quotePngBlob,downloadPreparedQuotePng,sharePreparedQuotePng,DEFAULT_QUOTE_THANKS,DEFAULT_QUOTE_PAYMENT} from './quote-image.js';
 import {optionalSupplyFor} from './optional-supply.js';
-import {fixedSuppliesMarkup,bindFixedSupplies,readFixedSupplies,isLegacyFixedSupply} from './fixed-material-ui.js';
+import {fixedSuppliesMarkup,bindFixedSupplies,readFixedSupplies,isLegacyFixedSupply,packagingChoices} from './fixed-material-ui.js';
 import {quoteDraftValidate,saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft,readLocalQuotes,writeLocalQuotes} from './quote-drafts.js';
 import {quoteDraftsMarkup} from './quote-draft-views.js';
 import {salesAnalyticsMarkup} from './sales-analytics-view.js';
@@ -791,7 +791,7 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
   <p class="hint">Selecciona los colores que el cliente podrá elegir. Esto es distinto de la receta (gramos por unidad) que defines abajo.</p>
   <div class="catalog-palette-options">${(state.inventory||[]).map(c=>`<label class="palette-choice"><input type="checkbox" name="allowedColors" value="${esc(c.color)}" ${(p?.allowedColors||[]).includes(c.color)?'checked':''}><span>${esc(c.color)}</span></label>`).join('')}</div>
   <small class="hint">Sin colores marcados = permitir todos los que tengas registrados.</small>
-  </fieldset>`:''}${numberField('Precio de venta ($)','price',{value:p?.price||0,required:true,min:1,step:1,placeholder:'5000'})}<div class="form-section-title">Receta de impresión · gramos por unidad</div>${state.dataBackend==='postgres'?'<p class="hint full">Aquí registra el color de referencia y sus gramos. Si esta esfera usa 11 g de Blanco, déjalo como receta; arriba puedes marcar Rojo, Amarillo y Blanco como opciones para el cliente.</p>':''}${[0,1,2].map(i=>`${field('Color '+(i+1),'color'+i,'select',{optionsList:colors,value:p?.colors[i]?.color||''})}${numberField('Gramos '+(i+1),'grams'+i,{value:p?.colors[i]?.grams||'',placeholder:i?'Opcional':'Ej. 25',min:0,step:0.1})}`).join('')}<div class="form-summary" id="gramsSummary"><span>Gramos totales por unidad</span><strong>${amount(p?.grams||0)} g</strong></div><div class="form-section-title">Otros costos</div>${numberField('Horas de impresión','hours',{value:p?.hours||0,step:0.1})}${numberField('Imanes (unidades)','magnets',{value:p?.magnets||0,step:1})}${state.dataBackend==='postgres'?`${field('Empaque por unidad','packCode','select',{value:isLegacyFixedSupply(p,state.packaging?.items||[])?'':p?.defaultPackaging?.code||'',optionsList:(state.packaging?.items||[]).filter(x=>x.active!==false&&['empaque','insumo'].includes(x.kind)).sort((a,b)=>(a.kind==='empaque'?0:1)-(b.kind==='empaque'?0:1)).map(x=>({value:x.code,label:(x.kind==='empaque'?'Empaque · ':'Insumo registrado · ')+x.name+' · '+clp(x.unitCost)+'/un.'})),hint:'Aquí seleccionas la bolsa, caja o presentación. Si la registraste como insumo, también estará disponible. Los materiales de fabricación adicionales se agregan abajo por separado.'})}${numberField('Unidades de empaque por producto','packQty',{value:isLegacyFixedSupply(p,state.packaging?.items||[])?1:p?.defaultPackaging?.quantityPerUnit||1,min:1,step:1,hint:'Número de bolsas o cajas por unidad del producto.'})}`:numberField('Otros costos ($)','extras',{value:p?.extras||0,step:0.01,hint:'Insumos extra por unidad, distintos del filamento y los empaques.'})}${state.dataBackend==='postgres'?fixedSuppliesMarkup(p,state.packaging?.items||[]):''}${state.dataBackend==='postgres'?'<div class="form-section-title">Insumo opcional para el cliente</div>':''}
+  </fieldset>`:''}${numberField('Precio de venta ($)','price',{value:p?.price||0,required:true,min:1,step:1,placeholder:'5000'})}<div class="form-section-title">Receta de impresión · gramos por unidad</div>${state.dataBackend==='postgres'?'<p class="hint full">Aquí registra el color de referencia y sus gramos. Si esta esfera usa 11 g de Blanco, déjalo como receta; arriba puedes marcar Rojo, Amarillo y Blanco como opciones para el cliente.</p>':''}${[0,1,2].map(i=>`${field('Color '+(i+1),'color'+i,'select',{optionsList:colors,value:p?.colors[i]?.color||''})}${numberField('Gramos '+(i+1),'grams'+i,{value:p?.colors[i]?.grams||'',placeholder:i?'Opcional':'Ej. 25',min:0,step:0.1})}`).join('')}<div class="form-summary" id="gramsSummary"><span>Gramos totales por unidad</span><strong>${amount(p?.grams||0)} g</strong></div><div class="form-section-title">Otros costos</div>${numberField('Horas de impresión','hours',{value:p?.hours||0,step:0.1})}${numberField('Imanes (unidades)','magnets',{value:p?.magnets||0,step:1})}${state.dataBackend==='postgres'?`${field('Empaque por unidad','packCode','select',{value:isLegacyFixedSupply(p,state.packaging?.items||[])?'':p?.defaultPackaging?.code||'',optionsList:packagingChoices(state.packaging?.items||[]).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/un.'})),hint:'Selecciona la bolsa o caja de cada unidad. Déjalo vacío si no lleva empaque.'})}${numberField('Unidades de empaque por producto','packQty',{value:isLegacyFixedSupply(p,state.packaging?.items||[])?1:p?.defaultPackaging?.quantityPerUnit||1,min:1,step:1,hint:'Este consumo se calcula por cada producto. En el pedido podrás ajustarlo.'})}`:numberField('Otros costos ($)','extras',{value:p?.extras||0,step:0.01,hint:'Insumos extra por unidad, distintos del filamento y los empaques.'})}${state.dataBackend==='postgres'?fixedSuppliesMarkup(p,state.packaging?.items||[]):''}${state.dataBackend==='postgres'?'<div class="form-section-title">Insumo opcional para el cliente</div>':''}
 ${state.dataBackend==='postgres'?`
  ${field('Material de la opción','optionalSupplyCode','select',{value:p?.optionalSupply?.code||'',optionsList:(state.packaging?.items||[]).filter(x=>x.kind==='insumo'&&x.active).map(x=>({value:x.code,label:x.name+' · '+clp(x.unitCost)+'/unidad'})),full:true,
  hint:'Este extra es opcional: solo se usa si el cliente lo solicita. Si el material siempre forma parte del producto, selecciónalo en el paso 5.'})}
@@ -863,8 +863,22 @@ function enhanceProductEditor(form){
  build('4. Receta para calcular costo','Indica cuántos gramos consume cada parte de UNA unidad. No define cuántas unidades solicita el cliente.',[
   ...recipeRows,grid.querySelector('#gramsSummary')
  ]);
- build('5. Tiempo y otros costos','Conserva el empaque y agrega tantos insumos fijos como necesite la receta. Los extras que el cliente decide agregar van en el paso 6.',[
-  find('hours'),find('magnets'),find('packCode'),find('packQty'),grid.querySelector('#fixedMaterialEditor'),find('extras')
+ const packageFields=grid.querySelector('[name="packCode"]')?document.createElement('div'):null;
+ if(packageFields){
+  packageFields.className='product-packaging-control';
+  packageFields.innerHTML='<div class="product-material-subheading"><div><strong>Empaque de entrega</strong><small>Bolsa, caja o envoltorio. No reemplaza los insumos fijos.</small></div><button type="button" class="button small light" id="createPackagingMaterial">+ Nuevo empaque</button></div><div class="product-packaging-grid"></div><p class="product-material-cost" id="packagingUnitCost" aria-live="polite"></p>';
+  const pair=packageFields.querySelector('.product-packaging-grid');
+  pair.append(find('packCode'),find('packQty'));
+ }
+ const inlineCreator=packageFields?document.createElement('div'):null;
+ if(inlineCreator){
+  inlineCreator.className='product-create-material';
+  inlineCreator.id='inlineMaterialCreator';
+  inlineCreator.hidden=true;
+  inlineCreator.innerHTML='<div class="product-material-subheading"><div><strong id="inlineMaterialTitle">Nuevo material</strong><small>Se registrará en Insumos y empaques.</small></div></div><div class="product-create-fields"><label class="field"><span>Nombre del material</span><input id="inlineMaterialName" type="text" maxlength="120" placeholder="Ej. Bolsa de celofán 10 × 15"></label><label class="field"><span>Unidades que ya tienes</span><input id="inlineMaterialInitial" type="number" min="0" step="1" value="0"></label><label class="field"><span>Costo por unidad ($)</span><input id="inlineMaterialCost" type="number" min="0" step="0.01" value="0"></label></div><p class="hint">Si ya registraste una compra, vincúlala desde Compras en vez de sumar el mismo stock dos veces. También puedes crear un material con 0 unidades.</p><div class="product-create-actions"><button class="button light small" type="button" id="cancelInlineMaterial">Cancelar</button><button class="button primary small" type="button" id="saveInlineMaterial">Guardar material</button></div><p class="form-error" id="inlineMaterialError" role="status"></p>';
+ }
+ build('5. Tiempo y otros costos','Tiempo, empaque e insumos de UNA unidad. Los extras elegidos por el cliente van en el paso 6.',[
+  find('hours'),find('magnets'),packageFields,grid.querySelector('#fixedMaterialEditor'),inlineCreator,find('extras')
  ]);
  build('6. Extra opcional para el cliente','Ejemplo: fotografía impresa en el Porta Foto Regalo. Solo se consume si el cliente la solicita.',[
   find('optionalSupplyCode'),find('optionalSupplyLabel'),find('optionalSupplyQty'),find('optionalSupplyPrice')
@@ -874,6 +888,98 @@ function enhanceProductEditor(form){
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
  const footer=grid.querySelector('.form-foot');if(footer)grid.append(footer);
 }
+function bindProductMaterialCreator(form,updateFixedChoices){
+ const creator=form.querySelector('#inlineMaterialCreator');
+ const packSelect=form.elements.packCode;
+ const packQty=form.elements.packQty;
+ if(!creator||!packSelect)return;
+ const message=creator.querySelector('#inlineMaterialError');
+ const saveButton=creator.querySelector('#saveInlineMaterial');
+ const showPackagingCost=()=>{
+  const material=(state.packaging?.items||[]).find(x=>x.code===packSelect.value);
+  const enabled=!!material;
+  if(packQty){
+   packQty.disabled=!enabled;
+   packQty.closest('.field').hidden=!enabled;
+  }
+  const summary=form.querySelector('#packagingUnitCost');
+  if(summary)summary.textContent=enabled
+   ?'Costo de empaque por producto: '+clp(Number(material.unitCost||0)*Number(packQty?.value||0))
+   :packagingChoices(state.packaging?.items||[]).length
+    ?'Sin empaque seleccionado. Puedes dejarlo así.'
+    :'No hay empaques registrados todavía. Usa «Nuevo empaque» para añadir tu bolsa de celofán.';
+ };
+ const updateSelect=code=>{
+  const previous=code||packSelect.value;
+  packSelect.replaceChildren(new Option('Sin empaque',''),
+   ...packagingChoices(state.packaging?.items||[]).map(x=>new Option(x.name+' · '+clp(x.unitCost)+'/un.',x.code)));
+  packSelect.value=previous;
+  if(packSelect.selectedIndex<0)packSelect.value='';
+  if(code&&packQty)packQty.value='1';
+  showPackagingCost();
+ };
+ const open=kind=>{
+  creator.hidden=false;
+  creator.dataset.kind=kind;
+  creator.querySelector('#inlineMaterialTitle').textContent=kind==='empaque'?'Nuevo empaque':'Nuevo insumo fijo';
+  creator.querySelector('#inlineMaterialName').value='';
+  creator.querySelector('#inlineMaterialInitial').value='0';
+  creator.querySelector('#inlineMaterialCost').value='0';
+  message.textContent='';
+  creator.querySelector('#inlineMaterialName').focus();
+ };
+ form.querySelector('#createPackagingMaterial')?.addEventListener('click',()=>open('empaque'));
+ form.querySelector('#createFixedMaterial')?.addEventListener('click',()=>open('insumo'));
+ creator.querySelector('#cancelInlineMaterial')?.addEventListener('click',()=>{creator.hidden=true});
+ packSelect.addEventListener('change',showPackagingCost);
+ packQty?.addEventListener('input',showPackagingCost);
+ saveButton.addEventListener('click',async()=>{
+  const kind=creator.dataset.kind;
+  const name=creator.querySelector('#inlineMaterialName').value.trim();
+  const initial=Number(creator.querySelector('#inlineMaterialInitial').value);
+  const initialUnitCost=Number(creator.querySelector('#inlineMaterialCost').value);
+  if(!name||!Number.isSafeInteger(initial)||initial<0||!Number.isFinite(initialUnitCost)||initialUnitCost<0||(initial>0&&initialUnitCost<=0)){
+   message.textContent='Indica un nombre, unidades enteras y el costo positivo de cada unidad que ya tienes.';
+   return;
+  }
+  saveButton.disabled=true;
+  const productSave=form.querySelector('button[type="submit"]');
+  if(productSave)productSave.disabled=true;
+  message.textContent='Registrando material…';
+  try{
+   const result=await api('/api/packaging/items',{method:'POST',data:{kind,name,initial,initialUnitCost,minimum:0}});
+   const updated=await api('/api/state?fresh=1');
+   state.packaging=updated.packaging;
+   updateSelect(kind==='empaque'?result.item?.code:'');
+   updateFixedChoices(state.packaging?.items||[]);
+   if(kind==='insumo'){
+    const add=form.querySelector('#addFixedMaterial');
+    if(add&&!add.disabled){
+     add.click();
+     const rows=form.querySelectorAll('[data-fixed-material-row]');
+     const select=rows[rows.length-1]?.querySelector('[data-fixed-code]');
+     if(select){select.value=result.item?.code||'';select.dispatchEvent(new Event('change',{bubbles:true}));}
+    }
+   }
+   const optional=form.elements.optionalSupplyCode;
+   if(optional){
+    const previous=optional.value;
+    optional.replaceChildren(new Option('Seleccionar',''),...(state.packaging?.items||[])
+     .filter(x=>x.kind==='insumo'&&x.active!==false)
+     .map(x=>new Option(x.name+' · '+clp(x.unitCost)+'/unidad',x.code)));
+    optional.value=previous;
+   }
+   creator.hidden=true;
+   toast('Material registrado. Tu producto sigue abierto para terminarlo.');
+  }catch(error){message.textContent=error.message;toast(error.message,true)}
+  finally{
+   saveButton.disabled=false;
+   if(productSave)productSave.disabled=false;
+  }
+ });
+ updateSelect();
+}
+
 function openModal(kind,context={}){const conf=contentModal(kind,context);const wholePage=['order-multi','order-edit','quote'].includes(kind);$('#modalRoot').innerHTML=`<div class="modal-overlay ${wholePage?'order-workspace-page':''}" id="modalOverlay"><div class="modal-panel ${kind==='catalog-detail'?'catalog-detail-modal':(kind==='order-multi'||kind==='order-edit')?'order-editor-modal':(kind==='product'||kind==='product-edit')?'product-editor-modal':kind==='packaging-order'?'order-pack-modal':kind==='filament-color'?'filament-editor-modal':kind==='purchase'?'filament-purchase-modal':kind==='quote'?'warm-quote-modal':''}" role="dialog" aria-modal="true" aria-labelledby="modalHeading"><div class="modal-head"><div><h2 id="modalHeading">${conf.title}</h2><p>${conf.hint||''}</p></div><button type="button" class="close ${wholePage?'workspace-back':''}" data-modal-close aria-label="${wholePage?'Volver a pedidos':'Cerrar'}">${wholePage?'<span>← Volver a pedidos</span>':''}${icon('close')}</button></div><div class="modal-body"><form id="recordForm" data-kind="${kind}" data-row="${context.row||''}" data-code="${esc(context.id||context.code||'')}" data-return-to="${esc(context.returnTo||'')}"><div class="form-grid">${conf.form}</div></form></div></div></div>`;document.body.classList.add('modal-open');$('#modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeModal()});document.querySelectorAll('[data-modal-close]').forEach(btn=>btn.addEventListener('click',closeModal));
  if(kind==='client-detail'){
    $('#recordForm').addEventListener('submit',e=>e.preventDefault());
@@ -962,7 +1068,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
   form.elements.packagingUnits.addEventListener('input',update);
   update();
  }
- if(['product','product-edit','variant','variant-edit'].includes(kind)){$('#recordForm').querySelectorAll('input[name^="grams"]').forEach(el=>el.addEventListener('input',()=>{const f=$('#recordForm');let sum=0;for(let i=0;i<3;i++)sum+=+f.elements['grams'+i].value||0;$('#gramsSummary strong').textContent=amount(sum)+' g'}));if(kind==='product'||kind==='product-edit'){enhanceProductEditor($('#recordForm'));bindProductImageUpload();bindFixedSupplies($('#recordForm'),state.packaging?.items||[]);}}
+ if(['product','product-edit','variant','variant-edit'].includes(kind)){$('#recordForm').querySelectorAll('input[name^="grams"]').forEach(el=>el.addEventListener('input',()=>{const f=$('#recordForm');let sum=0;for(let i=0;i<3;i++)sum+=+f.elements['grams'+i].value||0;$('#gramsSummary strong').textContent=amount(sum)+' g'}));if(kind==='product'||kind==='product-edit'){enhanceProductEditor($('#recordForm'));bindProductImageUpload();const updateFixedChoices=bindFixedSupplies($('#recordForm'),state.packaging?.items||[]);if(state.dataBackend==='postgres')bindProductMaterialCreator($('#recordForm'),updateFixedChoices);}}
 }
 
 function renderImagePreview(url,name='Producto'){const box=$('#imagePreview');if(!box)return;box.classList.toggle('has-image',!!url);box.innerHTML=url?`<img src="${esc(url)}" alt="${esc(name)}">`:`${icon('package')}<span>Sin imagen</span>`;}
