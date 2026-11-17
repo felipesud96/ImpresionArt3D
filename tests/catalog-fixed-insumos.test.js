@@ -11,11 +11,12 @@ function ready(){
  applyDatabaseAction(data,'add-tariff',{effectiveFrom:'2026-11-01',clpPerKwh:200});
  return data;
 }
-test('Punto 5 del Catálogo permite elegir tanto insumos como empaques fijos',()=>{
- assert.match(code,/Material fijo por unidad \(empaque o insumo\)/);
- assert.match(code,/\['empaque','insumo'\]\.includes\(x\.kind\)/);
- assert.match(code,/x\.active!==false/);
- assert.match(code,/Unidades de material fijo por producto/);
+test('Punto 5 mantiene empaque independiente y lista aditiva de insumos fijos',()=>{
+ assert.match(code,/field\('Empaque por unidad','packCode'/);
+ assert.match(code,/x\.kind==='empaque'/);
+ assert.match(code,/fixedSuppliesMarkup\(p,state\.packaging\?\.items\|\|\[\]\)/);
+ assert.match(code,/bindFixedSupplies/);
+ assert.match(code,/fixedSupplies:readFixedSupplies\(f\)/);
  assert.match(code,/Los extras que el cliente decide agregar van en el paso 6/);
 });
 test('Un insumo fijo se calcula en costo y se reserva al guardar pedido, sin duplicar su coste',()=>{
