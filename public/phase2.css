@@ -1,0 +1,61 @@
+/* Fase 2: tablero operativo, reposición y caja. Mantener el sistema de diseño existente. */
+.phase2-panel{margin:18px 0;display:grid;gap:16px;min-width:0}
+.phase2-panel .section-head{align-items:flex-start;flex-wrap:wrap;gap:12px}
+.phase2-panel .section-head h2{margin:0 0 4px}
+.phase2-panel .section-head p{margin:0}
+.phase2-tag{display:inline-flex;align-items:center;min-height:32px;padding:7px 12px;
+ border:1px solid var(--i3d-border,#e8d8c9);border-radius:999px;
+ background:var(--i3d-soft,#f9f0e8);font-size:12px;font-weight:700;color:var(--i3d-ink,#4b372b)}
+.phase2-ticket-list{display:grid;gap:10px;min-width:0}
+.phase2-ticket{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr) auto;align-items:center;
+ gap:14px;padding:14px;border:1px solid var(--i3d-border,#e8d8c9);
+ border-radius:var(--i3d-radius-md,14px);background:var(--i3d-surface,#fffdf9)}
+.phase2-ticket-main{display:grid;gap:5px;min-width:0}
+.phase2-ticket-main strong{overflow-wrap:anywhere;color:var(--i3d-ink,#4b372b)}
+.phase2-ticket-main small{color:var(--i3d-muted,#786352);line-height:1.45}
+.phase2-ticket-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+.phase2-ticket-metrics span{font-size:12px;color:var(--i3d-muted,#786352)}
+.phase2-ticket-metrics b{color:var(--i3d-ink,#4b372b)}
+.phase2-ticket .button{min-height:44px;white-space:normal}
+.phase2-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.phase2-controls label{display:grid;align-content:start;gap:7px;font-size:13px;font-weight:650;min-width:0;color:var(--i3d-ink,#4b372b)}
+.phase2-controls :is(select,input){min-height:45px;width:100%;min-width:0;box-sizing:border-box;
+ padding:9px 12px;border-radius:var(--i3d-radius-sm,10px);
+ border:1px solid var(--i3d-border,#e8d8c9);background:var(--i3d-surface,#fffdf9);
+ font-size:14px;color:var(--i3d-ink,#4b372b)}
+.phase2-controls :is(select,input):focus-visible{outline:2px solid var(--i3d-focus,#b48a65);outline-offset:2px}
+.phase2-table{width:100%;min-width:660px}
+.phase2-table td small{display:block;font-size:11px;color:var(--i3d-muted,#786352);margin-top:4px}
+.phase2-table th{white-space:nowrap}
+.phase2-empty{padding:15px;border:1px dashed var(--i3d-border,#e8d8c9);border-radius:12px;color:var(--i3d-muted,#786352)}
+.phase2-cash .page-head{margin-bottom:18px}
+.phase2-cash .phase2-panel{margin:0}
+.phase2-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.phase2-kpis>div{display:grid;gap:8px;padding:15px;
+ border:1px solid var(--i3d-border,#e8d8c9);background:var(--i3d-soft,#f9f0e8);
+ border-radius:var(--i3d-radius-md,14px);min-width:0}
+.phase2-kpis span{font-size:12px;line-height:1.4;color:var(--i3d-muted,#786352)}
+.phase2-kpis strong{font-size:clamp(15px,1.8vw,23px);overflow-wrap:anywhere;color:var(--i3d-ink,#4b372b)}
+.phase2-notice{margin:0;font-size:13px;line-height:1.55;
+ border-left:3px solid var(--i3d-accent,#805b43);
+ background:var(--i3d-soft,#f9f0e8);padding:12px 14px;border-radius:8px}
+.phase2-reference{display:grid;gap:6px;padding:14px;
+ background:var(--i3d-soft,#f9f0e8);border-radius:12px}
+.phase2-reference span,.phase2-reference small{color:var(--i3d-muted,#786352)}
+.phase2-previous{padding:12px;border:1px solid var(--i3d-border,#e8d8c9);border-radius:10px}
+.phase2-previous p{font-size:12px;margin:8px 0}
+@media(max-width:1020px){
+ .phase2-ticket{grid-template-columns:minmax(0,1fr) auto}
+ .phase2-ticket-metrics{grid-column:1/-1;grid-row:2}
+ .phase2-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:700px){
+ .phase2-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .phase2-ticket{grid-template-columns:minmax(0,1fr)}
+ .phase2-ticket-metrics{grid-column:1;grid-row:auto}
+ .phase2-ticket>.button{width:100%}
+ .phase2-kpis{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:440px){
+ .phase2-controls,.phase2-ticket-metrics{grid-template-columns:minmax(0,1fr)}
+}
