@@ -48,26 +48,27 @@ export function bindFixedSupplies(form,resources=[]){
  const editor=form.querySelector('#fixedMaterialEditor');
  if(!editor)return;
  const list=editor.querySelector('#fixedMaterialRows');
- const choices=fixedSupplyChoices(resources);
+ let currentResources=resources;
+ const choices=()=>fixedSupplyChoices(currentResources);
  const refreshCost=()=>{
   let cost=0;
   for(const row of list.querySelectorAll('[data-fixed-material-row]')){
    const code=row.querySelector('[data-fixed-code]')?.value;
    const qty=Number(row.querySelector('[data-fixed-qty]')?.value);
-   const item=choices.find(x=>x.code===code);
+   const item=choices().find(x=>x.code===code);
    if(item&&Number.isFinite(qty)&&qty>=0)cost+=item.unitCost*qty;
   }
   const total=editor.querySelector('#fixedMaterialTotal');
   if(total)total.textContent='$'+Math.round(cost).toLocaleString('es-CL');
  };
  const rowMarkup=()=>{
-  const options='<option value="">Seleccionar insumo</option>'+choices.map(x=>'<option value="'+escapeHTML(x.code)+'">'+escapeHTML(x.name)+' · $'+Math.round(x.unitCost).toLocaleString('es-CL')+'/un.</option>').join('');
+  const options='<option value="">Seleccionar insumo</option>'+choices().map(x=>'<option value="'+escapeHTML(x.code)+'">'+escapeHTML(x.name)+' · $'+Math.round(x.unitCost).toLocaleString('es-CL')+'/un.</option>').join('');
   return '<label class="field"><span>Insumo</span><select data-fixed-code>'+options+'</select></label><label class="field"><span>Consumo por unidad</span><input data-fixed-qty type="number" min="0.0001" max="10000" step="0.0001" value="1"></label><button class="button small light" type="button" data-remove-fixed-material>Quitar</button>';
  };
  editor.querySelector('#addFixedMaterial')?.addEventListener('click',()=>{
   if(list.querySelectorAll('[data-fixed-material-row]').length>=6)return;
   const div=document.createElement('div');div.className='fixed-material-row';div.dataset.fixedMaterialRow='';
-  div.innerHTML=rowMarkup();list.append(div);refreshCost();refreshFixedSupplyOptions(form,resources);div.querySelector('[data-fixed-code]')?.focus();
+  div.innerHTML=rowMarkup();list.append(div);refreshCost();refreshFixedSupplyOptions(form,currentResources);div.querySelector('[data-fixed-code]')?.focus();
  });
  list.addEventListener('change',refreshCost);
  list.addEventListener('input',refreshCost);
