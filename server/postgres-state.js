@@ -1,6 +1,8 @@
 // Motor de estado independiente de Google Sheets. El estado completo se persiste en PostgreSQL.
 // Mantiene los números de fila antiguos como IDs de compatibilidad con la interfaz.
 import {randomUUID} from 'node:crypto';
+import {recordRecipeVersions,orderRecipeSnapshots} from '../public/phase2-operations.js';
+import {recordProductionObservation,productionSummaryFor} from './phase2-records.js';
 import {updateOperations,deleteOperation,validOperations} from '../public/cfo-analytics.js';
 import {saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft} from '../public/quote-drafts.js';
 import {quote} from './quote.js';
@@ -162,6 +164,9 @@ export function projectDatabaseState(data){
  state.catalogCategories||=[...DEFAULT_CATEGORIES];
  state.quoteDrafts=Array.isArray(data.quoteDrafts)?structuredClone(data.quoteDrafts):[];
  state.cfoOperations=structuredClone(validOperations(data.cfoOperations));
+ state.recipeVersions=Object.fromEntries(Object.entries(data.recipeVersions||{}).map(([code,records])=>
+  [code,{version:records[records.length-1]?.version||0,changedAt:records[records.length-1]?.at||null}]));
+ state.productionTracking=productionSummaryFor(data);
  rebuildStock(state,data);rebuildPackaging(state);recomputeGoal(state,data);calculateCurrentProductPrices(state,data);
  return businessInsights(state);
 }
@@ -550,8 +555,14 @@ function assignOrderPackaging(state,row,lines){
 }
 export function applyDatabaseAction(data,action,input={}){
  const state=data.state;
+ // Las versiones iniciales de recetas importadas se denominan "primera observada":
+ // no se inventa una historia anterior al sistema.
+ const watchingRecipes=['create-product','patch-product','variant','group-existing-sizes','group-size-batch','create-order','edit-order-contents'].includes(action);
+ if(watchingRecipes)data.recipeVersions=recordRecipeVersions(data.recipeVersions||{},state.products||[]);
  let result={ok:true};
- if(action==='save-cfo-operation'){
+ if(action==='record-production-observation'){
+  result=recordProductionObservation(data,input);
+ } else if(action==='save-cfo-operation'){
   const next=updateOperations(data.cfoOperations||[],input,state.products||[]);
   data.cfoOperations=next.records;result=next.entry;
  } else if(action==='delete-cfo-operation'){
@@ -701,6 +712,11 @@ export function applyDatabaseAction(data,action,input={}){
     electricity:{averageWatts:data.energy.averageWatts,tariff:tariffFor(data,dateChile()),hoursPerUnit:state.products.find(p=>p.code===sale.code).hours}};
    result={row:sale.row};
   }
+  // La receta utilizada queda fija junto con los costos del pedido.
+  const createdOrder=state.sales.find(x=>Number(x.row)===Number(result.row));
+  const snapshots=orderRecipeSnapshots(createdOrder,data.recipeVersions||{},state.products);
+  createdOrder.recipeSnapshots=snapshots;
+  data.lockedCosts[result.row].recipeSnapshots=structuredClone(snapshots);
  } else if(action==='group-orders'){
   result=groupOrders(state,input);
  } else if(action==='ungroup-orders'){
@@ -867,6 +883,17 @@ export function applyDatabaseAction(data,action,input={}){
  if(action==='patch-purchase'&&input.received===false&&state.purchases.find(x=>x.row===N(input.row))?.packagingLink
     &&state.packaging.items.some(item=>item.available<0))
   fail('No puedes quitar recepción: hay empaques reservados o utilizados. Revisa las asignaciones.',409);
+ if(watchingRecipes){
+  data.recipeVersions=recordRecipeVersions(data.recipeVersions||{},state.products||[]);
+  if(action==='edit-order-contents'){
+   const edited=state.sales.find(o=>Number(o.row)===Number(input.row));
+   if(edited){
+    const previous=edited.recipeSnapshots||[];
+    edited.recipeSnapshots=orderRecipeSnapshots(edited,data.recipeVersions,state.products,previous);
+    if(data.lockedCosts?.[edited.row])data.lockedCosts[edited.row].recipeSnapshots=structuredClone(edited.recipeSnapshots);
+   }
+  }
+ }
  return result;
 }
 export function currentQuote(data,payload){
