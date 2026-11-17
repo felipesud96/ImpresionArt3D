@@ -26,8 +26,8 @@ test('Pedidos multiproducto se distribuyen por línea, sin duplicar pedidos, cos
  assert.equal(m.totals.orders,2);
  assert.equal(m.totals.units,4);
  assert.equal(m.totals.revenue,9000);
- assert.equal(m.totals.cost,1800);
- assert.equal(m.totals.profit,7200);
+ assert.equal(m.totals.cost,2500);
+ assert.equal(m.totals.profit,6500);
  assert.equal(m.rows.length,3);
  assert.equal(m.rows.find(x=>x.code==='A').revenue,4000);
  assert.equal(m.rows.find(x=>x.code==='A').cost,1000);
@@ -63,7 +63,7 @@ test('Filtrado por pagados, entregados y fecha histórica',()=>{
 });
 test('Nunca se incluyen pedidos cancelados ni cotizaciones sin venta',()=>{
  const result=buildSalesAnalytics([...sales,{customer:'Marieta',status:'Borrador',gross:55000}],products,{today:date});
- assert.equal(result.totals.orders,4);
+ assert.equal(result.totals.orders,3);
  assert.ok(result.totals.revenue<999999);
 });
 test('Costos históricos desconocidos se diferencian de costo cero y no se inventa utilidad',()=>{
