@@ -117,7 +117,19 @@ export function cfoAnalyticsMarkup(state,filters,scenario={},ops=[],{clp,esc=saf
  ${opsRows?`<div class="analytics-table-wrap"><table class="data-table analytics-table"><thead><tr><th>Fecha</th><th>Producto</th><th>Unidades</th><th>Horas reales</th><th>Fallidas</th><th>Merma</th><th>Mano de obra</th><th></th></tr></thead><tbody>${opsRows}</tbody></table></div>`:'<p class="analytics-empty">Aún no hay observaciones reales. Registrarlas mejorará los indicadores.</p>'}
  </section>
  <section class="card analytics-section">
- ${title('9. Recomendaciones para decidir','Sugerencias fundamentadas en patrones observados; no cambian precios ni producción por sí solas.')}
+ ${title('9. Desvíos de producción y valor de los extras','Compara tiempos reales contra recetas de impresión y revisa cuánto representan los extras opcionales registrados.')}
+ <div class="analytics-table-wrap"><table class="data-table analytics-table"><thead><tr><th>Producto</th><th>Horas previstas / un.</th><th>Horas reales / un.</th><th>Desvío</th><th>Tasa de fallas</th><th>Merma observada</th><th>Mano de obra observada</th><th>Ingresos extras registrados</th></tr></thead><tbody>
+ ${products.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.estimatedHoursPerUnit===null?'Sin datos':fmtNum(p.estimatedHoursPerUnit)+' h'}</td>
+ <td>${p.actualHoursPerUnit===null?'Sin datos':fmtNum(p.actualHoursPerUnit)+' h'}</td>
+ <td class="${p.timeVariance!==null&&p.timeVariance>.15?'analytics-negative':''}">${perc(p.timeVariance)}</td>
+ <td>${perc(p.failureRate)}</td><td>${p.registeredWasteGrams===null?'Sin datos':fmtNum(p.registeredWasteGrams)+' g'}</td>
+ <td>${p.registeredLaborCost===null?'Sin datos':clp(p.registeredLaborCost)}</td>
+ <td>${clp(p.personalizationRevenue)}</td></tr>`).join('')}
+ </tbody></table></div>
+ <p class="subtle-note">Los ingresos de extras se obtienen de los pedidos, si se guardó el detalle del adicional. Las horas, fallas, desperdicio y mano de obra proceden de tus observaciones manuales y no descuentan nuevamente inventario ni se suman a costos históricos. Un desvío positivo indica que demoró más que lo previsto.</p>
+ </section>
+ <section class="card analytics-section">
+ ${title('10. Recomendaciones para decidir','Sugerencias fundamentadas en patrones observados; no cambian precios ni producción por sí solas.')}
  ${recommendations.length?`<div class="cfo-recommendations">${recommendations.map(x=>`<div class="cfo-recommendation"><strong>${esc(x.title)}</strong><p>${esc(x.description)}</p></div>`).join('')}</div>`:'<p class="analytics-empty">Registra más pedidos y tiempos para generar recomendaciones.</p>'}
  <ul class="analytics-method">${warningsMarkup(model.warnings)}</ul>
  </section></div>`;
