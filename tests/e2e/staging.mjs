@@ -20,7 +20,7 @@ const start=async({mobile=false,mockPostgres=false}={})=>{
   const state=await response.json();
   state.dataBackend='postgres';
   state.features={...(state.features||{}),packaging:true,extraStorage:true};
-  const selected=state.sales.find(x=>x.status!=='Cancelado');
+  const selected=state.sales.find(x=>!['Cancelado','Entregado'].includes(x.status));
   if(selected){
    selected.recipeSnapshots=[{line:0,code:selected.code,version:1,recipe:{hours:1},chosenColors:selected.colors,quantity:selected.quantity}];
    state.productionTracking=[{orderRow:selected.row,client:selected.client,product:selected.product,
