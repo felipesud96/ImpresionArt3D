@@ -13,7 +13,7 @@ const testState=()=>createImportedState(makeDemoStore().snapshot());
 const helpers={esc:x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),
  clp:x=>'$'+Math.round(Number(x)||0).toLocaleString('es-CL'),amount:x=>String(Number(x)||0),
  icon:x=>'['+x+']',pill:x=>'<b>'+x+'</b>'};
-test('Los 6 módulos reúnen las 12 rutas originales sin romper enlaces',()=>{
+test('Los 6 módulos conservan las rutas originales y añaden Estadísticas',()=>{
  assert.equal(MODULES.length,6);
  assert.deepEqual(MODULES.map(x=>x.label),['Inicio','Ventas','Producción','Materiales','Finanzas','Configuración']);
  const all=MODULES.flatMap(x=>x.tabs.map(t=>t[0]));
@@ -21,7 +21,7 @@ test('Los 6 módulos reúnen las 12 rutas originales sin romper enlaces',()=>{
  assert.equal(new Set(all).size,NAV.length);
  assert.equal(moduleForRoute('filamentos').id,'materiales');
  assert.equal(moduleForRoute('clientes').id,'ventas');
- assert.deepEqual(moduleTabs('finanzas').map(x=>x[0]),['finanzas','ahorro']);
+ assert.deepEqual(moduleTabs('finanzas').map(x=>x[0]),['finanzas','estadisticas','ahorro']);
  const {primary,more}=moduleNavigationGroups();
  assert.equal(primary.length,5);assert.equal(more.length,1);
  assert.equal(mainModuleNavigation().length,6);
