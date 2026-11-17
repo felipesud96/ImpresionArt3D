@@ -14,6 +14,7 @@ export function productionPage(state,h,search='',printerUrl){
  const q=search.toLocaleLowerCase('es-CL');
  return `${pageHead('Producción','Pedidos organizados por etapa y fecha comprometida.')}
  ${crealityCloudCard({...h,printerUrl})}
+ ${h.productionTracking||''}
  <div class="cards-four"><div class="card metric"><span class="metric-label">Pedidos activos</span><div class="metric-value">${amount(prod.pendingOrders)}</div></div>
  <div class="card metric"><span class="metric-label">Horas estimadas</span><div class="metric-value">${amount(prod.pendingHours)} h</div></div>
  <div class="card metric"><span class="metric-label">Entregas atrasadas</span><div class="metric-value">${amount(prod.late)}</div></div></div>
