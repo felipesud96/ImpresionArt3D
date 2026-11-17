@@ -1,4 +1,5 @@
 import {productionPage,inventoryOverview,customersPage} from './boards.js';
+import {bindOptionalSection,bindRecipeParts,bindFormValidation} from './form-experience.js';
 import {validateCrealityPanelUrl,CREALITY_CLOUD_HOME} from './creality-cloud.js';
 import {NAV,MODULES,moduleForRoute,moduleTabs,mainModuleNavigation,moduleNavigationGroups} from './navigation.js';
 import {actionTasks,customerOrders,productProfitability,comprehensiveSearchItems,groupPurchasesByMaterial,normalized} from './experience.js';
@@ -860,7 +861,7 @@ function enhanceProductEditor(form){
    recipeRows.push(row);
   }
  }
- build('4. Receta para calcular costo','Indica cuántos gramos consume cada parte de UNA unidad. No define cuántas unidades solicita el cliente.',[
+ const recipeSection=build('4. Receta para calcular costo','Indica cuántos gramos consume cada parte de UNA unidad. No define cuántas unidades solicita el cliente.',[
   ...recipeRows,grid.querySelector('#gramsSummary')
  ]);
  const packageFields=grid.querySelector('[name="packCode"]')?document.createElement('div'):null;
@@ -880,11 +881,19 @@ function enhanceProductEditor(form){
  build('5. Tiempo y otros costos','Tiempo, empaque e insumos por unidad. Agrega imanes solo si el producto los utiliza; los extras opcionales van en el paso 6.',[
   find('hours'),packageFields,grid.querySelector('#fixedMaterialEditor'),inlineCreator,find('extras')
  ]);
- build('6. Extra opcional para el cliente','Ejemplo: fotografía impresa en el Porta Foto Regalo. Solo se consume si el cliente la solicita.',[
+ const extraSection=build('6. Extra opcional para el cliente','Actívalo solo si el cliente puede elegir un complemento.',[
   find('optionalSupplyCode'),find('optionalSupplyLabel'),find('optionalSupplyQty'),find('optionalSupplyPrice')
  ]);
  const customization=grid.querySelector('.customization-editor');
- if(customization)build('7. Datos de personalización','Campos opcionales que aparecerán automáticamente al vender este producto.',[customization]);
+ const personalizationSection=customization?build('7. Datos de personalización','Actívalo para solicitar nombres, fechas o dedicatorias al vender.',[customization]):null;
+ bindRecipeParts(recipeSection);
+ if(extraSection.querySelector('.product-section-fields')?.children.length){
+  bindOptionalSection(extraSection,{label:'Ofrecer un complemento',enabled:!!form.elements.optionalSupplyCode?.value});
+ }else extraSection.hidden=true;
+ if(personalizationSection){
+  const hasPersonalization=[...personalizationSection.querySelectorAll('input[name^="customLabel"]')].some(x=>x.value.trim());
+  bindOptionalSection(personalizationSection,{label:'Solicitar datos al cliente',enabled:hasPersonalization});
+ }
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
  const footer=grid.querySelector('.form-foot');if(footer)grid.append(footer);
 }
@@ -990,6 +999,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
    $('#catalogSaveCategory')?.addEventListener('click',save);
    $('#modalRoot').querySelectorAll('[data-detail-action]').forEach(btn=>btn.addEventListener('click',()=>action(btn.dataset.detailAction,btn.dataset)));
  }else $('#recordForm').addEventListener('submit',submitForm);
+ bindFormValidation($('#recordForm'));
  $('#recordForm').querySelector('[data-create-pack]')?.addEventListener('click',()=>{if(kind==='order')saveOrderDraft($('#recordForm'));openModal('packaging-item',{returnTo:kind==='packaging-purchase'?'packaging-purchase':'order'})});
  if(kind==='order-multi'||kind==='order-edit'){
    const preset=kind==='order-edit'?editOrderPreset(state.sales.find(o=>Number(o.row)===Number(context.row))):quotePreset||{};

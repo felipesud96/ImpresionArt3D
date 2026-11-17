@@ -1,0 +1,102 @@
+/* Fase 1 · lenguaje visual compartido, encima del tema existente.
+   La interfaz usa una sola escala de radios, espacios y estados. */
+:root{
+ --i3d-ink:#4b372b;
+ --i3d-muted:#786352;
+ --i3d-border:#e8d8c9;
+ --i3d-surface:#fffdf9;
+ --i3d-soft:#f9f0e8;
+ --i3d-accent:#805b43;
+ --i3d-accent-strong:#694731;
+ --i3d-danger:#aa4138;
+ --i3d-focus:#b48a65;
+ --i3d-radius-sm:10px;
+ --i3d-radius-md:14px;
+ --i3d-radius-lg:18px;
+ --i3d-gap:12px;
+ --i3d-target:44px;
+}
+:is(.product-editor-modal,.order-editor-modal,.filament-purchase-modal,.order-pack-modal) :is(.field input,.field select,.field textarea){
+ box-sizing:border-box;
+ border-radius:var(--i3d-radius-sm);
+ border:1px solid var(--i3d-border);
+ background:var(--i3d-surface);
+ color:var(--i3d-ink);
+ min-width:0;
+ max-width:100%;
+ transition:border-color .15s ease,box-shadow .15s ease;
+}
+:is(.product-editor-modal,.order-editor-modal,.filament-purchase-modal,.order-pack-modal) :is(.field input,.field select,.field textarea):focus-visible{
+ outline:2px solid var(--i3d-focus);
+ outline-offset:1px;
+ box-shadow:0 0 0 3px rgba(180,138,101,.12);
+}
+:is(.product-editor-modal,.order-editor-modal,.filament-purchase-modal,.order-pack-modal) .button{
+ min-height:var(--i3d-target);
+ border-radius:var(--i3d-radius-sm);
+}
+:is(.product-editor-modal,.order-editor-modal,.filament-purchase-modal,.order-pack-modal) .button:focus-visible{
+ outline:3px solid var(--i3d-focus);
+ outline-offset:2px;
+}
+.product-editor-modal :is(.product-form-section,.product-packaging-control,.fixed-material-editor,.product-create-material){
+ border-radius:var(--i3d-radius-lg);
+ border-color:var(--i3d-border);
+}
+.product-editor-modal .product-section-heading{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:10px;
+ min-width:0;
+}
+.product-editor-modal .product-section-heading > div{min-width:0}
+.product-editor-modal .product-section-choice{
+ display:inline-flex;
+ align-items:center;
+ gap:9px;
+ padding:9px 12px;
+ border:1px solid var(--i3d-border);
+ border-radius:var(--i3d-radius-sm);
+ background:var(--i3d-surface);
+ color:var(--i3d-ink);
+ font-size:13px;
+ font-weight:700;
+ cursor:pointer;
+}
+.product-editor-modal .product-section-choice input{
+ width:18px;height:18px;
+ min-width:18px;min-height:18px;
+ margin:0;padding:0;
+ accent-color:var(--i3d-accent);
+ cursor:pointer;
+}
+.product-editor-modal .product-section-fields[hidden],
+.product-editor-modal .product-recipe-row[hidden],
+.product-editor-modal .product-recipe-actions [hidden],
+.product-editor-modal .product-form-section[hidden]{display:none!important}
+.product-editor-modal .product-optional-section:not(.is-enabled){
+ background:var(--i3d-soft);
+}
+.product-editor-modal .product-recipe-actions{
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+}
+.product-editor-modal .product-recipe-actions .button{min-height:42px}
+:is(.product-editor-modal,.order-editor-modal) .field-invalid input,
+:is(.product-editor-modal,.order-editor-modal) .field-invalid select,
+:is(.product-editor-modal,.order-editor-modal) .field-invalid textarea{
+ border-color:var(--i3d-danger);
+ outline-color:var(--i3d-danger);
+}
+:is(.product-editor-modal,.order-editor-modal) .field-invalid > span{
+ color:var(--i3d-danger);
+}
+@media(max-width:700px){
+ .product-editor-modal .product-section-choice{width:100%;justify-content:flex-start}
+ .product-editor-modal .product-recipe-actions{display:grid;grid-template-columns:1fr}
+ .product-editor-modal .product-recipe-actions .button{width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ :is(.product-editor-modal,.order-editor-modal) .field :is(input,select,textarea){transition:none}
+}
