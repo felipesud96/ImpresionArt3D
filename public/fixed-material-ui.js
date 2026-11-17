@@ -53,7 +53,9 @@ export function bindFixedSupplies(form,resources=[]){
    if(item&&Number.isFinite(qty)&&qty>=0)cost+=item.unitCost*qty;
   }
   const total=editor.querySelector('#fixedMaterialTotal');
-  if(total)total.textContent='
+  if(total)total.textContent='$'+Math.round(cost).toLocaleString('es-CL');
+ };
+ const rowMarkup=()=>{
   const options='<option value="">Seleccionar insumo</option>'+choices.map(x=>'<option value="'+escapeHTML(x.code)+'">'+escapeHTML(x.name)+' · $'+Math.round(x.unitCost).toLocaleString('es-CL')+'/un.</option>').join('');
   return '<label class="field"><span>Insumo</span><select data-fixed-code>'+options+'</select></label><label class="field"><span>Consumo por unidad</span><input data-fixed-qty type="number" min="0.0001" max="10000" step="0.0001" value="1"></label><button class="button small light" type="button" data-remove-fixed-material>Quitar</button>';
  };
@@ -62,21 +64,13 @@ export function bindFixedSupplies(form,resources=[]){
   const div=document.createElement('div');div.className='fixed-material-row';div.dataset.fixedMaterialRow='';
   div.innerHTML=rowMarkup();list.append(div);refreshCost();div.querySelector('[data-fixed-code]')?.focus();
  });
- list.addEventListener('click',e=>{if(e.target.closest('[data-remove-fixed-material]')){e.target.closest('[data-fixed-material-row]')?.remove();refreshCost()}});
- refreshCost();
-}
-+Math.round(cost).toLocaleString('es-CL');
- };
  list.addEventListener('change',refreshCost);
  list.addEventListener('input',refreshCost);
- const rowMarkup=()=>{
-  const options='<option value="">Seleccionar insumo</option>'+choices.map(x=>'<option value="'+escapeHTML(x.code)+'">'+escapeHTML(x.name)+' · $'+Math.round(x.unitCost).toLocaleString('es-CL')+'/un.</option>').join('');
-  return '<label class="field"><span>Insumo</span><select data-fixed-code>'+options+'</select></label><label class="field"><span>Consumo por unidad</span><input data-fixed-qty type="number" min="0.0001" max="10000" step="0.0001" value="1"></label><button class="button small light" type="button" data-remove-fixed-material>Quitar</button>';
- };
- editor.querySelector('#addFixedMaterial')?.addEventListener('click',()=>{
-  if(list.querySelectorAll('[data-fixed-material-row]').length>=6)return;
-  const div=document.createElement('div');div.className='fixed-material-row';div.dataset.fixedMaterialRow='';
-  div.innerHTML=rowMarkup();list.append(div);div.querySelector('[data-fixed-code]')?.focus();
+ list.addEventListener('click',e=>{
+  if(e.target.closest('[data-remove-fixed-material]')){
+   e.target.closest('[data-fixed-material-row]')?.remove();
+   refreshCost();
+  }
  });
- list.addEventListener('click',e=>{if(e.target.closest('[data-remove-fixed-material]'))e.target.closest('[data-fixed-material-row]')?.remove()});
+ refreshCost();
 }
