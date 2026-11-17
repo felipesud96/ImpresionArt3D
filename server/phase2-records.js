@@ -51,7 +51,15 @@ export function recordProductionObservation(data,input={}){
  return entry;
 }
 export function productionSummaryFor(data){
+ // Agrupar una sola vez: miles de pedidos no deben multiplicar el recorrido
+ // sobre toda la bitácora por cada tarjeta del tablero.
+ const byOrder=new Map();
+ for(const entry of data.productionObservations||[]){
+  const row=Number(entry.orderRow);
+  if(!byOrder.has(row))byOrder.set(row,[]);
+  byOrder.get(row).push(entry);
+ }
  return (data.state?.sales||[]).filter(o=>o.status!=='Cancelado').map(order=>
-  productionTicket(order,data.lockedCosts?.[order.row]||null,data.productionObservations||[])
+  productionTicket(order,data.lockedCosts?.[order.row]||null,byOrder.get(Number(order.row))||[])
  );
 }
