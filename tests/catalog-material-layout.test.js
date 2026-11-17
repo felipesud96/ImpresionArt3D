@@ -6,14 +6,15 @@ import {fixedSuppliesMarkup,fixedSupplySeed,readFixedSupplies} from '../public/f
 const get=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
 const app=get('app.js'),css=get('warm-theme.css');
 
-test('El selector de empaque no desaparece si todos los materiales están clasificados como insumo',()=>{
+test('El empaque no se mezcla con los insumos y puede crearse sin cerrar el producto',()=>{
  const selection=app.slice(app.indexOf("field('Empaque por unidad','packCode'"),app.indexOf("numberField('Unidades de empaque por producto'"));
- assert.ok(selection.includes("['empaque','insumo'].includes(x.kind)"));
- assert.ok(selection.includes("x.active!==false"));
- assert.ok(selection.includes("Empaque · "));
- assert.ok(selection.includes("Insumo registrado · "));
- assert.ok(selection.includes("Los materiales de fabricación adicionales se agregan abajo"));
+ assert.ok(selection.includes("packagingChoices(state.packaging?.items||[])"));
+ assert.ok(!selection.includes("['empaque','insumo'].includes(x.kind)"));
+ assert.match(app,/createPackagingMaterial/);
+ assert.match(app,/inlineMaterialCreator/);
+ assert.match(app,/bindProductMaterialCreator/);
 });
+
 test('El editor de insumos ocupa las dos columnas de la sección, sin desbordar',()=>{
  assert.match(css,/\.product-editor-modal \.product-section-fields > #fixedMaterialEditor\s*\{[^}]*grid-column:1 \/ -1;/s);
  assert.match(css,/\.product-editor-modal \.fixed-material-row\s*\{[^}]*grid-template-columns:minmax\(0,1\.8fr\) minmax\(0,\.9fr\) auto;/s);
@@ -34,6 +35,7 @@ test('El formulario conserva y presenta en filas los insumos fijos anteriores',(
  assert.match(html,/Costo de insumos fijos por producto/);
 });
 test('Editar el formulario no obliga a reemplazar el empaque',()=>{
- assert.match(app,/find\('packCode'\),find\('packQty'\),grid\.querySelector\('#fixedMaterialEditor'\)/);
+ assert.match(app,/pair\.append\(find\('packCode'\),find\('packQty'\)\)/);
+ assert.match(app,/packageFields,grid\.querySelector\('#fixedMaterialEditor'\)/);
  assert.match(app,/fixedSupplies:readFixedSupplies\(f\),optionalSupply/);
 });
