@@ -1064,6 +1064,10 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
   }catch(error){toast(error.message,true)}
   return;
  }
+ if(k==='product'||k==='product-edit'){
+  try{readFixedSupplies(f)}
+  catch(error){toast(error.message,true);const node=$('#modalError');if(node)node.textContent=error.message;return}
+ }
  const data={};let path='/api/items',method='POST';
  if(k==='order-note'){path='/api/items/orders/'+Number(f.dataset.row);method='PATCH';Object.assign(data,{detail:val('detail')});}
  else if(k==='purchase-packaging-link'){path='/api/packaging/link-purchase';Object.assign(data,{purchaseRow:Number(f.dataset.row),code:val('packagingCode'),name:val('packagingName'),kind:val('packagingKind'),units:num('packagingUnits')});}
