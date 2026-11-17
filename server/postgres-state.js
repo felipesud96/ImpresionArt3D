@@ -6,6 +6,7 @@ import {saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft} from '../public
 import {quote} from './quote.js';
 import {priceGuidance,businessInsights} from './insights.js';
 import {calculateElectricityCost,activeElectricityTariff} from './cost-engine.js';
+import {recipeCost,costWithoutRecipeMaterials} from '../public/cost-policy.js';
 import {validateProductCode} from './product-code.js';
 import {groupExistingProductsBySize,setGroupedProductSize,formatSizeCm} from './size-groups.js';
 import {groupOrders,ungroupOrders} from './order-groups.js';
@@ -135,20 +136,18 @@ function calculateCurrentProductPrices(state,data){
  if(!priced(data))return;
  const tariff=tariffFor(data,dateChile());
  for(const p of state.products){
-  const cost=(p.colors||[]).reduce((sum,c)=>sum+N(c.grams)*N(inStock(state,c.color)?.costPerGram),0);
-  p.filamentCost=money(cost);
-  p.electricityUnitCost=N(p.hours)>0?calculateElectricityCost({averageWatts:data.energy.averageWatts,hours:p.hours,clpPerKwh:tariff.clpPerKwh}).costClp:0;
-  const pkg=state.packaging.items.find(x=>x.code===p.defaultPackaging?.code);
-  const baseCost=pkg?N(pkg.unitCost)*N(p.defaultPackaging?.quantityPerUnit):0;
-  const fixedCost=(p.fixedSupplies||[]).reduce((sum,line)=>{
-   const item=state.packaging.items.find(x=>x.code===line.code);
-   return sum+(item?N(item.unitCost)*N(line.quantityPerUnit):0);
-  },0);
-  p.packagingUnitCost=money(baseCost+fixedCost);
-  p.unitCost=money(cost+p.electricityUnitCost+p.packagingUnitCost);
+  const breakdown=recipeCost(p,state.inventory,state.packaging.items,{
+   averageWatts:data.energy.averageWatts,clpPerKwh:tariff.clpPerKwh
+  });
+  p.filamentCost=breakdown.filament;
+  p.electricityUnitCost=breakdown.electricity;
+  // Campo de compatibilidad: aquí están empaque + todos los insumos fijos.
+  p.packagingUnitCost=breakdown.packagingAndSupplies;
+  p.unitCost=breakdown.unitCost;
   p.profit=money(N(p.price)-p.unitCost);
   p.margin=p.price?p.profit/p.price:0;
-  p.costIncomplete=!N(p.hours) || (p.colors||[]).some(c=>!N(inStock(state,c.color)?.costPerGram));
+  p.costIncomplete=!breakdown.complete;
+  p.missingCostInputs=breakdown.missing;
  }
 }
 export function projectDatabaseState(data){
@@ -888,7 +887,7 @@ export function currentQuote(data,payload){
  if(new Set(packaging.map(x=>x.code)).size!==packaging.length)
   fail('No repitas el mismo material como empaque e insumo fijo.');
  // El cotizador suma el empaque aparte: se resta del costo visual para no contarlo dos veces.
- for(const p of state.products)p.unitCost=money(N(p.unitCost)-N(p.packagingUnitCost));
+ for(const p of state.products)p.unitCost=costWithoutRecipeMaterials(p);
  const response=quote(state,{...payload,packaging});
  return {...response,pricing:priceGuidance(response,{targetMargin:payload.targetMargin??.35})};
 }
