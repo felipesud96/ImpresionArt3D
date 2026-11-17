@@ -1,4 +1,5 @@
 // Cotizador: usa costos comerciales por color. No pretende ser una liquidación FIFO histórica.
+import {nonFilamentUnitCost} from '../public/cost-policy.js';
 import {requireNumber,safeChoice} from './schema.js';
 import {validateColorsFor} from '../public/color-options.js';
 
@@ -30,7 +31,7 @@ export function quote(state,payload){
     const available=inv.available||0;
     materials.push({color,grams,cost,available,missing:Math.max(0,grams-available),pricePerGram:inv.costPerGram});
   }
-  const otherUnit=Math.max(0,Number(product.unitCost||0)-Number(product.filamentCost||0));
+  const otherUnit=nonFilamentUnitCost(product);
   const requested=Array.isArray(payload.packaging)?payload.packaging:[];
   if(requested.length>10)throw Object.assign(new Error('Máximo diez materiales en una cotización.'),{status:400});
   const usedPackaging=new Set(),packaging=[];
