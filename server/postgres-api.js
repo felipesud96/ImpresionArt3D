@@ -12,6 +12,9 @@ export async function postgresApi(req,res,pathname,{json,body}){
   const {payload,revision}=await readDatabase();
   return json(res,200,{...projectDatabaseState(payload),storageRevision:revision});
  }
+ if(pathname==='/api/production/observations'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('record-production-observation',await body(req))});
+ }
  if(pathname==='/api/cfo/operations'&&req.method==='POST'){
   return json(res,200,{ok:true,record:await routeAct('save-cfo-operation',await body(req))});
  }
