@@ -22,7 +22,7 @@ test('El editor no muestra ni envía un contador de imanes sin inventario',()=>{
  assert.doesNotMatch(app,/find\('magnets'\)/);
  assert.doesNotMatch(app,/magnets:num\('magnets'\)/);
  assert.match(app,/fixedSupplies:readFixedSupplies\(f\)/);
- assert.match(app,/Crear nuevo/);
+ assert.match(app,/createFixedMaterial/);
 });
 
 test('No hay imanes implícitos: productos nuevos sin material no consumen stock',()=>{
