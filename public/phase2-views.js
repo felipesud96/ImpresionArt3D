@@ -28,7 +28,7 @@ export function productionTrackingMarkup(state,{esc,clp}){
  return '<section class="card panel-pad phase2-panel" aria-label="Seguimiento real de producción">'+
   '<div class="section-head"><div><h2>Seguimiento de fabricación</h2>'+
   '<p class="subtle-note">Horas, gramos y fallas por pedido. No modifica stock, cobros ni costos históricos.</p></div>'+
-  '<span class="phase2-tag">'+active.length+' pedidos activos</span></div']+
+  '<span class="phase2-tag">'+active.length+' pedidos activos</span></div>'+
   (rows?'<div class="phase2-ticket-list">'+rows+'</div>':'<p class="phase2-empty">No hay pedidos activos.</p>')+
   '<p class="subtle-note">Si necesitas descontar material fallido, utiliza la sección Filamentos → Registrar pérdida. No se descuenta dos veces.</p></section>';
 }
