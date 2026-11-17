@@ -11,15 +11,16 @@ function ready(){
  applyDatabaseAction(data,'add-tariff',{effectiveFrom:'2026-11-01',clpPerKwh:200});
  return data;
 }
-test('Punto 5 mantiene empaque independiente y lista aditiva de insumos fijos',()=>{
+test('Punto 5 mantiene empaque separado de insumos fijos y facilita crear materiales',()=>{
  assert.match(code,/field\('Empaque por unidad','packCode'/);
- assert.match(code,/\['empaque','insumo'\]\.includes\(x\.kind\)/);
- assert.match(code,/Empaque · /);
- assert.match(code,/Insumo registrado · /);
+ assert.match(code,/packagingChoices\(state\.packaging\?\.items\|\|\[\]\)/);
+ assert.doesNotMatch(code,/\['empaque','insumo'\]\.includes\(x\.kind\)/);
+ assert.match(code,/createPackagingMaterial/);
+ assert.match(code,/createFixedMaterial/);
  assert.match(code,/fixedSuppliesMarkup\(p,state\.packaging\?\.items\|\|\[\]\)/);
  assert.match(code,/bindFixedSupplies/);
  assert.match(code,/fixedSupplies:readFixedSupplies\(f\)/);
- assert.match(code,/Los extras que el cliente decide agregar van en el paso 6/);
+ assert.match(code,/Los extras elegidos por el cliente van en el paso 6/);
 });
 test('Un insumo fijo se calcula en costo y se reserva al guardar pedido, sin duplicar su coste',()=>{
  const data=ready();
