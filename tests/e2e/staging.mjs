@@ -93,7 +93,9 @@ try{
  assert.ok(geom.editorRight<=geom.width+2,
   'Los insumos no deben desbordar el teléfono: '+JSON.stringify(geom));
  await p.screenshot({path:'artifacts/demo-mobile-materials.png',fullPage:true});
- // Fase 2: comprobar pestañas reales y el formulario de producción en celular.
+ // Fase 2: cerrar primero el modal; un cambio de hash no debe hacerse detrás de él.
+ await p.locator('#modalOverlay [data-modal-close]').first().click();
+ await p.locator('#modalOverlay').waitFor({state:'detached'});
  await p.goto(origin+'/#inventario',{waitUntil:'domcontentloaded'});
  await p.locator('[data-replenishment="leadDays"]').waitFor({timeout:10000});
  await p.locator('[data-replenishment="leadDays"]').selectOption('30');
