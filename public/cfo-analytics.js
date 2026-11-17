@@ -110,7 +110,7 @@ export function buildCfoInsights(state,opts={},operations=[]){
    const key=opts.group==='variant'?String(item.code):String(product?.baseCode||item.code);
    const line={key,code:item.code,name:product?.name||item.product||'Producto',units:num(item.quantity),gross,net,
     grams,hours,cost:cost===null?null:cost+packaging,optionalSales:num(item.optionalSupply?.saleAmount),
-    date:o.date,month,orderId:o.row,discount:NAN()};
+    date:o.date,month,orderId:o.row};
    allLines.push(line);
    if(month){monthMap.get(month).units+=line.units;monthMap.get(month).revenue+=gross}
   }
@@ -204,5 +204,4 @@ export function buildCfoInsights(state,opts={},operations=[]){
    'Los registros de fallas, mano de obra y tiempos reales son observaciones independientes: no se descuentan dos veces de pedidos históricos.',
    'El gráfico de cotizaciones usa estados marcados manualmente; no mide contactos que nunca se registraron.']};
 }
-const NAN=()=>null;
-const median=values=>{const a=values.filter(x=>x!==null&&Number.isFinite(x)).sort((a,b)=>a-b);return a.length?a[Math.floor((a.length-1)/2)]:null};
+const median=values=>{const a=values.filter(x=>x!==null&&Number.isFinite(x)).sort((a,b)=>a-b);if(!a.length)return null;const i=Math.floor(a.length/2);return a.length%2?a[i]:(a[i-1]+a[i])/2;};
