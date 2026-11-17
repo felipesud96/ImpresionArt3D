@@ -13,7 +13,9 @@ function ready(){
 }
 test('Punto 5 mantiene empaque independiente y lista aditiva de insumos fijos',()=>{
  assert.match(code,/field\('Empaque por unidad','packCode'/);
- assert.match(code,/x\.kind==='empaque'/);
+ assert.match(code,/\['empaque','insumo'\]\.includes\(x\.kind\)/);
+ assert.match(code,/Empaque · /);
+ assert.match(code,/Insumo registrado · /);
  assert.match(code,/fixedSuppliesMarkup\(p,state\.packaging\?\.items\|\|\[\]\)/);
  assert.match(code,/bindFixedSupplies/);
  assert.match(code,/fixedSupplies:readFixedSupplies\(f\)/);

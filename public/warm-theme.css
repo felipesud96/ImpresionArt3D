@@ -482,3 +482,95 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
 .fixed-material-row button{min-height:43px}
 .fixed-material-editor .hint{margin:0;color:#907867;font-size:12px;line-height:1.5}
 @media(max-width:650px){.fixed-material-editor{padding:14px}.fixed-material-row{grid-template-columns:minmax(0,1fr) minmax(100px,.6fr)}.fixed-material-row button{grid-column:1/-1;justify-self:end}}
+
+/* Catalog product wizard: fixed materials must occupy BOTH wizard columns.
+   The earlier .full selector only applied to direct .form-grid children. */
+.product-editor-modal .product-section-fields > #fixedMaterialEditor{
+ grid-column:1 / -1;
+ width:100%;
+ max-width:100%;
+ min-width:0;
+ box-sizing:border-box;
+ align-self:stretch;
+}
+.product-editor-modal #fixedMaterialEditor,
+.product-editor-modal #fixedMaterialRows,
+.product-editor-modal .fixed-material-row{
+ min-width:0;
+ max-width:100%;
+ box-sizing:border-box;
+}
+.product-editor-modal #fixedMaterialEditor .fixed-material-heading{
+ display:flex;
+ flex-direction:row;
+ align-items:flex-start;
+ justify-content:space-between;
+ gap:16px;
+}
+.product-editor-modal #fixedMaterialEditor .fixed-material-heading > div{
+ min-width:0;
+ flex:1;
+}
+.product-editor-modal #fixedMaterialEditor .fixed-material-heading .button{
+ flex-shrink:0;
+}
+.product-editor-modal .fixed-material-row{
+ display:grid;
+ grid-template-columns:minmax(0,1.8fr) minmax(0,.9fr) auto;
+ gap:12px;
+ align-items:end;
+ width:100%;
+}
+.product-editor-modal .fixed-material-row > .field{
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:7px;
+ width:100%;
+ min-width:0;
+ margin:0;
+}
+.product-editor-modal .fixed-material-row > .field span{
+ display:block;
+ min-width:0;
+ font-size:12px;
+ line-height:1.35;
+}
+.product-editor-modal .fixed-material-row > .field select,
+.product-editor-modal .fixed-material-row > .field input{
+ display:block;
+ width:100%;
+ min-width:0;
+ max-width:100%;
+ box-sizing:border-box;
+}
+.product-editor-modal .fixed-material-row > [data-remove-fixed-material]{
+ align-self:end;
+ min-height:44px;
+}
+.product-editor-modal .fixed-material-total{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:12px;
+ flex-wrap:wrap;
+}
+@media (max-width:740px){
+ .product-editor-modal #fixedMaterialEditor .fixed-material-heading{
+  flex-direction:column;
+ }
+ .product-editor-modal .fixed-material-row{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+ }
+ .product-editor-modal .fixed-material-row > [data-remove-fixed-material]{
+  grid-column:1 / -1;
+  justify-self:end;
+ }
+}
+@media (max-width:440px){
+ .product-editor-modal .fixed-material-row{
+  grid-template-columns:minmax(0,1fr);
+ }
+ .product-editor-modal .fixed-material-row > [data-remove-fixed-material]{
+  grid-column:1;
+ }
+}
