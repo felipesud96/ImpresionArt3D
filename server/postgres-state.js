@@ -791,7 +791,7 @@ export function applyDatabaseAction(data,action,input={}){
   const name=String(input.name||'').trim();if(!name)fail('Escribe el nombre del material.');
   const kind=String(input.kind||'empaque');if(!['empaque','insumo'].includes(kind))fail('Tipo de material inválido.');
   const comparable=x=>String(x||'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-CL');
-  if(state.packaging.items.some(x=>x.active!==false&&x.kind===kind&&comparable(x.name)===comparable(name)))
+  if(state.packaging.items.some(x=>x.active!==false&&(x.kind||'empaque')===kind&&comparable(x.name)===comparable(name)))
    fail('Ya existe un '+(kind==='empaque'?'empaque':'insumo')+' con ese nombre. Selecciónalo en lugar de registrarlo de nuevo.',409);
   const next=1+Math.max(0,...state.packaging.items.map(x=>Number(/^PKG-(\d+)$/.exec(x.code)?.[1])||0));
   const code='PKG-'+String(next).padStart(3,'0');
