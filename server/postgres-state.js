@@ -225,7 +225,11 @@ function newProduct(state,input,{editingCode=null}={}){
  const name=String(input.name||'').trim();if(!name)fail('Ingresa el nombre del producto.');
  return {row:uniqRows(state.products),code,name,dimensions:String(input.dimensions||''),
   price:numeric(input.price,'precio'),colors,allowedColors,grams:colors.reduce((sum,c)=>sum+N(c.grams),0),
-  hours:numeric(input.hours,'horas de impresión',true),magnets:N(input.magnets),
+  hours:numeric(input.hours,'horas de impresión',true),
+  // Campo histórico: no se crean imanes automáticamente. En productos nuevos,
+  // solo se usan si están registrados y seleccionados como insumos fijos/opcionales.
+  // Se conserva el valor heredado al editar para no alterar datos antiguos.
+  magnets:editingCode?N(input.magnets):0,
   extras:N(input.extras),imageUrl:String(input.imageUrl||''),imagePublicId:String(input.imagePublicId||''),
   defaultPackaging:input.defaultPackaging?.code?{
    code:String(input.defaultPackaging.code),
