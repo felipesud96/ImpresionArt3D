@@ -627,6 +627,13 @@ export function applyDatabaseAction(data,action,input={}){
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
   for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','fixedSupplies','optionalSupply','personalizationFields'])target[key]=merged[key];
+  // Las variantes de colores comparten los materiales fijos del producto
+  // principal; sus formularios no permiten editarlos por separado.
+  // Las variantes de tamaño se conservan independientes.
+  if(!target.isVariant)for(const variant of state.products.filter(p=>p.isVariant&&p.baseCode===target.code&&!p.sizeVariantGroup)){
+   variant.defaultPackaging=target.defaultPackaging?structuredClone(target.defaultPackaging):null;
+   variant.fixedSupplies=structuredClone(target.fixedSupplies||[]);
+  }
   if(target.sizeVariantGroup){
    if(input.sizeCm!==undefined)setGroupedProductSize(state,target,input.sizeCm);
    for(const variant of state.products.filter(p=>p.isVariant&&p.baseCode===target.code&&p.sizeVariantGroup))
