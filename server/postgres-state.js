@@ -136,7 +136,12 @@ function calculateCurrentProductPrices(state,data){
   p.filamentCost=money(cost);
   p.electricityUnitCost=N(p.hours)>0?calculateElectricityCost({averageWatts:data.energy.averageWatts,hours:p.hours,clpPerKwh:tariff.clpPerKwh}).costClp:0;
   const pkg=state.packaging.items.find(x=>x.code===p.defaultPackaging?.code);
-  p.packagingUnitCost=money(pkg?N(pkg.unitCost)*N(p.defaultPackaging?.quantityPerUnit):0);
+  const baseCost=pkg?N(pkg.unitCost)*N(p.defaultPackaging?.quantityPerUnit):0;
+  const fixedCost=(p.fixedSupplies||[]).reduce((sum,line)=>{
+   const item=state.packaging.items.find(x=>x.code===line.code);
+   return sum+(item?N(item.unitCost)*N(line.quantityPerUnit):0);
+  },0);
+  p.packagingUnitCost=money(baseCost+fixedCost);
   p.unitCost=money(cost+p.electricityUnitCost+p.packagingUnitCost);
   p.profit=money(N(p.price)-p.unitCost);
   p.margin=p.price?p.profit/p.price:0;
@@ -188,6 +193,23 @@ function normalizePersonalizationFields(value){
  if(new Set(out.map(v=>v.label.toLocaleLowerCase('es-CL'))).size!==out.length)fail('No repitas nombres de campos de personalización.');
  return out;
 }
+function normalizeFixedSupplies(value,resources=[],defaultPackaging=null){
+ if(value===undefined||value===null)return [];
+ if(!Array.isArray(value)||value.length>6)fail('Se permiten hasta seis insumos fijos por producto.');
+ const items=value.filter(x=>x?.code).map(x=>{
+  const code=String(x.code);
+  const material=resources.find(p=>p.code===code&&p.active!==false&&p.kind==='insumo');
+  if(!material)fail('El insumo fijo '+code+' no existe o no está activo.');
+  const quantity=numeric(x.quantityPerUnit,'cantidad del insumo fijo');
+  if(quantity>10000||Math.abs(quantity*10000-Math.round(quantity*10000))>.000001)
+   fail('El consumo de insumos admite hasta cuatro decimales y un máximo de 10.000 por producto.');
+  return {code,quantityPerUnit:money(quantity*10000)/10000};
+ });
+ if(new Set(items.map(x=>x.code)).size!==items.length)fail('No repitas el mismo insumo fijo.');
+ if(defaultPackaging?.code&&items.some(x=>x.code===defaultPackaging.code))
+  fail('Un material no puede estar dos veces como insumo y empaque fijo.');
+ return items;
+}
 function newProduct(state,input,{editingCode=null}={}){
  const code=validateProductCode(input.code,state.products,editingCode);
  const colors=(input.colors||[]).filter(x=>x.color&&N(x.grams)>0);
@@ -206,6 +228,7 @@ function newProduct(state,input,{editingCode=null}={}){
    code:String(input.defaultPackaging.code),
    quantityPerUnit:numeric(input.defaultPackaging.quantityPerUnit||1,'cantidad de empaque')
   }:null,
+  fixedSupplies:normalizeFixedSupplies(input.fixedSupplies,state.packaging?.items||[],input.defaultPackaging),
   optionalSupply:validateOptionalSupply(input.optionalSupply,state.packaging?.items||[]),
   personalizationFields:normalizePersonalizationFields(input.personalizationFields),
   baseCode:code,variantLabel:'Principal · colores a elección',variantMode:'LIBRE',
@@ -288,7 +311,7 @@ function validateMultiOrder(state,input,data){
     saleAmount:extra.price
    }:null});
  }
- if(packages.size>6)fail('El pedido utiliza más de seis tipos de empaques e insumos. Revisa los productos.',409);
+ if(packages.size>40)fail('El pedido utiliza más de cuarenta materiales diferentes. Revisa las recetas.',409);
  const rushFee=input.rushFee===undefined||input.rushFee===''?0:numeric(input.rushFee,'recargo de urgencia',true);
  if(rushFee>100000000)fail('El recargo de urgencia excede el máximo.');
  const gross=money(subtotal+rushFee);
@@ -495,8 +518,8 @@ function assignOrderPackaging(state,row,lines){
  const order=state.sales.find(x=>x.row===row);if(!order)fail('Pedido no encontrado.',404);
  const old=N(order.packagingCost),newLines=[];
  const positive=(lines||[]).filter(x=>x.code&&N(x.quantity)>0);
- if(positive.length>6||new Set(positive.map(x=>x.code)).size!==positive.length)
-  fail('Revisa los materiales: máximo seis tipos distintos por pedido.');
+ if(positive.length>40||new Set(positive.map(x=>x.code)).size!==positive.length)
+  fail('Revisa los materiales: máximo cuarenta tipos distintos por pedido.');
  for(const l of positive){
   const item=state.packaging.items.find(x=>x.code===l.code&&x.active!==false);
   if(!item)fail('Empaque no encontrado.');
@@ -603,7 +626,14 @@ export function applyDatabaseAction(data,action,input={}){
   if(target.archivedAt)fail('Restaura el producto antes de editarlo.',409);
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
-  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','optionalSupply','personalizationFields'])target[key]=merged[key];
+  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','fixedSupplies','optionalSupply','personalizationFields'])target[key]=merged[key];
+  // Las variantes de colores comparten los materiales fijos del producto
+  // principal; sus formularios no permiten editarlos por separado.
+  // Las variantes de tamaño se conservan independientes.
+  if(!target.isVariant)for(const variant of state.products.filter(p=>p.isVariant&&p.baseCode===target.code&&!p.sizeVariantGroup)){
+   variant.defaultPackaging=target.defaultPackaging?structuredClone(target.defaultPackaging):null;
+   variant.fixedSupplies=structuredClone(target.fixedSupplies||[]);
+  }
   if(target.sizeVariantGroup){
    if(input.sizeCm!==undefined)setGroupedProductSize(state,target,input.sizeCm);
    for(const variant of state.products.filter(p=>p.isVariant&&p.baseCode===target.code&&p.sizeVariantGroup))
@@ -767,7 +797,7 @@ export function applyDatabaseAction(data,action,input={}){
   const next=String(input.kind||'');
   if(!['insumo','empaque'].includes(next))fail('Tipo de material inválido.');
   if(item.kind!==next){
-   if(state.products.some(p=>p.defaultPackaging?.code===item.code||p.optionalSupply?.code===item.code)
+   if(state.products.some(p=>p.defaultPackaging?.code===item.code||p.optionalSupply?.code===item.code||(p.fixedSupplies||[]).some(line=>line.code===item.code))
      || state.sales.some(order=>(order.packaging||[]).some(line=>line.code===item.code&&N(line.quantity)>0)))
      fail('No se puede cambiar el tipo: este material está asociado a productos o pedidos.',409);
    item.kind=next;
@@ -838,7 +868,14 @@ export function currentQuote(data,payload){
  const defaultLines=product.defaultPackaging?.code?[{
   code:product.defaultPackaging.code,quantity:N(product.defaultPackaging.quantityPerUnit)*N(payload.quantity)
  }]:[];
- const packaging=explicit.length?explicit:defaultLines;
+ const fixedLines=(product.fixedSupplies||[]).filter(x=>x.code).map(line=>({
+  code:line.code,quantity:N(line.quantityPerUnit)*N(payload.quantity)
+ }));
+ // Un empaque explícito sustituye solo al empaque predeterminado, no a los
+ // insumos fijos de la receta (papel, imanes, micas, adhesivos, etc.).
+ const packaging=[...(explicit.length?explicit:defaultLines),...fixedLines];
+ if(new Set(packaging.map(x=>x.code)).size!==packaging.length)
+  fail('No repitas el mismo material como empaque e insumo fijo.');
  // El cotizador suma el empaque aparte: se resta del costo visual para no contarlo dos veces.
  for(const p of state.products)p.unitCost=money(N(p.unitCost)-N(p.packagingUnitCost));
  const response=quote(state,{...payload,packaging});

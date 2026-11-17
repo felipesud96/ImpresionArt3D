@@ -32,14 +32,17 @@ export function quote(state,payload){
   }
   const otherUnit=Math.max(0,Number(product.unitCost||0)-Number(product.filamentCost||0));
   const requested=Array.isArray(payload.packaging)?payload.packaging:[];
-  if(requested.length>3)throw Object.assign(new Error('Máximo tres tipos de empaque en una cotización.'),{status:400});
+  if(requested.length>10)throw Object.assign(new Error('Máximo diez materiales en una cotización.'),{status:400});
   const usedPackaging=new Set(),packaging=[];
   for(const entry of requested){
     if(!entry?.code||!Number(entry.quantity))continue;
     const item=state.packaging?.items?.find(x=>x.code===entry.code&&x.active);
-    if(!item)throw Object.assign(new Error('Selecciona un empaque registrado.'),{status:400});
-    const count=requireNumber(entry.quantity,'unidades de empaque',{max:10000});
-    if(!Number.isInteger(count))throw Object.assign(new Error('Los empaques deben contarse en unidades completas.'),{status:400});
+    if(!item)throw Object.assign(new Error('Selecciona un material registrado.'),{status:400});
+    const count=requireNumber(entry.quantity,'cantidad de material',{max:100000});
+    if(item.kind==='insumo'){
+      if(Math.abs(count*10000-Math.round(count*10000))>0.000001)
+        throw Object.assign(new Error('Los insumos permiten hasta cuatro decimales.'),{status:400});
+    }else if(!Number.isInteger(count))throw Object.assign(new Error('Los empaques deben contarse en unidades completas.'),{status:400});
     if(usedPackaging.has(item.code))throw Object.assign(new Error('No repitas un tipo de empaque.'),{status:400});
     usedPackaging.add(item.code);
     if(count>item.available)throw Object.assign(new Error('No alcanza el stock de '+item.name+'.'),{status:409});
