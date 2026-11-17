@@ -43,15 +43,18 @@ export function recordRecipeVersions(history={},products=[],at=new Date().toISOS
  }
  return next;
 }
-export function orderRecipeSnapshots(order={},history={},products=[]){
+export function orderRecipeSnapshots(order={},history={},products=[],prior=[]){
  const lines=Array.isArray(order.items)&&order.items.length?order.items:[order];
  return lines.map((item,index)=>{
   const entries=history[item.code]||[];
   const latest=entries[entries.length-1];
+  // Si una línea conserva el mismo SKU, no se le asigna una versión nueva por
+  // editar solo la cantidad o el precio del pedido.
+  const original=prior.find(x=>x.code===item.code&&x.line===index)||prior.find(x=>x.code===item.code);
   const product=products.find(x=>x.code===item.code);
   return {
-   line:index,code:item.code,version:latest?.version??null,
-   recipe:latest?structuredClone(latest.recipe):product?recipePhysicalSnapshot(product):null,
+   line:index,code:item.code,version:original?.version??latest?.version??null,
+   recipe:original?.recipe?structuredClone(original.recipe):latest?structuredClone(latest.recipe):product?recipePhysicalSnapshot(product):null,
    // Guardamos el color realmente elegido, que puede ser distinto del color de la receta.
    chosenColors:structuredClone(item.colors||[]),
    quantity:N(item.quantity)
@@ -61,7 +64,7 @@ export function orderRecipeSnapshots(order={},history={},products=[]){
 export function productionTicket(order,lockedCost=null,observations=[]){
  const entries=Array.isArray(order.items)&&order.items.length?order.items:[order];
  const estimatedHours=entries.reduce((sum,line)=>{
-  const hours=N(line.hours);return sum+(hours>0?hours:N(line.quantity)*N(order.hoursPerUnit));
+  const hours=N(line.hours);return sum+(hours>0?hours:N(line.quantity)*N(lockedCost?.electricity?.hoursPerUnit));
  },0);
  const estimateGrams=N(order.totalGrams)||(order.colors||[]).reduce((sum,c)=>sum+N(c.grams),0);
  const entriesForOrder=(observations||[]).filter(x=>Number(x.orderRow)===Number(order.row));
@@ -145,7 +148,7 @@ export function forecastCash13Weeks(state={},{
  openingCash=0,weeklyOutflow=0,collectionRate=70
 }={}){
  const start=validDay(today)||validDay(new Date().toISOString().slice(0,10));
- const opening=Math.max(0,N(openingCash)),outflow=Math.max(0,N(weeklyOutflow));
+ const opening=N(openingCash),outflow=Math.max(0,N(weeklyOutflow));
  const fraction=Math.max(0,Math.min(100,N(collectionRate)))/100;
  const due=new Map();
  let undated=0,overdue=0;
