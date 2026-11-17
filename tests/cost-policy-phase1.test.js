@@ -31,13 +31,13 @@ test('Una sola receta divide filamento, electricidad, empaque e insumos sin dobl
 test('No mostrar utilidad aparentemente exacta si faltan costos de materiales o de energía',()=>{
  const incomplete=recipeCost(recipe,[],materials.slice(0,1),{averageWatts:0,clpPerKwh:200});
  assert.equal(incomplete.complete,false);
- assert.match(incomplete.missing.join(';'),'precio del filamento Blanco');
- assert.match(incomplete.missing.join(';'),'potencia eléctrica');
- assert.match(incomplete.missing.join(';'),'IMAN');
+ assert.ok(incomplete.missing.includes('precio del filamento Blanco'));
+ assert.ok(incomplete.missing.includes('potencia eléctrica'));
+ assert.ok(incomplete.missing.join(';').includes('IMAN'));
  const preview=orderEstimate({unitCost:100,filamentCost:50,costIncomplete:true},
   [{color:'Blanco',grams:4}],1,inv);
  assert.equal(preview.complete,false);
- assert.match(preview.missing.join(';'),'receta o costos');
+ assert.ok(preview.missing.join(';').includes('receta o costos'));
 });
 test('Catálogo, cotizador y pedido usan el mismo costo y guardan el histórico',()=>{
  const data=createImportedState(makeDemoStore().snapshot());
