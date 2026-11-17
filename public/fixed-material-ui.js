@@ -75,12 +75,17 @@ export function bindFixedSupplies(form,resources=[]){
  list.addEventListener('click',e=>{
   if(e.target.closest('[data-remove-fixed-material]')){
    e.target.closest('[data-fixed-material-row]')?.remove();
-   refreshFixedSupplyOptions(form,resources);
+   refreshFixedSupplyOptions(form,currentResources);
    refreshCost();
   }
  });
  refreshCost();
- refreshFixedSupplyOptions(form,resources);
+ refreshFixedSupplyOptions(form,currentResources);
+ return updatedResources=>{
+  currentResources=updatedResources;
+  refreshFixedSupplyOptions(form,currentResources);
+  refreshCost();
+ };
 }
 
 export function refreshFixedSupplyOptions(form,resources=[]){
