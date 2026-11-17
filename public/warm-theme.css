@@ -468,3 +468,17 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
  .cfo-pareto-row>small,.cfo-trend-row>small{grid-column:2/-1;text-align:right}
  .cfo-intro .analytics-heading h2{font-size:23px}
 }
+
+/* Receta de materiales: empaque independiente + varios insumos fijos. */
+.fixed-material-editor{display:grid;gap:13px;padding:19px 20px;background:#fffcf8;border:1px solid #e9d8c7;border-radius:15px;min-width:0}
+.fixed-material-heading{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.fixed-material-heading strong{color:#5a3c2b;font:700 18px Georgia,serif}
+.fixed-material-heading p{font-size:12px;color:#857363;line-height:1.5;margin:7px 0 0}
+.fixed-material-heading .button{white-space:nowrap}
+#fixedMaterialRows{display:grid;gap:10px}
+.fixed-material-row{display:grid;grid-template-columns:minmax(160px,2fr) minmax(115px,1fr) auto;align-items:end;gap:10px;border:1px solid #e6d7c6;background:#fffdfb;border-radius:13px;padding:12px;min-width:0}
+.fixed-material-row .field{min-width:0;width:100%}
+.fixed-material-row select,.fixed-material-row input{min-height:43px;width:100%;border:1px solid #e1cdb9;border-radius:10px;background:#fffdfa;color:#593f2e;padding:0 10px}
+.fixed-material-row button{min-height:43px}
+.fixed-material-editor .hint{margin:0;color:#907867;font-size:12px;line-height:1.5}
+@media(max-width:650px){.fixed-material-editor{padding:14px}.fixed-material-row{grid-template-columns:minmax(0,1fr) minmax(100px,.6fr)}.fixed-material-row button{grid-column:1/-1;justify-self:end}}
