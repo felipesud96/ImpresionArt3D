@@ -1,0 +1,49 @@
+name: Ensayo aislado · escritorio y móvil
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  navegador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEMO_MODE: "true"
+      NODE_ENV: test
+      PORT: "10000"
+      E2E_URL: http://127.0.0.1:10000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Instalar aplicación y navegador de ensayo (sin credenciales reales)
+        run: |
+          npm ci
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Iniciar entorno temporal con datos inventados
+        run: |
+          nohup node server/index.js > /tmp/impresionart3d-staging.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:10000/api/health; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/impresionart3d-staging.log
+          exit 1
+      - name: Probar creación de producto, formularios y diseño móvil
+        run: node tests/e2e/staging.mjs
+      - name: Publicar capturas de ensayo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-pantallas
+          path: artifacts/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Diagnosticar fallos de servidor
+        if: failure()
+        run: tail -100 /tmp/impresionart3d-staging.log || true
