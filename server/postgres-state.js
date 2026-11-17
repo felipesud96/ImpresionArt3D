@@ -1,6 +1,7 @@
 // Motor de estado independiente de Google Sheets. El estado completo se persiste en PostgreSQL.
 // Mantiene los números de fila antiguos como IDs de compatibilidad con la interfaz.
 import {randomUUID} from 'node:crypto';
+import {updateOperations,deleteOperation,validOperations} from '../public/cfo-analytics.js';
 import {saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft} from '../public/quote-drafts.js';
 import {quote} from './quote.js';
 import {priceGuidance,businessInsights} from './insights.js';
@@ -153,6 +154,7 @@ export function projectDatabaseState(data){
  state.packaging.enabled=true;
  state.catalogCategories||=[...DEFAULT_CATEGORIES];
  state.quoteDrafts=Array.isArray(data.quoteDrafts)?structuredClone(data.quoteDrafts):[];
+ state.cfoOperations=structuredClone(validOperations(data.cfoOperations));
  rebuildStock(state,data);rebuildPackaging(state);recomputeGoal(state,data);calculateCurrentProductPrices(state,data);
  return businessInsights(state);
 }
@@ -520,7 +522,15 @@ function assignOrderPackaging(state,row,lines){
 export function applyDatabaseAction(data,action,input={}){
  const state=data.state;
  let result={ok:true};
- if(action==='save-quote-draft'){
+ if(action==='save-cfo-operation'){
+  const next=updateOperations(data.cfoOperations||[],input,state.products||[]);
+  data.cfoOperations=next.records;result=next.entry;
+ } else if(action==='delete-cfo-operation'){
+  const current=data.cfoOperations||[];
+  if(!current.some(x=>x.id===input.id))fail('Observación no encontrada.',404);
+  data.cfoOperations=deleteOperation(current,String(input.id||''));
+  result={id:input.id,deleted:true};
+ } else if(action==='save-quote-draft'){
   const next=saveQuoteDraftList(data.quoteDrafts||[],input);
   data.quoteDrafts=next.items;result=next.entry;
  } else if(action==='quote-status'){
