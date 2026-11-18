@@ -1,4 +1,6 @@
 import {productionPage,inventoryOverview,customersPage} from './boards.js';
+import {customerGrowthMarkup,crmContactModal,adminPublicCatalogMarkup,
+ fleetOverviewMarkup,fleetPrinterModal} from './phase3-views.js';
 import {productionTrackingMarkup,productionObservationModal,productionWorkOrderModal,replenishmentMarkup,cashflowMarkup} from './phase2-views.js';
 import {bindOptionalSection,bindRecipeParts,bindFormValidation} from './form-experience.js';
 import {validateCrealityPanelUrl,CREALITY_CLOUD_HOME} from './creality-cloud.js';
@@ -255,11 +257,26 @@ function toggleFavorite(code){
 }
 async function shareProduct(code){
  const p=state.products.find(x=>x.code===code);if(!p)return;
- const msg='ImpresionArt3D · '+p.name+'\nPrecio referencial: '+clp(p.price)+'\nConsulta colores y personalizaciones.';
+ const publicVisible=state.dataBackend==='postgres'&&(state.commercial?.publicCodes||[]).includes(p.code);
+ const url=location.origin+'/catalogo-publico.html'+(publicVisible?'?producto='+encodeURIComponent(p.code):'');
+ const msg=publicVisible?
+  'Mira este producto de ImpresionArt3D: '+p.name+'\n'+url:
+  'ImpresionArt3D · '+p.name+'\nPrecio referencial: '+clp(p.price)+'\nConsulta colores y personalizaciones.';
  try{
   if(navigator.share)await navigator.share({title:p.name,text:msg});
   else {await navigator.clipboard.writeText(msg);toast('Ficha de producto copiada. Puedes pegarla en WhatsApp.')}
  }catch(e){if(e.name!=='AbortError')toast('No se pudo compartir el producto.',true)}
+}
+async function togglePublicProduct(code,isPublished){
+ if(state.dataBackend!=='postgres')return toast('Publicación disponible solo con PostgreSQL.',true);
+ const item=state.products.find(p=>p.code===code&&!p.isVariant);
+ if(!item)return toast('No se encontró el producto.',true);
+ if(!isPublished&&!confirm('¿Publicar «'+item.name+'» con su nombre, fotografía y precio de venta en el catálogo accesible mediante enlace? Los costos y clientes seguirán privados.'))return;
+ if(isPublished&&!confirm('¿Ocultar este producto del catálogo público?'))return;
+ try{
+  const r=await mutation('/api/commercial/publish/'+encodeURIComponent(code),'PATCH',{published:!isPublished});
+  if(r)toast(isPublished?'Producto retirado del catálogo público.':'Producto publicado para clientes.');
+ }catch(error){toast(error.message,true)}
 }
 function repeatOrder(row){
  const o=state.sales.find(x=>x.row===row);
@@ -332,7 +349,9 @@ function showMoreNavigation(){
  $('#mobileMoreBtn').setAttribute('aria-expanded','true');
  root.querySelector('[data-mobile-route]')?.focus();
 }
-function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const group=moduleForRoute(currentPage),moreButton=$('#mobileMoreBtn');if(moreButton){const selected=moduleNavigationGroups().more.some(([route])=>route===group.route);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=group.label+' / '+(NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio');document.querySelectorAll('[data-module-nav]').forEach(n=>{const active=n.dataset.moduleNav===group.route;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,{...viewHelpers(),productionFilter,productionTracking:productionTrackingMarkup(state,viewHelpers())},search,getCrealityPanelUrl()),catalogo:catalog,cotizaciones:()=>quoteDraftsMarkup(quoteDraftsList(),{esc,clp,icon,backend:state.dataBackend}),inventario:()=>inventoryOverview(state,viewHelpers())+replenishmentMarkup(state,viewHelpers(),replenishmentParams),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,viewHelpers(),search),compras:purchases,finanzas:finances,caja:()=>cashflowMarkup(state,viewHelpers(),cashScenario),estadisticas:()=>salesAnalyticsMarkup(state,analyticsFilters,{esc,clp})+cfoAnalyticsMarkup({...state,quoteDrafts:quoteDraftsList()},analyticsFilters,cfoScenario,cfoOperations(),{esc,clp}),ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=moduleTabsMarkup(currentPage)+views[currentPage]();bindPage()}
+function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const group=moduleForRoute(currentPage),moreButton=$('#mobileMoreBtn');if(moreButton){const selected=moduleNavigationGroups().more.some(([route])=>route===group.route);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=group.label+' / '+(NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio');document.querySelectorAll('[data-module-nav]').forEach(n=>{const active=n.dataset.moduleNav===group.route;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,{...viewHelpers(),productionFilter,
+ productionTracking:productionTrackingMarkup(state,viewHelpers()),
+ fleetPanel:fleetOverviewMarkup(state,viewHelpers())},search,getCrealityPanelUrl()),catalogo:catalog,cotizaciones:()=>quoteDraftsMarkup(quoteDraftsList(),{esc,clp,icon,backend:state.dataBackend}),inventario:()=>inventoryOverview(state,viewHelpers())+replenishmentMarkup(state,viewHelpers(),replenishmentParams),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,{...viewHelpers(),crmPanel:customerGrowthMarkup({...state,quoteDrafts:quoteDraftsList()},viewHelpers())},search),compras:purchases,finanzas:finances,caja:()=>cashflowMarkup(state,viewHelpers(),cashScenario),estadisticas:()=>salesAnalyticsMarkup(state,analyticsFilters,{esc,clp})+cfoAnalyticsMarkup({...state,quoteDrafts:quoteDraftsList()},analyticsFilters,cfoScenario,cfoOperations(),{esc,clp}),ahorro:savingsPage,configuracion:configuration};$('#main').innerHTML=moduleTabsMarkup(currentPage)+views[currentPage]();bindPage()}
 function moduleTabsMarkup(route){
  const module=moduleForRoute(route),tabs=moduleTabs(route);
  if(tabs.length<2&&module.id!=='ventas')return '';
@@ -413,7 +432,8 @@ function catalog(){
     ${visible.length?'':'<div class="card catalog-empty">No hay productos eliminados con esta búsqueda.</div>'}
    </section>`;
  }
- return compactCatalog(state,{pageHead,icon,esc,clp,amount,search,category:catalogCategory,page:catalogPage,favorites:[...favoriteCodes]});
+ return adminPublicCatalogMarkup(state,viewHelpers())+
+  compactCatalog(state,{pageHead,icon,esc,clp,amount,search,category:catalogCategory,page:catalogPage,favorites:[...favoriteCodes]});
 }
 function inventory(){const all=state.inventory||[],items=all.filter(i=>!search||normalized([i.color,i.finish,i.tonePalette].join(' ')).includes(normalized(search)));let warn=all.filter(i=>i.available<(i.minimum??200));return `${pageHead('Mi filamento','Inventario real por color, compras y consumo.',btn('Registrar pérdida','new-waste'))}${warn.length?`<div class="alert-panel" style="margin-bottom:17px">${icon('alert')}<p><b>${warn.length} color${warn.length===1?'':'es'} requiere${warn.length===1?'':'n'} atención.</b> El stock libre considera los pedidos que están por imprimirse.</p></div>`:''}<div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" aria-label="Buscar filamentos" placeholder="Buscar color o acabado" value="${esc(search)}"></div></div>${viewModeControls('filamentos')}${viewMode('filamentos')==='table'?filamentListTable(items,viewHelpers(),item=>groupPurchasesByMaterial(state,item.color),state.dataBackend==='postgres'):`<div class="inventory-grid">${items.map(i=>`<div class="card inventory-card"><div class="stock-title">${filamentSpool(i.color,swatch(i.color),esc,{finish:i.finish||'normal'})}<strong>${esc(i.color)}</strong><span>${pill(i.available<0?'COMPRAR':i.available<(i.minimum??200)?'STOCK BAJO':'OK')}</span></div><div class="filament-meta-line"><span class="filament-finish-tag">${esc(FILAMENT_FINISHES.find(f=>f.id===(i.finish||'normal'))?.label||'Normal')}</span><span class="filament-palette-tag">${esc(FILAMENT_COLOR_GROUPS.find(g=>g.id===(i.tonePalette||'basicos'))?.label||'Básicos')}</span></div><div class="grams">${amount(i.available)} <small>gramos libres</small></div><div class="progress ${i.available<0?'red':i.available<(i.minimum??200)?'amber':''}" style="margin-top:13px"><span style="width:${stockProgress(i)}%"></span></div><div class="subline"><span>Físico ${amount(i.physical)} g</span><span>Reservado ${amount(i.reserved)} g</span></div><div class="subline"><span>Comprado ${amount(i.purchases)} g</span><span>${clp(i.costPerGram)} /g</span></div><div class="subline"><span>Mínimo ${amount(i.minimum??200)} g</span>${state.features?.extraStorage?`<button class="text-link" data-action="threshold" data-color="${esc(i.color)}">Cambiar mínimo</button>`:''}</div>${state.dataBackend==='postgres'?`<button class="text-link filament-edit-tone" data-action="edit-filament-tone" data-color="${esc(i.color)}">${icon('edit')} Editar nombre, tono y acabado</button>`:''}</div>`).join('')}</div>`}<section class="card panel-pad section-space"><div class="section-head"><h2>Pruebas e impresiones fallidas</h2><button class="section-link" data-action="new-waste">Registrar ${icon('plus')}</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Color</th><th>Motivo</th><th>Gramos</th><th>Costo estimado</th></tr></thead><tbody>${(state.wasteLogs||[]).length?state.wasteLogs.slice().reverse().map(w=>`<tr><td>${shortDate(w.date)}</td><td>${dot(w.color)} <strong>${esc(w.color)}</strong></td><td>${esc(w.reason)}<div class="muted">${esc(w.notes)}</div></td><td>${amount(w.grams)} g</td><td>${clp(w.cost)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">Aún no hay desperdicios registrados.</td></tr>'}</tbody></table></div></section>`}
 
@@ -521,6 +541,12 @@ function bindPage(){document.querySelectorAll('[data-task-route]').forEach(el=>e
   const key=el.dataset.replenishment,raw=Number(el.value);
   if(['leadDays','coverDays'].includes(key)&&Number.isSafeInteger(raw)&&raw>=1&&raw<=180){replenishmentParams[key]=raw;render();}
  }));
+ document.querySelector('#savePublicCatalogPhone')?.addEventListener('click',async()=>{
+  const input=document.querySelector('#publicCatalogPhone');
+  if(!input)return;
+  try{await mutation('/api/commercial/public-settings','PATCH',{publicPhone:input.value})}
+  catch(error){toast(error.message,true)}
+ });
  document.querySelectorAll('[data-cash-scenario]').forEach(el=>el.addEventListener('change',()=>{
   const key=el.dataset.cashScenario,value=Number(el.value);
   if(!Object.prototype.hasOwnProperty.call(cashScenario,key)||!Number.isFinite(value))return;
@@ -613,7 +639,7 @@ async function reclassifyMaterial(code,kind){
  if(!confirm('¿Mover «'+item.name+'» a '+(kind==='insumo'?'Insumos':'Empaques')+'? Se mantendrán el stock y las compras.'))return;
  await mutation('/api/packaging/items/'+encodeURIComponent(code)+'/classification','PATCH',{kind});
 }
-function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(data.route)){listModes[data.route]=data.mode==='table'?'table':'cards';try{localStorage.setItem(LIST_MODE_KEY,JSON.stringify(listModes))}catch{}render()}return;case 'configure-creality-link':return configureCrealityLink();case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'client-detail':return openModal('client-detail',{name:data.query});case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':activeQuoteDraftId='';return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
+function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(data.route)){listModes[data.route]=data.mode==='table'?'table':'cards';try{localStorage.setItem(LIST_MODE_KEY,JSON.stringify(listModes))}catch{}render()}return;case 'configure-creality-link':return configureCrealityLink();case 'fleet-printer':return openModal('fleet-printer',{id:data.id||''});case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'client-detail':return openModal('client-detail',{name:data.query});case 'crm-contact':return openModal('crm-contact',{name:data.query});case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':activeQuoteDraftId='';return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'toggle-public-product':return togglePublicProduct(data.code,data.published==='true');case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
@@ -655,6 +681,8 @@ const productPersonalizationMarkup=product=>{
 };
 const submitFooter=(label)=>`<div class="form-foot"><button class="button" type="button" data-modal-close>Cancelar</button><button class="button primary" type="submit">${icon('check')}${label}</button></div><div class="form-error" id="modalError"></div>`;
 function contentModal(kind,context){const colors=colorsDrop();const g=state.goal;
+ if(kind==='crm-contact')return crmContactModal(state,context,{esc});
+ if(kind==='fleet-printer')return fleetPrinterModal(state,context,{esc});
  if(kind==='production-observation')return productionObservationModal(state,context,{esc,clp});
  if(kind==='production-work-order')return productionWorkOrderModal(state,context,{esc,clp});
  if(kind==='cfo-operation')return cfoOperationModal(state,cfoOperations().find(x=>x.id===context.id)||null);
@@ -1161,6 +1189,20 @@ function bindProductImageUpload(){const uploadBtn=$('#imageUploadBtn'),removeBtn
 function orderPreview(){const f=$('#recordForm');if(!f)return;const p=state.products.find(x=>x.code===f.elements.code.value);if(!p)return;const qty=+f.elements.quantity.value||0;const select=f.elements;const productChanged=f.dataset.previewCode!==p.code;f.dataset.previewCode=p.code;for(let i=0;i<3;i++){const el=select['color'+(i+1)];if(el){el.parentElement.style.display=p.colors[i]?.grams>0?'':'none';if(productChanged)el.value=p.colors[i]?.color||'';el.disabled=p.variantMode==='FIJA';}}if(productChanged&&f.elements.price){f.elements.price.value=quotePreset?.code===p.code?quotePreset.unitPrice:p.price;if(quotePreset?.code===p.code){for(let j=0;j<3;j++){const e=select['color'+(j+1)];if(e&&quotePreset.colors?.[j])e.value=quotePreset.colors[j];}}}updateOrderSummary(f,{state,clp,amount,esc,percentage});}
 function closeModal(){if(!busy&&['order-multi','order'].includes($('#recordForm')?.dataset.kind))pendingAcceptedQuoteId='';document.body.classList.remove('modal-open');$('#modalRoot').innerHTML=''}
 async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dataset.imageUploading==='true')return toast('Espera a que termine de subir la imagen.',true);const k=f.dataset.kind,fd=new FormData(f),val=n=>String(fd.get(n)||''),num=n=>Number(fd.get(n)||0),check=n=>fd.has(n);
+ if(k==='crm-contact'){
+  const data={name:val('name'),channel:val('channel'),followUpDate:val('followUpDate'),
+   note:val('note'),marketingConsent:check('marketingConsent')};
+  try{await mutation('/api/commercial/contacts','POST',data)}
+  catch(error){toast(error.message,true);const n=$('#modalError');if(n)n.textContent=error.message}
+  return;
+ }
+ if(k==='fleet-printer'){
+  const data={id:f.dataset.code||'',name:val('name'),model:val('model'),
+   status:val('status'),hours:num('hours'),note:val('note')};
+  try{await mutation('/api/commercial/printers','POST',data)}
+  catch(error){toast(error.message,true);const n=$('#modalError');if(n)n.textContent=error.message}
+  return;
+ }
  if(k==='production-observation'){
   const data={orderRow:Number(f.dataset.row),date:val('date'),
    actualHours:num('actualHours'),actualGrams:num('actualGrams'),
