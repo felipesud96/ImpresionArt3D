@@ -127,26 +127,45 @@ try{
  assert.equal(await p.locator('[data-cash-scenario="openingCash"]').inputValue(),'20000');
  await p.screenshot({path:'artifacts/phase2-mobile-cash.png',fullPage:true});
  await p.goto(origin+'/#produccion',{waitUntil:'domcontentloaded'});
+ // El tablero es la primera sección; el seguimiento es compacto y está al final.
+ const tracking=p.locator('[data-production-tracking]');
+ await tracking.waitFor({timeout:10000});
+ assert.equal(await tracking.getAttribute('open'),null);
+ const order=await p.evaluate(()=>{
+  const board=document.querySelector('[data-production-board]');
+  const tracking=document.querySelector('[data-production-tracking]');
+  return board&&tracking&&Boolean(board.compareDocumentPosition(tracking)&Node.DOCUMENT_POSITION_FOLLOWING);
+ });
+ assert.equal(order,true,'La línea de producción debe estar antes del seguimiento');
+ await tracking.locator('summary.phase2-tracking-summary').click();
+ assert.equal(await tracking.getAttribute('open'),'');
  // Fase 2.1: el usuario acepta la duración y el consumo previstos, sin escribirlos.
  let confirmedRequest=null;
  await p.route('**/api/production/confirm-plan',async route=>{
   confirmedRequest=route.request().postDataJSON();
   mobile.markSlicerConfirmed({
    id:'slicer-e2e-1',orderRow:confirmedRequest.orderRow,source:'slicer-confirmed',
-   actualHours:2,actualGrams:20,actualCost:null,failedUnits:0,date:'2026-11-18'
+   actualHours:2,actualGrams:20,estimatedHoursAtConfirmation:2,estimatedGramsAtConfirmation:20,
+   actualCost:null,failedUnits:0,date:'2026-11-18'
   });
   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,record:{id:'slicer-e2e-1'}})});
  });
  p.on('dialog',dialog=>dialog.accept());
  await p.locator('[data-action="production-confirm-plan"]').first().click();
- await p.locator('.phase2-confirmed').waitFor({timeout:12000});
+ await p.locator('[data-tracking-pending-count]').getByText('Todo al día').waitFor({timeout:12000});
  assert.ok(confirmedRequest.orderRow>0);
  assert.ok(confirmedRequest.requestKey?.length>=8);
  assert.equal(confirmedRequest.actualHours,undefined);
  assert.equal(confirmedRequest.actualGrams,undefined);
  assert.equal(await p.locator('[data-action="production-confirm-plan"]').count(),0);
+ assert.equal(await p.locator('[data-tracking-pending-list] .phase2-ticket').count(),0);
+ assert.equal(await tracking.getAttribute('open'),'','El desplegable mantiene su estado tras confirmar');
+ const historical=p.locator('[data-production-history]');
+ await historical.locator('summary').click();
+ await historical.locator('.phase2-ticket').first().waitFor({timeout:10000});
+ assert.equal(await historical.locator('.phase2-ticket').count(),1,'El pedido confirmado sigue en el historial');
  await p.screenshot({path:'artifacts/production-slicer-confirmed-mobile.png',fullPage:true});
- const observation=p.locator('button[data-action="production-observation"]').first();
+ const observation=historical.locator('button[data-action="production-observation"]').first();
  await observation.waitFor({timeout:10000});
  await observation.click();
  await p.locator('#recordForm[data-kind="production-observation"]').waitFor();

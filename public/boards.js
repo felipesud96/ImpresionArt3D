@@ -13,9 +13,6 @@ export function productionPage(state,h,search='',printerUrl){
  const next={'Por hacer':'Imprimiendo','Imprimiendo':'Impreso','Impreso':'Por entregar','Por entregar':'Entregado'};
  const q=search.toLocaleLowerCase('es-CL');
  return `${pageHead('Producción','Pedidos organizados por etapa y fecha comprometida.')}
- ${crealityCloudCard({...h,printerUrl})}
- ${h.productionTracking||''}
- ${h.fleetPanel||''}
  <div class="cards-four"><div class="card metric"><span class="metric-label">Pedidos activos</span><div class="metric-value">${amount(prod.pendingOrders)}</div></div>
  <div class="card metric"><span class="metric-label">Horas estimadas</span><div class="metric-value">${amount(prod.pendingHours)} h</div></div>
  <div class="card metric"><span class="metric-label">Entregas atrasadas</span><div class="metric-value">${amount(prod.late)}</div></div></div>
@@ -34,7 +31,10 @@ export function productionPage(state,h,search='',printerUrl){
   <small class="${o.overdue?'neg':''}">${o.delivery?'Entrega: '+esc(o.delivery):'Sin fecha comprometida'}${o.overdue?' · ATRASADO':''}</small>
   <div class="production-ticket-actions"><label class="production-status-quick">Mover a <select aria-label="Estado del pedido #${o.row-5}" data-production-status="${o.row}">${['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado'].map(status=>`<option value="${esc(status)}" ${status===o.status?'selected':''}>${esc(status)}</option>`).join('')}</select></label><button class="button small" data-action="order-meta" data-row="${o.row}">Fecha</button><button class="button small primary" data-action="advance-order" data-row="${o.row}" data-status="${esc(next[o.status])}">${icon('check')} ${esc(next[o.status])}</button></div>
  </article>`).join('')}
- ${list.length?'':'<div class="production-empty">No hay pedidos aquí.</div>'}</section>`}).join('')}</div>`;
+ ${list.length?'':'<div class="production-empty">No hay pedidos aquí.</div>'}</section>`}).join('')}</div>
+ ${crealityCloudCard({...h,printerUrl})}
+ ${h.fleetPanel||''}
+ ${h.productionTracking||''}`;
 }
 export function inventoryOverview(state,h){
  const {pageHead,icon,esc,amount,clp,pill}=h;
