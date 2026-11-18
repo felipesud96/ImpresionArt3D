@@ -20,6 +20,10 @@ const start=async({mobile=false,mockPostgres=false}={})=>{
   const state=await response.json();
   state.dataBackend='postgres';
   state.features={...(state.features||{}),packaging:true,extraStorage:true};
+  state.commercial={publicCodes:[],publicPhone:'',contacts:{},printers:[]};
+  state.quoteDrafts=[
+   {id:'Q-TEST',customer:'Prueba',status:'Enviada',code:'DEMO-001',updatedAt:'2026-11-01T10:00:00Z',total:4500}
+  ];
   const selected=state.sales.find(x=>!['Cancelado','Entregado'].includes(x.status));
   if(selected){
    selected.recipeSnapshots=[{line:0,code:selected.code,version:1,recipe:{hours:1},chosenColors:selected.colors,quantity:selected.quantity}];
@@ -66,6 +70,19 @@ try{
  assert.ok(state.products.some(p=>p.code==='SMOKE-E2E-01'),
   'El formulario debe guardar el producto nuevo únicamente en DEMO.');
  await desktop.context.close();
+ // Vitrina pública: la sesión anónima jamás recibe el estado privado.
+ const publicContext=await browser.newContext({viewport:{width:1280,height:800},serviceWorkers:'block'});
+ const publicPage=await publicContext.newPage();
+ publicPage.on('pageerror',err=>errors.push(err.message));
+ await publicPage.goto(origin+'/catalogo-publico.html',{waitUntil:'domcontentloaded'});
+ await publicPage.locator('#products').waitFor({timeout:10000});
+ const responsePublic=await publicPage.request.get(origin+'/api/public/catalog');
+ assert.equal(responsePublic.status(),200);
+ const publicJson=await responsePublic.json();
+ assert.equal(publicJson.total,0,'La tienda no puede mostrar productos sin autorización explícita');
+ assert.equal(Object.hasOwn(publicJson,'sales'),false);
+ await publicPage.screenshot({path:'artifacts/phase3-public-catalog.png',fullPage:true});
+ await publicContext.close();
 
  const mobile=await start({mobile:true,mockPostgres:true});
  const p=mobile.page;
@@ -128,6 +145,48 @@ try{
  assert.equal(savedObservation.failedUnits,1);
  assert.ok(savedObservation.requestKey?.length>=8);
  assert.equal(savedObservation.actualCost,null);
+ // CRM: crear un seguimiento comercial manual sin contactar a nadie.
+ await p.goto(origin+'/#clientes',{waitUntil:'domcontentloaded'});
+ await p.locator('.phase3-stats').waitFor({timeout:10000});
+ await p.locator('button[data-action="crm-contact"]').first().click();
+ await p.locator('#recordForm[data-kind="crm-contact"]').waitFor();
+ let crmSaved=null;
+ await p.route('**/api/commercial/contacts',async route=>{
+  crmSaved=route.request().postDataJSON();
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,record:crmSaved})});
+ });
+ await p.locator('#recordForm [name="channel"]').selectOption('Instagram');
+ await p.locator('#recordForm [name="followUpDate"]').fill('2026-11-25');
+ await p.locator('#recordForm [name="note"]').fill('Seguimiento de prueba, sin enviar mensajes');
+ await p.screenshot({path:'artifacts/phase3-mobile-crm.png',fullPage:true});
+ await p.locator('#recordForm button[type="submit"]').click();
+ await p.locator('#recordForm').waitFor({state:'detached',timeout:12000});
+ assert.equal(crmSaved.channel,'Instagram');
+ assert.equal(crmSaved.marketingConsent,false);
+ // Catálogo: ninguna ficha se publica por defecto.
+ await p.goto(origin+'/#catalogo',{waitUntil:'domcontentloaded'});
+ await p.locator('#savePublicCatalogPhone').waitFor({timeout:10000});
+ await p.locator('button[data-action="catalog-detail"]').first().click();
+ await p.locator('[data-detail-action="toggle-public-product"]').waitFor();
+ assert.match(await p.locator('[data-detail-action="toggle-public-product"]').textContent(),/Mostrar en catálogo público/);
+ await p.locator('#modalOverlay [data-modal-close]').first().click();
+ await p.locator('#modalOverlay').waitFor({state:'detached'});
+ // La flota es de registro manual: no se envían órdenes a una impresora.
+ await p.goto(origin+'/#produccion',{waitUntil:'domcontentloaded'});
+ await p.locator('button[data-action="fleet-printer"]').first().click();
+ await p.locator('#recordForm[data-kind="fleet-printer"]').waitFor();
+ let printerSaved=null;
+ await p.route('**/api/commercial/printers',async route=>{
+  printerSaved=route.request().postDataJSON();
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,record:printerSaved})});
+ });
+ await p.locator('#recordForm [name="name"]').fill('Impresora de prueba');
+ await p.locator('#recordForm [name="model"]').fill('Ender-3 V3 KE');
+ await p.locator('#recordForm [name="hours"]').fill('120');
+ await p.screenshot({path:'artifacts/phase3-mobile-printers.png',fullPage:true});
+ await p.locator('#recordForm button[type="submit"]').click();
+ await p.locator('#recordForm').waitFor({state:'detached',timeout:12000});
+ assert.equal(printerSaved.hours,120);
  // Cerrar interceptores antes de destruir el contexto evita fallos espurios
  // de route.fetch cuando la SPA aún actualiza datos después de guardar.
  await p.unrouteAll({behavior:'ignoreErrors'});
