@@ -15,6 +15,7 @@ export function productionPage(state,h,search='',printerUrl){
  return `${pageHead('Producción','Pedidos organizados por etapa y fecha comprometida.')}
  ${crealityCloudCard({...h,printerUrl})}
  ${h.productionTracking||''}
+ ${h.fleetPanel||''}
  <div class="cards-four"><div class="card metric"><span class="metric-label">Pedidos activos</span><div class="metric-value">${amount(prod.pendingOrders)}</div></div>
  <div class="card metric"><span class="metric-label">Horas estimadas</span><div class="metric-value">${amount(prod.pendingHours)} h</div></div>
  <div class="card metric"><span class="metric-label">Entregas atrasadas</span><div class="metric-value">${amount(prod.late)}</div></div></div>
@@ -63,11 +64,12 @@ export function customersPage(state,h,search=''){
  const list=(state.insights?.customers||[]).filter(c=>[c.name,c.phone,...c.products].join(' ').toLocaleLowerCase('es-CL').includes(q));
  return `${pageHead('Mis clientes','Consulta historial, montos y repite pedidos desde una sola ficha.')}
  <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar cliente o producto" value="${esc(search)}"></div><span>${list.length} clientes</span></div>
+ ${h.crmPanel||''}
  ${h.viewModeControls?.('clientes')||''}${mode==='table'?clientListTable(list,h):`<div class="client-grid">${list.map(c=>`<article class="card client-card">
  <div class="client-card-top"><span class="client-avatar">${esc(c.name[0]?.toUpperCase()||'C')}</span><div><strong>${esc(c.name)}</strong><small>Último pedido: ${esc(c.lastDate||'—')}</small></div></div>
  <div class="mini-stats"><div><label>Pedidos</label><strong>${amount(c.orders)}</strong></div><div><label>Total vendido</label><strong>${clp(c.sales)}</strong></div><div><label>Pagado</label><strong>${clp(c.paidSales)}</strong></div></div>
  <p class="muted">Productos: ${esc(c.products.join(', ')||'Sin datos')}</p>
- <div class="client-actions"><button class="button small primary" data-action="client-detail" data-query="${esc(c.name)}">Ver ficha</button><button class="button small light" data-action="repeat-order" data-row="${c.lastOrderRow}">${icon('refresh')} Repetir pedido</button><button class="button small" data-action="client-orders" data-query="${esc(c.name)}">Ver pedidos</button></div>
+ <div class="client-actions"><button class="button small primary" data-action="client-detail" data-query="${esc(c.name)}">Ver ficha</button><button class="button small light" data-action="crm-contact" data-query="${esc(c.name)}">Seguimiento</button><button class="button small light" data-action="repeat-order" data-row="${c.lastOrderRow}">${icon('refresh')} Repetir pedido</button><button class="button small" data-action="client-orders" data-query="${esc(c.name)}">Ver pedidos</button></div>
  ${c.phone?`<a class="text-link" href="https://wa.me/${encodeURIComponent(String(c.phone).replace(/[^0-9]/g,''))}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`:''}
  </article>`).join('')}</div>`}
  ${list.length?'':'<div class="card empty">Todavía no hay clientes con ese nombre.</div>'}
