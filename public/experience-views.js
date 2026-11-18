@@ -92,6 +92,7 @@ export function clientDetailMarkup(state,name,h){
   <span>${clp(o.gross)}</span><button type="button" class="button small light" data-detail-action="repeat-order" data-row="${o.row}">Repetir</button>
  </div>`).join('')||'<p>No hay pedidos asociados.</p>'}</div>
  <div class="client-dossier-actions">
+  <button type="button" class="button light" data-detail-action="crm-contact" data-query="${esc(name)}">Gestionar seguimiento</button>
   ${phone?`<a class="button light" target="_blank" rel="noopener noreferrer" href="https://wa.me/${encodeURIComponent(phone)}">WhatsApp</a>`:''}
   ${c.orders.length?`<button type="button" class="button primary" data-detail-action="repeat-order" data-row="${c.orders[0].row}">${icon('refresh')} Repetir último pedido</button>`:''}
  </div></div>`;
