@@ -104,11 +104,39 @@ test('Protege contra ediciones antiguas de otro dispositivo',()=>{
  assert.throws(()=>applyDatabaseAction(data,'edit-order-contents',stale),/cambió desde/);
  assert.equal(existing(data,row).contentsVersion,1);
 });
-test('No cambia pedidos cancelados, entregados o con diezmo entregado',()=>{
+test('Hasta Impreso inclusive permite editar sin perder pagos y ajusta consumo del filamento impreso',()=>{
  const {data,row}=setup();
- const original=payload(data,row);
+ applyDatabaseAction(data,'extras',{type:'payment',orderRow:row,amount:500,date:'2026-11-05'});
  applyDatabaseAction(data,'patch-order',{row,status:'Impreso'});
- assert.throws(()=>applyDatabaseAction(data,'edit-order-contents',original),/antes de terminar la impresión/);
+ const before=structuredClone(existing(data,row));
+ const payments=structuredClone(data.state.extras.payments);
+ const stockBefore=projectDatabaseState(data).inventory.find(x=>x.color==='Blanco');
+ assert.equal(stockBefore.printed,before.totalGrams);
+ assert.equal(stockBefore.reserved,0);
+ const result=applyDatabaseAction(data,'edit-order-contents',payload(data,row,{
+  items:[{code:'DEMO-004',quantity:3,price:1500,colors:['Blanco']}]
+ }));
+ const edited=existing(data,row),stockAfter=projectDatabaseState(data).inventory.find(x=>x.color==='Blanco');
+ assert.equal(result.row,row);
+ assert.equal(edited.status,'Impreso');
+ assert.equal(edited.quantity,3);
+ assert.equal(edited.paidAmount,500);
+ assert.equal(edited.balance,4000);
+ assert.deepEqual(data.state.extras.payments,payments);
+ assert.equal(stockAfter.printed,edited.totalGrams);
+ assert.equal(stockAfter.printed,before.totalGrams*1.5);
+ assert.equal(stockAfter.reserved,0);
+ assert.equal(stockAfter.physical,stockBefore.physical-before.totalGrams/2);
+ assert.equal(edited.contentsVersion,1);
+});
+test('No modifica contenido de pedidos Por entregar, Entregados, Cancelados o con diezmo entregado',()=>{
+ for(const status of ['Por entregar','Entregado','Cancelado']){
+  const {data,row}=setup();
+  applyDatabaseAction(data,'patch-order',{row,status});
+  const before=structuredClone(existing(data,row));
+  assert.throws(()=>applyDatabaseAction(data,'edit-order-contents',payload(data,row)),/hasta Impreso inclusive/);
+  assert.deepEqual(existing(data,row),before);
+ }
  const other=setup();
  other.data.state.sales.find(o=>o.row===other.row).titheDone=true;
  assert.throws(()=>applyDatabaseAction(other.data,'edit-order-contents',payload(other.data,other.row)),/diezmo/);
