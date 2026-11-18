@@ -16,6 +16,7 @@ import {quote} from './quote.js';
 import {businessInsights,priceGuidance} from './insights.js';
 import {readFrozenCosts,freezeCost,saveFrozenCost,withFrozenCosts} from './costs.js';
 import {postgresApi} from './postgres-api.js';
+import {publicCatalog} from '../public/phase3-commercial.js';
 import {readDatabase,saveInitialSnapshot,databaseIsConfigured} from './postgres-storage.js';
 import {createImportedState,projectDatabaseState} from './postgres-state.js';
 import {compareMigration,migrationSummary} from './migration-audit.js';
@@ -498,6 +499,14 @@ const server=http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
   if(pathname==='/api/health')return json(res,200,{ok:true,mode:DEMO?'demo':'real',backend:DEMO?'demo':DATA_BACKEND});
+  // Único endpoint público de datos. Solo campos previamente autorizados del catálogo.
+  // No pasar por /api/state: contiene clientes, pagos, costos y parámetros privados.
+  if(pathname==='/api/public/catalog'){
+   if(req.method!=='GET')throw error('Método no permitido.',405);
+   if(DEMO||DATA_BACKEND!=='postgres')return json(res,200,{brand:'ImpresionArt3D',phone:'',items:[],total:0});
+   const {payload}=await readDatabase();
+   return json(res,200,publicCatalog(payload));
+  }
   if(pathname==='/api/login'&&req.method==='POST'){
    verifyOrigin(req);if(DEMO){const s=newSession(res);return json(res,200,{ok:true,csrf:csrf(s),mode:'demo'})}
    if(!SECRET||!PASSWORD)throw error('La aplicación todavía no está configurada.',503);

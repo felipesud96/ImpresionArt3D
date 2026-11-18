@@ -12,6 +12,19 @@ export async function postgresApi(req,res,pathname,{json,body}){
   const {payload,revision}=await readDatabase();
   return json(res,200,{...projectDatabaseState(payload),storageRevision:revision});
  }
+ if(pathname==='/api/commercial/contacts'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('save-contact',await body(req))});
+ }
+ if(pathname==='/api/commercial/public-settings'&&req.method==='PATCH'){
+  return json(res,200,{ok:true,record:await routeAct('public-catalog-settings',await body(req))});
+ }
+ const published=pathname.match(/^\/api\/commercial\/publish\/([^/]+)$/);
+ if(published&&req.method==='PATCH'){
+  return json(res,200,{ok:true,record:await routeAct('publish-product',{...(await body(req)),code:decodeURIComponent(published[1])})});
+ }
+ if(pathname==='/api/commercial/printers'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('save-printer',await body(req))});
+ }
  if(pathname==='/api/production/observations'&&req.method==='POST'){
   return json(res,200,{ok:true,record:await routeAct('record-production-observation',await body(req))});
  }

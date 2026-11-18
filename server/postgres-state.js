@@ -1,6 +1,7 @@
 // Motor de estado independiente de Google Sheets. El estado completo se persiste en PostgreSQL.
 // Mantiene los números de fila antiguos como IDs de compatibilidad con la interfaz.
 import {randomUUID} from 'node:crypto';
+import {commercialState,saveContact,setPublicCatalogSettings,setPublishedProduct,upsertPrinter} from '../public/phase3-commercial.js';
 import {recordRecipeVersions,orderRecipeSnapshots} from '../public/phase2-operations.js';
 import {recordProductionObservation,productionSummaryFor} from './phase2-records.js';
 import {updateOperations,deleteOperation,validOperations} from '../public/cfo-analytics.js';
@@ -163,6 +164,7 @@ export function projectDatabaseState(data){
  state.packaging.enabled=true;
  state.catalogCategories||=[...DEFAULT_CATEGORIES];
  state.quoteDrafts=Array.isArray(data.quoteDrafts)?structuredClone(data.quoteDrafts):[];
+ state.commercial=structuredClone(commercialState(data));
  state.cfoOperations=structuredClone(validOperations(data.cfoOperations));
  state.recipeVersions=Object.fromEntries(Object.entries(data.recipeVersions||{}).map(([code,records])=>
   [code,{version:records[records.length-1]?.version||0,changedAt:records[records.length-1]?.at||null}]));
@@ -560,7 +562,15 @@ export function applyDatabaseAction(data,action,input={}){
  const watchingRecipes=['create-product','patch-product','variant','group-existing-sizes','group-size-batch','create-order','edit-order-contents'].includes(action);
  if(watchingRecipes)data.recipeVersions=recordRecipeVersions(data.recipeVersions||{},state.products||[]);
  let result={ok:true};
- if(action==='record-production-observation'){
+ if(action==='save-contact'){
+  result=saveContact(data,input);
+ } else if(action==='public-catalog-settings'){
+  result=setPublicCatalogSettings(data,input);
+ } else if(action==='publish-product'){
+  result=setPublishedProduct(data,input);
+ } else if(action==='save-printer'){
+  result=upsertPrinter(data,input);
+ } else if(action==='record-production-observation'){
   // La observación no toca el estado de negocio, ni fuerza recálculos de stock.
   // Se guarda aparte y la próxima lectura calcula la comparación con el costo congelado.
   return recordProductionObservation(data,input);
