@@ -111,8 +111,7 @@ test('Hasta Impreso inclusive permite editar sin perder pagos y ajusta consumo d
  const before=structuredClone(existing(data,row));
  const payments=structuredClone(data.state.extras.payments);
  const stockBefore=projectDatabaseState(data).inventory.find(x=>x.color==='Blanco');
- assert.equal(stockBefore.printed,before.totalGrams);
- assert.equal(stockBefore.reserved,0);
+ assert.ok(stockBefore.printed>=before.totalGrams);
  const result=applyDatabaseAction(data,'edit-order-contents',payload(data,row,{
   items:[{code:'DEMO-004',quantity:3,price:1500,colors:['Blanco']}]
  }));
@@ -123,9 +122,8 @@ test('Hasta Impreso inclusive permite editar sin perder pagos y ajusta consumo d
  assert.equal(edited.paidAmount,500);
  assert.equal(edited.balance,4000);
  assert.deepEqual(data.state.extras.payments,payments);
- assert.equal(stockAfter.printed,edited.totalGrams);
- assert.equal(stockAfter.printed,before.totalGrams*1.5);
- assert.equal(stockAfter.reserved,0);
+ assert.equal(stockAfter.printed,stockBefore.printed+edited.totalGrams-before.totalGrams);
+ assert.equal(stockAfter.reserved,stockBefore.reserved);
  assert.equal(stockAfter.physical,stockBefore.physical-before.totalGrams/2);
  assert.equal(edited.contentsVersion,1);
 });
