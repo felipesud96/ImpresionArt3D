@@ -85,6 +85,47 @@ export function productionTicket(order,lockedCost=null,observations=[]){
   observations:entriesForOrder
  };
 }
+/**
+ * La bandeja operativa muestra solo pendientes, no un archivo infinito.
+ * Confirmar según ficha cierra ese trabajo, salvo que una edición posterior
+ * modifique los gramos/horas previstos. No elimina jamás las observaciones.
+ * Las sesiones manuales que coinciden con los totales y no tienen fallas
+ * también pueden cerrarse sin exigir una segunda confirmación.
+ */
+export function productionReviewStatus(ticket={}){
+ const records=Array.isArray(ticket.observations)?ticket.observations:[];
+ const expectedHours=N(ticket.estimatedHours),expectedGrams=N(ticket.estimatedGrams);
+ const sameHours=expectedHours>0&&Math.abs(N(ticket.actualHours)-expectedHours)<.011;
+ const sameGrams=expectedGrams>0&&Math.abs(N(ticket.actualGrams)-expectedGrams)<.051;
+ const noFailures=N(ticket.failedUnits)===0;
+ const plan=records.length===1&&records[0].source==='slicer-confirmed';
+ // Una confirmación antigua pierde vigencia si se modifica la ficha del pedido.
+ const planUnchanged=plan&&
+  Math.abs(N(records[0].estimatedHoursAtConfirmation)-expectedHours)<.011&&
+  Math.abs(N(records[0].estimatedGramsAtConfirmation)-expectedGrams)<.051;
+ const completed=records.length>0&&noFailures&&sameHours&&sameGrams&&
+   (!plan||planUnchanged);
+ const stalePlan=plan&&!planUnchanged;
+ return {completed,stalePlan,hasRecords:records.length>0};
+}
+export function productionReviewQueues(tickets=[]){
+ const pending=[],history=[];
+ for(const ticket of tickets){
+  if(!ticket||ticket.status==='Cancelado')continue;
+  const review=productionReviewStatus(ticket);
+  const entry={...ticket,review};
+  if(review.completed){
+   history.push(entry);
+  }else if(['Por hacer','Imprimiendo','Impreso','Por entregar'].includes(ticket.status)){
+   pending.push(entry);
+  }else if(review.hasRecords){
+   // Pedidos entregados no vuelven a una cola operativa; sus registros se guardan.
+   history.push(entry);
+  }
+ }
+ return {pending,history};
+}
+
 export function productionTickets(state={},lockedCosts={},observations=[]){
  return (state.sales||[]).filter(activeOrder).map(o=>productionTicket(o,lockedCosts[o.row],observations));
 }
