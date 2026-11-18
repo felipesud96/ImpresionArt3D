@@ -396,7 +396,7 @@ function orders(){
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
    <label>Pago${extra?`<div class="payment-indicator">${pill(o.payment)} <span>${o.paidAmount===null?'Abono sin monto':clp(o.paidAmount||0)+' recibido'}</span></div>`:orderSelect(o,'payment',['Pendiente','Abono','Pagado'])}</label></div>
    <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Cobrar ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
-   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Impreso','Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
+   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo','Impreso'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
    <label class="tithe-mini"><input type="checkbox" data-tithe="${o.row}" ${o.titheDone?'checked':''} ${o.payment!=='Pagado'?'disabled':''}> Diezmo ${clp(o.tithe||0)} entregado</label></div>
    </article>`;
  }).join(''):'<div class="card empty">No hay pedidos con esos filtros. Puedes crear uno con el botón superior.</div>'}</div>`}`;
@@ -626,8 +626,8 @@ async function openEditOrder(row){
   const latest=await api('/api/state?fresh=1');
   const order=latest.sales?.find(o=>Number(o.row)===row);
   if(!order)throw new Error('Pedido no encontrado.');
-  if(!['Por hacer','Imprimiendo'].includes(order.status))
-   throw new Error('Solo es posible cambiar productos antes de finalizar la impresión. Para una venta ya impresa, agrega un pedido nuevo.');
+  if(!['Por hacer','Imprimiendo','Impreso'].includes(order.status))
+   throw new Error('Puedes editar el contenido hasta el estado Impreso inclusive. Para pedidos Por entregar o Entregados, crea un pedido adicional.');
   if(order.titheDone)throw new Error('Este pedido tiene el diezmo marcado como entregado. Revisa la conciliación.');
   if(order.paidAmount===null)throw new Error('Concilia primero los abonos históricos de este pedido.');
   state=latest;
@@ -711,7 +711,7 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
   const order=state.sales.find(o=>Number(o.row)===Number(context.row));
   if(!order)return {title:'Pedido no encontrado',form:'<p>Vuelve a Mis pedidos.</p>'};
   return {title:'Editar pedido #'+(order.row-5)+' · '+esc(order.client),
-   hint:'Agrega o quita artículos, cambia cantidades, colores y precios. Se conservarán el número de pedido, los abonos y los empaques asignados.',
+   hint:order.status==='Impreso'?'Puedes corregir artículos, colores y cantidades de este pedido impreso. Al guardar, se recalcularán sus consumos y costos; revisa que representen lo que realmente fabricaste. Los pagos se conservan.':'Agrega o quita artículos, cambia cantidades, colores y precios. Se conservarán el número de pedido, los abonos y los empaques asignados.',
    form:renderMultiOrderForm(state,editOrderPreset(order),{field,numberField,submitFooter,today})};
  }
  if(kind==='order-multi')return {
@@ -1248,6 +1248,7 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
    const order=state.sales.find(o=>Number(o.row)===Number(f.dataset.row));
    if(!order)throw new Error('Pedido no encontrado.');
    const payload=serializeMultiOrderForm(f,state);
+   if(order.status==='Impreso'&&!confirm('Este pedido figura como Impreso. ¿Confirmas que los nuevos productos, colores y cantidades representan lo realmente fabricado? El sistema actualizará el consumo de filamento y los costos estimados; conservará los pagos registrados.'))return;
    // Cambiar la composición no implica cambiar avance, fecha ni boleta.
    Object.assign(payload,{
     expectedVersion:Number(order.contentsVersion)||0,expectedGross:Number(order.gross),
