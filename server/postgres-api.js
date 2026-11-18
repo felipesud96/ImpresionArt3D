@@ -25,6 +25,9 @@ export async function postgresApi(req,res,pathname,{json,body}){
  if(pathname==='/api/commercial/printers'&&req.method==='POST'){
   return json(res,200,{ok:true,record:await routeAct('save-printer',await body(req))});
  }
+ if(pathname==='/api/production/confirm-plan'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('confirm-production-plan',await body(req))});
+ }
  if(pathname==='/api/production/observations'&&req.method==='POST'){
   return json(res,200,{ok:true,record:await routeAct('record-production-observation',await body(req))});
  }
