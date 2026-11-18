@@ -1,3 +1,4 @@
+import {publicProductControls} from './phase3-views.js';
 // Catálogo compacto y paginado. Categorías guardadas por producto base.
 export const MAIN_CATEGORIES=['Navidad','Juguetes','Templos','Iglesia','Decoración','Otros'];
 const PAGESIZE=12;
@@ -73,6 +74,7 @@ export function productDetail(state,code,h){
  const categories=[...new Set([...MAIN_CATEGORIES,...(state.catalogCategories||[])])];
  const colors=v=>(v.colors||[]).filter(x=>x.color&&x.grams>0).map(x=>`<span class="catalog-detail-color">${esc(x.color)} · ${amount(x.grams)} g</span>`).join('');
  return `<section class="catalog-detail-view">
+   ${publicProductControls(state,p,{esc})}
    ${archived?'<div class="settings-note">Este producto está eliminado del catálogo, pero sus pedidos anteriores siguen guardados. Puedes restaurarlo.</div>':''}
    <div class="catalog-detail-hero"><div class="catalog-detail-image">${image}</div>
     <div class="catalog-detail-information">
