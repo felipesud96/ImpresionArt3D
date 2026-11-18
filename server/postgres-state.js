@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto';
 import {commercialState,saveContact,setPublicCatalogSettings,setPublishedProduct,upsertPrinter} from '../public/phase3-commercial.js';
 import {recordRecipeVersions,orderRecipeSnapshots} from '../public/phase2-operations.js';
-import {recordProductionObservation,productionSummaryFor} from './phase2-records.js';
+import {recordProductionObservation,confirmProductionAccordingToPlan,productionSummaryFor} from './phase2-records.js';
 import {updateOperations,deleteOperation,validOperations} from '../public/cfo-analytics.js';
 import {saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft} from '../public/quote-drafts.js';
 import {quote} from './quote.js';
@@ -570,6 +570,9 @@ export function applyDatabaseAction(data,action,input={}){
   result=setPublishedProduct(data,input);
  } else if(action==='save-printer'){
   result=upsertPrinter(data,input);
+ } else if(action==='confirm-production-plan'){
+  // Solo acepta valores calculados en el servidor; rechaza duplicados por pedido.
+  return confirmProductionAccordingToPlan(data,input);
  } else if(action==='record-production-observation'){
   // La observación no toca el estado de negocio, ni fuerza recálculos de stock.
   // Se guarda aparte y la próxima lectura calcula la comparación con el costo congelado.
