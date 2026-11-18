@@ -65,6 +65,7 @@ let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',searc
 const LIST_MODE_KEY='impresionart3d_view_mode_v2';
 // Escenarios locales para recomendaciones; nunca se contabilizan como movimientos.
 let replenishmentParams={leadDays:14,coverDays:30};
+const pendingSlicerConfirmations=new Map();
 let cashScenario={openingCash:0,weeklyOutflow:0,collectionRate:70};
 try{
  const saved=JSON.parse(localStorage.getItem('i3d_phase2_cash_scenario_v1')||'null');
@@ -639,13 +640,33 @@ async function reclassifyMaterial(code,kind){
  if(!confirm('¿Mover «'+item.name+'» a '+(kind==='insumo'?'Insumos':'Empaques')+'? Se mantendrán el stock y las compras.'))return;
  await mutation('/api/packaging/items/'+encodeURIComponent(code)+'/classification','PATCH',{kind});
 }
+async function confirmProductionPlan(row){
+ const ticket=(state.productionTracking||[]).find(x=>Number(x.orderRow)===row);
+ if(!ticket)return toast('No se encontró la ficha de producción. Actualiza la página.',true);
+ if((ticket.observations||[]).length)
+  return toast('Ya existen registros para este pedido. Usa «Agregar registro» para evitar duplicarlos.',true);
+ if(!(ticket.estimatedHours>0&&ticket.estimatedGrams>0))
+  return toast('Faltan datos previstos de tiempo o filamento. Usa «Registrar diferencia».',true);
+ const hours=amount(ticket.estimatedHours),grams=amount(ticket.estimatedGrams);
+ const message='¿Confirmar la fabricación completa del pedido #'+(row-5)+' según la ficha de Creality Print?\n\n'+
+  'Tiempo: '+hours+' h\nFilamento: '+grams+' g\nFallas: 0\n\n'+
+  'Se guardará que confirmaste los valores previstos; no se medirá el costo real ni se descontará stock otra vez.';
+ if(!confirm(message))return;
+ const requestKey=pendingSlicerConfirmations.get(row)||crypto.randomUUID();
+ pendingSlicerConfirmations.set(row,requestKey);
+ const result=await mutation('/api/production/confirm-plan','POST',{orderRow:row,requestKey});
+ if(result){
+  pendingSlicerConfirmations.delete(row);
+  toast('Pedido confirmado con los valores de la ficha.');
+ }
+}
 function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(data.route)){listModes[data.route]=data.mode==='table'?'table':'cards';try{localStorage.setItem(LIST_MODE_KEY,JSON.stringify(listModes))}catch{}render()}return;case 'configure-creality-link':return configureCrealityLink();case 'fleet-printer':return openModal('fleet-printer',{id:data.id||''});case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'client-detail':return openModal('client-detail',{name:data.query});case 'crm-contact':return openModal('crm-contact',{name:data.query});case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':activeQuoteDraftId='';return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'toggle-public-product':return togglePublicProduct(data.code,data.published==='true');case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
 case 'group-existing-size':return openModal('group-existing-size',{code:data.code});case 'new-product':return openModal('product');case 'edit-product':return openModal('product-edit',{row:Number(data.row)});case 'new-variant':return openModal('variant',{baseCode:data.code});case 'edit-variant':return openModal('variant-edit',{code:data.code});case 'edit-filament-tone':return openModal('filament-color',{color:data.color});case 'new-purchase':return openModal('purchase',{color:data.color||'',category:data.category||'Filamento'});case 'link-packaging':return openModal('purchase-packaging-link',{row:Number(data.row)});case 'material-tab':materialType=data.kind==='empaque'?'empaque':'insumo';return render();case 'reclassify-material':return reclassifyMaterial(data.code,data.kind);case 'new-pack-item':return openModal('packaging-item',{kind:materialType});case 'new-pack-purchase':return openModal('packaging-purchase');case 'assign-pack':return openModal('packaging-order',{row:Number(data.row)});case 'receive-packaging':return mutation('/api/packaging/purchases/'+encodeURIComponent(data.id)+'/receive','PATCH',{});case 'goto-empaques':location.hash='empaques';return;case 'new-waste':return openModal('waste');case 'cfo-operation-new':return openModal('cfo-operation');
  case 'cfo-operation-edit':return openModal('cfo-operation',{id:data.id});
- case 'production-observation':return openModal('production-observation',{row:Number(data.row)});
+ case 'production-confirm-plan':return confirmProductionPlan(Number(data.row));case 'production-observation':return openModal('production-observation',{row:Number(data.row)});
  case 'production-work-order':return openModal('production-work-order',{row:Number(data.row)});
  case 'cfo-reset-simulation':cfoScenario={};return render();
  case 'quote':activeQuoteDraftId='';return openModal('quote');case 'quote-open':return openStoredQuote(data.id);case 'quote-accept':return startOrderFromQuote(quoteDraftsList().find(q=>q.id===data.id));case 'quote-send':case 'quote-draft-status':return changeQuoteStatus(data.id,id==='quote-send'?'Enviada':data.status);case 'quote-remove':return removeStoredQuote(data.id);case 'goto-compras':location.hash='compras';return;case 'goto-configuracion':location.hash='configuracion';return;case 'payment':return openModal('payment',{row:+data.row});case 'saving-deposit':return openModal('saving',{kind:'Depósito'});case 'saving-withdraw':return openModal('saving',{kind:'Retiro'});case 'expense':return openModal('expense');case 'threshold':return openModal('threshold');case 'order-meta':return openModal('order-meta',{row:+data.row});case 'edit-order':return openEditOrder(Number(data.row));case 'order-pricing':return openModal('order-pricing',{row:+data.row});case 'extras-setup':return activateExtras();case 'export':return exportBackup();case 'logout':return logoutApp();case 'goal-settings':return openModal('goal');case 'edit-month':return openModal('month');case 'paid-quotas':return openModal('quotas',{row:+data.row});case 'retry':return load()}}
