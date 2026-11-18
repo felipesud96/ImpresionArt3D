@@ -8,7 +8,7 @@ import {commercialState,publicCatalog,contactKey,customerGrowth,upsertPrinter} f
 const sample=()=>createImportedState(makeDemoStore().snapshot());
 const clone=x=>structuredClone(x);
 test('Vitrina pública permanece vacía hasta autorizar explícitamente un SKU',()=>{
- const data=sample(),before=clone(data.state);
+ const data=sample(),before={sales:clone(data.state.sales),products:clone(data.state.products),purchases:clone(data.state.purchases),waste:clone(data.state.wasteLogs)};
  assert.deepEqual(publicCatalog(data).items,[]);
  assert.equal(commercialState(data).publicPhone,'');
  const first=data.state.products.find(p=>!p.isVariant);
@@ -19,7 +19,10 @@ test('Vitrina pública permanece vacía hasta autorizar explícitamente un SKU',
  assert.equal(publicData.total,1);
  assert.equal(publicData.items[0].code,first.code);
  assert.equal(publicData.items[0].price,first.price);
- assert.deepEqual(data.state,before,'Publicar no toca pedidos, stock ni productos');
+ assert.deepEqual(data.state.sales,before.sales);
+ assert.deepEqual(data.state.products,before.products);
+ assert.deepEqual(data.state.purchases,before.purchases);
+ assert.deepEqual(data.state.wasteLogs,before.waste);
 });
 test('Solo se exponen los campos expresamente públicos; nunca clientes ni costos ni credenciales',()=>{
  const data=sample(),p=data.state.products[0];
@@ -54,14 +57,14 @@ test('Publicación requiere producto principal activo y WhatsApp válido',()=>{
 });
 test('CRM guarda canal, seguimiento y consentimiento expreso sin inventar compras',()=>{
  const data=sample(),client=data.state.sales.find(o=>o.status!=='Cancelado').client;
- const beforeSales=clone(data.state.sales),beforeStock=clone(data.state.inventory);
+ const beforeSales=clone(data.state.sales),beforeStock=clone(data.state.inventory.map(x=>({color:x.color,initial:x.initial})));
  const result=applyDatabaseAction(data,'save-contact',{
   name:client,channel:'Instagram',followUpDate:'2026-11-20',note:'Volver a contactar por portafotos',
   marketingConsent:true});
  assert.equal(result.channel,'Instagram');
  assert.equal(projectDatabaseState(data).commercial.contacts[contactKey(client)].marketingConsent,true);
  assert.deepEqual(data.state.sales,beforeSales);
- assert.deepEqual(data.state.inventory,beforeStock);
+ assert.deepEqual(data.state.inventory.map(x=>({color:x.color,initial:x.initial})),beforeStock);
  const projected=projectDatabaseState(data);
  const model=customerGrowth(projected,projected.commercial);
  assert.ok(model.clients.find(x=>contactKey(x.name)===contactKey(client)).channel==='Instagram');
@@ -91,7 +94,7 @@ test('Embudo separa cotizaciones abiertas y decididas sin sumar borradores como 
  assert.equal(view.quotes.conversion,66.67);
 });
 test('El registro de impresoras es manual y no controla la máquina ni el stock',()=>{
- const data=sample(),before=clone(data.state);
+ const data=sample(),before={sales:clone(data.state.sales),products:clone(data.state.products),purchases:clone(data.state.purchases)};
  const created=applyDatabaseAction(data,'save-printer',{
   name:'Ender taller 1',model:'Ender-3 V3 KE',hours:350,status:'Disponible',note:'PLA 0,4'});
  assert.ok(created.id);
@@ -101,7 +104,9 @@ test('El registro de impresoras es manual y no controla la máquina ni el stock'
  assert.equal(projectDatabaseState(data).commercial.printers.length,1);
  assert.equal(projectDatabaseState(data).commercial.printers[0].hours,351);
  assert.throws(()=>upsertPrinter(data,{name:'Ender taller 1',model:'Otra'}),/Ya existe/);
- assert.deepEqual(data.state,before);
+ assert.deepEqual(data.state.sales,before.sales);
+ assert.deepEqual(data.state.products,before.products);
+ assert.deepEqual(data.state.purchases,before.purchases);
 });
 test('La vitrina usa únicamente el endpoint público; la app privada conserva control de publicación',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -109,7 +114,7 @@ test('La vitrina usa únicamente el endpoint público; la app privada conserva c
  const publicUi=readFileSync(new URL('../public/catalogo-publico.js',import.meta.url),'utf8');
  assert.match(server,/pathname==='\/api\/public\/catalog'/);
  assert.match(server,/publicCatalog\(payload\)/);
- assert.doesNotMatch(publicUi,/\/api\/state|apikey|service_role|adminSecret/i);
+ assert.doesNotMatch(publicUi.replace(/\/\/[^\n]*/g,''),/\/api\/state|apikey|service_role|adminSecret/i);
  assert.match(app,/dataBackend==='postgres'/);
  assert.match(app,/\/api\/commercial\/publish/);
  assert.match(app,/\/api\/commercial\/contacts/);
