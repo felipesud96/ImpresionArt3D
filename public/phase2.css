@@ -86,3 +86,23 @@
  .phase2-wo-line{break-inside:avoid;box-shadow:none!important}
  .phase2-work-order .phase2-notice{border:1px solid #888;background:white}
 }
+
+/* Confirmación rápida: misma tarjeta, sin un formulario adicional ni controles repetidos. */
+.phase2-ticket-buttons{gap:7px;align-items:center;max-width:390px}
+.phase2-ticket-buttons .button{font-size:12px;padding-inline:11px}
+.phase2-confirm-plan{background:#76563f!important;color:#fff!important;border-color:#76563f!important;font-weight:750}
+.phase2-confirm-plan:hover{background:#60412e!important}
+.phase2-confirmed{display:inline-flex;justify-content:center;align-items:center;min-height:42px;
+ font-size:12px;font-weight:750;color:#456c50;padding:7px 10px;border:1px solid #c6dcc6;
+ border-radius:10px;background:#f1f7f0;white-space:nowrap}
+@media(max-width:1140px){
+ .phase2-ticket{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .phase2-ticket-buttons{grid-column:1/-1;justify-content:flex-start;max-width:none}
+}
+@media(max-width:700px){
+ .phase2-ticket{grid-template-columns:minmax(0,1fr)}
+ .phase2-ticket-buttons{grid-column:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .phase2-ticket-buttons .button{min-height:46px}
+ .phase2-confirm-plan{grid-column:1/-1;grid-row:1}
+ .phase2-confirmed{grid-column:1/-1;grid-row:1}
+}

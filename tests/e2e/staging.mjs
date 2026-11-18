@@ -14,6 +14,7 @@ const start=async({mobile=false,mockPostgres=false}={})=>{
   serviceWorkers:'block' // Las respuestas ficticias no deben ocultarse detrás de la caché PWA.
  });
  const page=await context.newPage();
+ let confirmedSlicer=null;
  page.on('pageerror',err=>errors.push(err.message));
  if(mockPostgres)await page.route('**/api/state*',async route=>{
   const response=await route.fetch();
@@ -29,8 +30,9 @@ const start=async({mobile=false,mockPostgres=false}={})=>{
    selected.recipeSnapshots=[{line:0,code:selected.code,version:1,recipe:{hours:1},chosenColors:selected.colors,quantity:selected.quantity}];
    state.productionTracking=[{orderRow:selected.row,client:selected.client,product:selected.product,
     code:selected.code,status:selected.status,quantity:selected.quantity,
-    estimatedHours:2,estimatedGrams:20,estimatedCost:900,actualHours:0,actualGrams:0,
-    failedUnits:0,actualCost:null,observations:[]}];
+    estimatedHours:2,estimatedGrams:20,estimatedCost:900,
+    actualHours:confirmedSlicer?2:0,actualGrams:confirmedSlicer?20:0,
+    failedUnits:0,actualCost:null,observations:confirmedSlicer?[confirmedSlicer]:[]}];
   }
   state.packaging={enabled:true,items:[
    {code:'BAG-1',kind:'empaque',name:'Bolsa celofán 10 × 15',unitCost:14,available:50,active:true},
@@ -42,7 +44,7 @@ const start=async({mobile=false,mockPostgres=false}={})=>{
  await page.locator('#catalogBrowse').waitFor({timeout:20000});
  await page.locator('[data-action="new-product"]').click();
  await page.locator('#recordForm[data-kind="product"]').waitFor({timeout:10000});
- return {context,page};
+ return {context,page,markSlicerConfirmed:x=>{confirmedSlicer=x}};
 };
 try{
  const desktop=await start();
@@ -125,6 +127,25 @@ try{
  assert.equal(await p.locator('[data-cash-scenario="openingCash"]').inputValue(),'20000');
  await p.screenshot({path:'artifacts/phase2-mobile-cash.png',fullPage:true});
  await p.goto(origin+'/#produccion',{waitUntil:'domcontentloaded'});
+ // Fase 2.1: el usuario acepta la duración y el consumo previstos, sin escribirlos.
+ let confirmedRequest=null;
+ await p.route('**/api/production/confirm-plan',async route=>{
+  confirmedRequest=route.request().postDataJSON();
+  mobile.markSlicerConfirmed({
+   id:'slicer-e2e-1',orderRow:confirmedRequest.orderRow,source:'slicer-confirmed',
+   actualHours:2,actualGrams:20,actualCost:null,failedUnits:0,date:'2026-11-18'
+  });
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,record:{id:'slicer-e2e-1'}})});
+ });
+ p.on('dialog',dialog=>dialog.accept());
+ await p.locator('[data-action="production-confirm-plan"]').first().click();
+ await p.locator('.phase2-confirmed').waitFor({timeout:12000});
+ assert.ok(confirmedRequest.orderRow>0);
+ assert.ok(confirmedRequest.requestKey?.length>=8);
+ assert.equal(confirmedRequest.actualHours,undefined);
+ assert.equal(confirmedRequest.actualGrams,undefined);
+ assert.equal(await p.locator('[data-action="production-confirm-plan"]').count(),0);
+ await p.screenshot({path:'artifacts/production-slicer-confirmed-mobile.png',fullPage:true});
  const observation=p.locator('button[data-action="production-observation"]').first();
  await observation.waitFor({timeout:10000});
  await observation.click();

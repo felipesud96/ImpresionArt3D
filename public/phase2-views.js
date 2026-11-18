@@ -15,19 +15,29 @@ export function productionTrackingMarkup(state,{esc,clp}){
   const order=(state.sales||[]).find(x=>Number(x.row)===t.orderRow);
   const versions=[...new Set((order?.recipeSnapshots||[]).map(x=>x.version).filter(Boolean))];
   const version=versions.length?'Receta '+versions.map(x=>'v'+x).join(', '):'Receta histórica sin versión';
+  const sessions=t.observations||[];
+  const completeFromSlicer=sessions.length===1&&sessions[0].source==='slicer-confirmed';
+  const canConfirm=!sessions.length&&t.estimatedHours>0&&t.estimatedGrams>0;
+  const statusLabel=completeFromSlicer?'✓ Según ficha':sessions.length?'Con registros':'Sin confirmar';
   return '<div class="phase2-ticket">'+
    '<div class="phase2-ticket-main"><strong>Pedido #'+(t.orderRow-5)+' · '+esc(t.product||'Producto')+'</strong>'+
    '<small>'+esc(t.client||'')+' · '+esc(t.status||'')+' · '+esc(version)+'</small></div>'+
    '<div class="phase2-ticket-metrics">'+
-   '<span>Horas: <b>'+num(t.actualHours)+'</b> / '+(t.estimatedHours?num(t.estimatedHours)+' previstas':'sin referencia')+'</span>'+
-   '<span>Gramos: <b>'+num(t.actualGrams)+'</b> / '+(t.estimatedGrams?num(t.estimatedGrams)+' previstos':'sin referencia')+'</span>'+
-   '<span>Fallas: <b>'+num(t.failedUnits)+'</b></span>'+
-   '<span>Costo real: <b>'+(t.actualCost===null?'No registrado':clp(t.actualCost))+'</b></span></div>'+
-   '<div class="phase2-ticket-buttons"><button class="button small light" type="button" data-action="production-work-order" data-row="'+t.orderRow+'">Ficha técnica</button>'+ '<button class="button small primary" type="button" data-action="production-observation" data-row="'+t.orderRow+'">Registrar producción</button></div></div>';
+   '<span>Tiempo: <b>'+(sessions.length?num(t.actualHours)+' h':'Pendiente')+'</b> · '+(t.estimatedHours?num(t.estimatedHours)+' h previstos':'sin referencia')+'</span>'+
+   '<span>Filamento: <b>'+(sessions.length?num(t.actualGrams)+' g':'Pendiente')+'</b> · '+(t.estimatedGrams?num(t.estimatedGrams)+' g previstos':'sin referencia')+'</span>'+
+   '<span>Fallas: <b>'+(sessions.length?num(t.failedUnits):'Sin registrar')+'</b></span>'+
+   '<span>Estado: <b>'+statusLabel+'</b></span>'+
+   '<span>Costo real: <b>'+(t.actualCost===null?'No medido':clp(t.actualCost))+'</b></span></div>'+
+   '<div class="phase2-ticket-buttons">'+
+    '<button class="button small light" type="button" data-action="production-work-order" data-row="'+t.orderRow+'">Ficha técnica</button>'+
+    (canConfirm?'<button class="button small primary phase2-confirm-plan" type="button" data-action="production-confirm-plan" data-row="'+t.orderRow+'" aria-label="Confirmar pedido #'+(t.orderRow-5)+' según ficha">✓ Según ficha</button>':
+     completeFromSlicer?'<span class="phase2-confirmed" aria-label="Producción confirmada según ficha">✓ Confirmado</span>':'')+
+    '<button class="button small light" type="button" data-action="production-observation" data-row="'+t.orderRow+'">'+
+      (sessions.length?'Agregar registro':'Registrar diferencia')+'</button></div></div>';
  }).join('');
  return '<section class="card panel-pad phase2-panel" aria-label="Seguimiento real de producción">'+
   '<div class="section-head"><div><h2>Seguimiento de fabricación</h2>'+
-  '<p class="subtle-note">Horas, gramos y fallas por pedido. No modifica stock, cobros ni costos históricos.</p></div>'+
+  '<p class="subtle-note">Si el tiempo y los gramos coinciden con la ficha de Creality Print, pulsa «✓ Según ficha». Si son distintos, usa «Registrar diferencia». No modifica stock ni cobros.</p></div>'+
   '<span class="phase2-tag">'+active.length+' pedidos activos</span></div>'+
   (rows?'<div class="phase2-ticket-list">'+rows+'</div>':'<p class="phase2-empty">No hay pedidos activos.</p>')+
   '<p class="subtle-note">Si necesitas descontar material fallido, utiliza la sección Filamentos → Registrar pérdida. No se descuenta dos veces.</p></section>';
