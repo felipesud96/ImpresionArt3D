@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {makeDemoStore} from '../server/demo.js';
 import {createImportedState,applyDatabaseAction,projectDatabaseState} from '../server/postgres-state.js';
 import {renderMultiOrderForm} from '../public/order-lines.js';
+import {readFileSync} from 'node:fs';
 
 const setup=()=>{
  const data=createImportedState(makeDemoStore().snapshot());
@@ -161,4 +162,12 @@ test('Formulario de edición precarga fecha, productos, observaciones y recargo'
  assert.match(html,/2026-11-04/);
  assert.match(html,/Nombre: Sofía/);
  assert.match(html,/Conservaremos el número/);
+});
+
+test('El editor completo aparece en Impreso y deja precios solamente en Por entregar o Entregado',()=>{
+ const client=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(client,/\['Por hacer','Imprimiendo','Impreso'\]\.includes\(o\.status\)\?\x60<button/);
+ assert.match(client,/\['Por entregar','Entregado'\]\.includes\(o\.status\)\?\x60<button/);
+ assert.match(client,/Puedes editar el contenido hasta el estado Impreso inclusive/);
+ assert.match(client,/Este pedido figura como Impreso/);
 });
