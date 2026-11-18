@@ -68,7 +68,10 @@ try{
  const response=await fetch('/api/public/catalog',{cache:'no-store',credentials:'omit'});
  if(!response.ok)throw Error('No se pudo cargar el catálogo.');
  const result=await response.json();
- products=Array.isArray(result.items)?result.items:[];phone=/^\d{9,15}$/.test(result.phone)?result.phone:'';
+ products=Array.isArray(result.items)?result.items:[];
+ const deepCode=new URL(location.href).searchParams.get('producto');
+ if(deepCode)products=products.filter(p=>p.code===deepCode||(p.variants||[]).some(v=>v.code===deepCode));
+ phone=/^\d{9,15}$/.test(result.phone)?result.phone:'';
  const categories=[...new Set(products.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
  for(const c of categories){const option=document.createElement('option');option.value=c;option.textContent=c;$('#category').append(option)}
  $('#search').addEventListener('input',draw);$('#category').addEventListener('change',draw);
