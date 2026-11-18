@@ -50,6 +50,49 @@ export function recordProductionObservation(data,input={}){
  data.productionObservations.push(entry);
  return entry;
 }
+
+/**
+ * Confirmación rápida de TODO el pedido a partir de los valores ya congelados
+ * en su ficha. No equivale a una medición independiente de la impresora.
+ * No añade costo real ni vuelve a descontar filamento o insumos del inventario.
+ */
+export function confirmProductionAccordingToPlan(data,input={}){
+ const row=Number(input.orderRow);
+ if(!Number.isSafeInteger(row)||row<1)error('Selecciona un pedido válido.');
+ const key=String(input.requestKey||'').trim();
+ if(!/^[A-Za-z0-9_-]{8,100}$/.test(key))error('Identificador de confirmación inválido.');
+ const previous=(data.productionObservations||[]).find(x=>x.requestKey===key);
+ if(previous){
+  if(previous.orderRow!==row||previous.source!=='slicer-confirmed')
+   error('Esta confirmación corresponde a otro registro.',409);
+  return previous; // Reintento seguro después de un timeout.
+ }
+ const order=(data.state?.sales||[]).find(x=>Number(x.row)===row);
+ if(!order)error('Pedido no encontrado.',404);
+ if(order.status==='Cancelado')error('No puedes confirmar un pedido cancelado.',409);
+ if((data.productionObservations||[]).some(x=>Number(x.orderRow)===row))
+  error('Este pedido ya tiene registros de producción. Usa «Registrar producción» para evitar duplicar horas o gramos.',409);
+ const ticket=productionTicket(order,data.lockedCosts?.[row]||null,[]);
+ if(!Number.isFinite(ticket.estimatedHours)||ticket.estimatedHours<=0||
+    !Number.isFinite(ticket.estimatedGrams)||ticket.estimatedGrams<=0)
+  error('Este pedido no tiene tiempo y gramos previstos completos. Registra los valores manualmente.',409);
+ if(ticket.estimatedHours>10000||ticket.estimatedGrams>1000000)
+  error('La ficha supera los límites de tiempo o material. Revísala antes de confirmar.',409);
+ const date=new Intl.DateTimeFormat('en-CA',{
+  timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'
+ }).format(new Date());
+ const entry=recordProductionObservation(data,{
+  orderRow:row,requestKey:key,date,
+  actualHours:ticket.estimatedHours,actualGrams:ticket.estimatedGrams,
+  failedUnits:0,actualCost:null,
+  note:'Confirmado según los valores de la ficha del laminador.'
+ });
+ entry.source='slicer-confirmed';
+ entry.estimatedHoursAtConfirmation=ticket.estimatedHours;
+ entry.estimatedGramsAtConfirmation=ticket.estimatedGrams;
+ return entry;
+}
+
 export function productionSummaryFor(data){
  // Agrupar una sola vez: miles de pedidos no deben multiplicar el recorrido
  // sobre toda la bitácora por cada tarjeta del tablero.
