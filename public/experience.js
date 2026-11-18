@@ -29,6 +29,19 @@ export function actionTasks(state,today=new Date().toISOString().slice(0,10)){
   add(3,'stock','Reponer '+supply.name,Math.max(0,number(supply.available))+' unidades libres','empaques',0,'new-pack-purchase');
  for(const purchase of state.purchases||[])if(purchase.received===false)
   add(3,'compra','Compra pendiente de recibir',purchase.description||purchase.color||purchase.category,'compras',purchase.row);
+ // Automatización local: sugerir seguimientos, nunca enviar mensajes por sí sola.
+ for(const contact of Object.values(state.commercial?.contacts||{})){
+  const due=isoDay(contact?.followUpDate);
+  if(due&&due<=today&&contact.name)
+   add(3,'cliente','Revisar seguimiento · '+contact.name,'Programado '+due+' · contacto manual','clientes');
+ }
+ for(const quote of state.quoteDrafts||[]){
+  const sent=isoDay(quote.updatedAt);
+  if(quote.status!=='Enviada'||!sent)continue;
+  const days=(Date.parse(today+'T12:00:00Z')-Date.parse(sent+'T12:00:00Z'))/86400000;
+  if(days>=7)add(4,'cotizacion','Revisar cotización enviada · '+(quote.customer||quote.code||'Cliente'),
+    'Hace '+Math.floor(days)+' días sin confirmar · revisar antes de contactar','cotizaciones');
+ }
  return tasks.sort((a,b)=>a.priority-b.priority||a.label.localeCompare(b.label,'es')).slice(0,18);
 }
 export function customerOrders(state,name){
