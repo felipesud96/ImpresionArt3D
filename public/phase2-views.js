@@ -1,24 +1,23 @@
-import {suggestReplenishment,forecastCash13Weeks,isoDay} from './phase2-operations.js';
+import {suggestReplenishment,forecastCash13Weeks,isoDay,productionReviewQueues} from './phase2-operations.js';
 const N=x=>Number.isFinite(Number(x))?Number(x):0;
 const num=x=>new Intl.NumberFormat('es-CL',{maximumFractionDigits:2}).format(N(x));
 const todayChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const day=value=>{const s=isoDay(value);return s?s.slice(8)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'—'};
 const options=(values,selected)=>values.map(v=>'<option value="'+v+'" '+(Number(selected)===v?'selected':'')+'>'+v+(v<=100&&values.length===7?'%':' días')+'</option>').join('');
 
-export function productionTrackingMarkup(state,{esc,clp}){
- if(state.dataBackend!=='postgres')
-  return '<section class="card panel-pad phase2-panel"><h2>Registro de fabricación</h2><p>Disponible cuando el negocio utiliza PostgreSQL.</p></section>';
- const active=(state.productionTracking||[]).filter(x=>!['Entregado','Cancelado'].includes(x.status));
- const recentlyDelivered=(state.productionTracking||[]).filter(x=>x.status==='Entregado').slice(0,4);
- const tickets=[...active.slice(0,14),...recentlyDelivered];
- const rows=tickets.map(t=>{
-  const order=(state.sales||[]).find(x=>Number(x.row)===t.orderRow);
+export function productionTrackingMarkup(state,{esc,clp},{open=false,historyOpen=false}={}){
+ if(state.dataBackend!=='postgres')return '';
+ const {pending,history}=productionReviewQueues(state.productionTracking||[]);
+ const byRow=new Map((state.sales||[]).map(order=>[Number(order.row),order]));
+ const card=(t,isHistorical)=>{
+  const order=byRow.get(t.orderRow);
   const versions=[...new Set((order?.recipeSnapshots||[]).map(x=>x.version).filter(Boolean))];
   const version=versions.length?'Receta '+versions.map(x=>'v'+x).join(', '):'Receta histórica sin versión';
   const sessions=t.observations||[];
-  const completeFromSlicer=sessions.length===1&&sessions[0].source==='slicer-confirmed';
-  const canConfirm=!sessions.length&&t.estimatedHours>0&&t.estimatedGrams>0;
-  const statusLabel=completeFromSlicer?'✓ Según ficha':sessions.length?'Con registros':'Sin confirmar';
+  const confirmedFromSlicer=t.review.completed&&sessions.length===1&&sessions[0].source==='slicer-confirmed';
+  const canConfirm=!isHistorical&&!sessions.length&&t.estimatedHours>0&&t.estimatedGrams>0;
+  const statusLabel=t.review.completed?(confirmedFromSlicer?'✓ Según ficha':'✓ Coincide con ficha'):
+   t.review.stalePlan?'Ficha modificada · revisar':sessions.length?'Revisión pendiente':'Sin confirmar';
   return '<div class="phase2-ticket">'+
    '<div class="phase2-ticket-main"><strong>Pedido #'+(t.orderRow-5)+' · '+esc(t.product||'Producto')+'</strong>'+
    '<small>'+esc(t.client||'')+' · '+esc(t.status||'')+' · '+esc(version)+'</small></div>'+
@@ -26,21 +25,40 @@ export function productionTrackingMarkup(state,{esc,clp}){
    '<span>Tiempo: <b>'+(sessions.length?num(t.actualHours)+' h':'Pendiente')+'</b> · '+(t.estimatedHours?num(t.estimatedHours)+' h previstos':'sin referencia')+'</span>'+
    '<span>Filamento: <b>'+(sessions.length?num(t.actualGrams)+' g':'Pendiente')+'</b> · '+(t.estimatedGrams?num(t.estimatedGrams)+' g previstos':'sin referencia')+'</span>'+
    '<span>Fallas: <b>'+(sessions.length?num(t.failedUnits):'Sin registrar')+'</b></span>'+
-   '<span>Estado: <b>'+statusLabel+'</b></span>'+
+   '<span>Estado: <b>'+esc(statusLabel)+'</b></span>'+
    '<span>Costo real: <b>'+(t.actualCost===null?'No medido':clp(t.actualCost))+'</b></span></div>'+
    '<div class="phase2-ticket-buttons">'+
     '<button class="button small light" type="button" data-action="production-work-order" data-row="'+t.orderRow+'">Ficha técnica</button>'+
     (canConfirm?'<button class="button small primary phase2-confirm-plan" type="button" data-action="production-confirm-plan" data-row="'+t.orderRow+'" aria-label="Confirmar pedido #'+(t.orderRow-5)+' según ficha">✓ Según ficha</button>':
-     completeFromSlicer?'<span class="phase2-confirmed" aria-label="Producción confirmada según ficha">✓ Confirmado</span>':'')+
-    '<button class="button small light" type="button" data-action="production-observation" data-row="'+t.orderRow+'">'+
-      (sessions.length?'Agregar registro':'Registrar diferencia')+'</button></div></div>';
- }).join('');
- return '<section class="card panel-pad phase2-panel" aria-label="Seguimiento real de producción">'+
-  '<div class="section-head"><div><h2>Seguimiento de fabricación</h2>'+
-  '<p class="subtle-note">Si el tiempo y los gramos coinciden con la ficha de Creality Print, pulsa «✓ Según ficha». Si son distintos, usa «Registrar diferencia». No modifica stock ni cobros.</p></div>'+
-  '<span class="phase2-tag">'+active.length+' pedidos activos</span></div>'+
-  (rows?'<div class="phase2-ticket-list">'+rows+'</div>':'<p class="phase2-empty">No hay pedidos activos.</p>')+
-  '<p class="subtle-note">Si necesitas descontar material fallido, utiliza la sección Filamentos → Registrar pérdida. No se descuenta dos veces.</p></section>';
+      t.review.completed?'<span class="phase2-confirmed">✓ Registrado</span>':'')+
+    (!isHistorical?'<button class="button small light" type="button" data-action="production-observation" data-row="'+t.orderRow+'">'+
+      (sessions.length?'Agregar registro':'Registrar diferencia')+'</button>':
+      '<button class="button small light" type="button" data-action="production-observation" data-row="'+t.orderRow+'">Ver historial</button>')+
+    '</div></div>';
+ };
+ const pendingRows=pending.map(t=>card(t,false)).join('');
+ const historyRows=history.slice(0,30).map(t=>card(t,true)).join('');
+ return '<details class="card panel-pad phase2-panel phase2-tracking" data-production-tracking'+(open?' open':'')+
+  ' aria-label="Seguimiento de fabricación">'+
+  '<summary class="phase2-tracking-summary"><span class="phase2-tracking-heading">'+
+    '<strong>Seguimiento de fabricación</strong>'+
+    '<small>Revisar horas, gramos y fallas cuando sea necesario</small></span>'+
+    '<span class="phase2-tag" data-tracking-pending-count>'+
+      (pending.length?pending.length+' '+(pending.length===1?'pendiente':'pendientes'):'Todo al día')+
+    '</span><span class="phase2-tracking-chevron" aria-hidden="true"></span></summary>'+
+  '<div class="phase2-tracking-content">'+
+    '<p class="subtle-note">Si el tiempo y el filamento coinciden con Creality Print, pulsa «✓ Según ficha». Al confirmarlo, el pedido sale de los pendientes. Los registros se conservan en el historial.</p>'+
+    (pendingRows?'<div class="phase2-ticket-list" data-tracking-pending-list>'+pendingRows+'</div>':
+     '<p class="phase2-empty" data-tracking-empty>No hay trabajos pendientes de seguimiento.</p>')+
+    (history.length?'<details class="phase2-tracking-history" data-production-history'+(historyOpen?' open':'')+'>'+
+      '<summary>Historial de fabricación · '+history.length+' '+(history.length===1?'pedido':'pedidos')+
+      '<span aria-hidden="true" class="phase2-tracking-chevron"></span></summary>'+
+      '<p class="subtle-note">Estos registros ya no ocupan la lista de pendientes; siguen disponibles para consultar o corregir.</p>'+
+      '<div class="phase2-ticket-list">'+historyRows+'</div>'+
+      (history.length>30?'<p class="subtle-note">Mostrando los primeros 30 registros. Los demás permanecen guardados en la base de datos.</p>':'')+
+     '</details>':'')+
+    '<p class="subtle-note">Una confirmación no descuenta stock nuevamente. Para registrar material desperdiciado utiliza Filamentos → Registrar pérdida.</p>'+
+  '</div></details>';
 }
 export function productionObservationModal(state,context,{esc,clp}){
  const row=Number(context.row),order=(state.sales||[]).find(x=>Number(x.row)===row);
