@@ -408,8 +408,8 @@ function editOrderContents(data,input){
  const state=data.state,row=Number(input.row);
  const original=state.sales.find(o=>Number(o.row)===row);
  if(!original)fail('Pedido no encontrado.',404);
- if(!['Por hacer','Imprimiendo'].includes(original.status))
-  fail('Solo puedes cambiar productos y cantidades antes de terminar la impresión. Para un pedido impreso o entregado, registra un pedido adicional y agrúpalos.',409);
+ if(!['Por hacer','Imprimiendo','Impreso'].includes(original.status))
+  fail('Puedes editar el contenido hasta Impreso inclusive. Para pedidos Por entregar o Entregados, registra otro pedido y agrúpalos.',409);
  if(original.titheDone)fail('El diezmo ya figura como entregado. Revisa la conciliación antes de cambiar este pedido.',409);
  if(original.paidAmount===null||!Number.isFinite(Number(original.paidAmount)))
   fail('Concilia primero los pagos históricos del pedido.',409);
