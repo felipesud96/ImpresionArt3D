@@ -21,7 +21,7 @@ test('Los 6 módulos conservan las rutas originales y añaden Estadísticas',()=
  assert.equal(new Set(all).size,NAV.length);
  assert.equal(moduleForRoute('filamentos').id,'materiales');
  assert.equal(moduleForRoute('clientes').id,'ventas');
- assert.deepEqual(moduleTabs('finanzas').map(x=>x[0]),['finanzas','caja','estadisticas','ahorro']);
+ assert.deepEqual(moduleTabs('finanzas').map(x=>x[0]),['finanzas','calculadora','caja','estadisticas','ahorro']);
  const {primary,more}=moduleNavigationGroups();
  assert.equal(primary.length,5);assert.equal(more.length,1);
  assert.equal(mainModuleNavigation().length,6);
