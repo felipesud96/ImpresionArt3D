@@ -1,0 +1,84 @@
+/* Calculadora de costos 3D · coherente con los tokens visuales de ImpresionArt3D. */
+.costcalc-workspace{display:grid;gap:20px;min-width:0}
+.costcalc-workspace .page-head{margin-bottom:0}
+.costcalc-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(310px,.85fr);gap:18px;align-items:start}
+.costcalc-editor,.costcalc-results,.costcalc-library{min-width:0;padding:22px;display:grid;gap:17px}
+.costcalc-editor .section-head{flex-wrap:wrap;gap:10px;align-items:flex-start}
+.costcalc-editor h2,.costcalc-results h2,.costcalc-library h2{font:700 23px Georgia,serif;color:var(--i3d-ink,#4b372b);margin:0}
+.costcalc-editor .section-head p,.costcalc-library .section-head p{margin:5px 0 0}
+#costCalculatorForm{display:grid;gap:13px;min-width:0}
+#costCalculatorForm label{display:grid;gap:6px;font-size:13px;font-weight:650;color:var(--i3d-ink,#4b372b);min-width:0}
+#costCalculatorForm label>small{font-size:11px;line-height:1.5;font-weight:400;color:var(--i3d-muted,#786352)}
+#costCalculatorForm :is(input,select){border-radius:var(--i3d-radius-sm,10px);
+ border:1px solid var(--i3d-border,#e8d8c9);background:var(--i3d-surface,#fffdf9);
+ min-height:46px;width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+ padding:10px 12px;font-size:14px;color:var(--i3d-ink,#4b372b)}
+#costCalculatorForm :is(input,select):focus-visible{outline:2px solid var(--i3d-focus,#b48a65);outline-offset:1px}
+.costcalc-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;min-width:0}
+.costcalc-full{grid-column:1/-1}
+.costcalc-section-label{font:700 18px Georgia,serif;border-bottom:1px solid var(--i3d-border,#e8d8c9);
+ padding:10px 0 11px;margin-top:4px;color:var(--i3d-ink,#4b372b)}
+.costcalc-materials{display:grid;gap:10px}
+.costcalc-material-row{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,.9fr) auto;
+ gap:9px;align-items:end;border:1px solid var(--i3d-border,#e8d8c9);
+ border-radius:12px;padding:10px;background:#fffdf9;min-width:0}
+.costcalc-material-row .button{min-height:46px}
+.costcalc-reference{margin:0;line-height:1.45}
+.costcalc-check{display:flex!important;align-items:center;gap:11px;cursor:pointer;line-height:1.45}
+.costcalc-check input{width:19px!important;height:19px!important;min-height:19px!important;
+ accent-color:var(--i3d-accent,#805b43);flex:0 0 19px}
+.costcalc-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:7px}
+.costcalc-actions .button{min-height:44px;flex:1 1 190px}
+.costcalc-actions .button:disabled{opacity:.55;cursor:not-allowed}
+.costcalc-results{position:sticky;top:20px}
+.costcalc-breakdown{display:grid;gap:11px;padding:13px 0;border-bottom:1px solid var(--i3d-border,#e8d8c9)}
+.costcalc-breakdown>div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;
+ font-size:13px;color:var(--i3d-muted,#786352)}
+.costcalc-breakdown strong{white-space:nowrap;color:var(--i3d-ink,#4b372b);font-size:14px}
+.costcalc-total,.costcalc-recommend{padding:18px;border-radius:14px;display:grid;gap:6px}
+.costcalc-total{background:var(--i3d-soft,#f9f0e8);border:1px solid var(--i3d-border,#e8d8c9)}
+.costcalc-recommend{background:#66503f;color:#fff}
+.costcalc-total>span,.costcalc-recommend>span{font-size:13px;font-weight:650}
+.costcalc-total>strong,.costcalc-recommend>strong{font-size:clamp(24px,3vw,34px);line-height:1.2;overflow-wrap:anywhere}
+.costcalc-total small,.costcalc-recommend small{font-size:12px;line-height:1.45}
+.costcalc-total small{color:var(--i3d-muted,#786352)}
+.costcalc-recommend small{color:#f6e3d4}
+.costcalc-break-even{font-size:13px;line-height:1.5;color:var(--i3d-muted,#786352)}
+.costcalc-break-even strong{color:var(--i3d-ink,#4b372b)}
+.costcalc-scenarios{display:grid;gap:10px}
+.costcalc-scenarios h3{font-size:16px;margin:0}
+.costcalc-comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.costcalc-scenario{border:1px solid var(--i3d-border,#e8d8c9);background:#fffdf9;
+ padding:10px 5px;border-radius:12px;cursor:pointer;display:grid;gap:5px;text-align:center;color:#5d3f31}
+.costcalc-scenario:hover{border-color:#95745c;background:#f8eee7}
+.costcalc-scenario:focus-visible{outline:2px solid var(--i3d-focus,#b48a65)}
+.costcalc-scenario strong{font-size:14px}
+.costcalc-scenario small{font-size:11px}
+.costcalc-candidate{border-left:3px solid #91705a;background:#f8f1e9;padding:12px;border-radius:8px;display:grid;gap:5px}
+.costcalc-candidate span,.costcalc-candidate small{font-size:12px;line-height:1.45}
+.costcalc-candidate strong{font-size:16px}
+.costcalc-warning{border-radius:12px;border:1px solid #d6ad8d;padding:14px;
+ background:#fff7ef;color:#7a422b;display:grid;gap:8px;line-height:1.5;font-size:13px}
+.costcalc-count{font-size:12px;border:1px solid var(--i3d-border,#e8d8c9);
+ background:var(--i3d-soft,#f9f0e8);border-radius:99px;padding:9px 12px;white-space:nowrap}
+.costcalc-library .section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#costCalcSavedList{display:grid;gap:9px}
+.costcalc-saved-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;
+ gap:14px;border-radius:12px;border:1px solid var(--i3d-border,#e8d8c9);padding:13px 15px}
+.costcalc-saved-item>div:first-child,.costcalc-saved-cost{display:grid;gap:5px;min-width:0}
+.costcalc-saved-item strong{overflow-wrap:anywhere}
+.costcalc-saved-item small{font-size:12px;color:var(--i3d-muted,#786352)}
+.costcalc-saved-actions{display:flex;gap:6px;flex-wrap:wrap}
+.costcalc-empty{font-size:13px;padding:16px;color:var(--i3d-muted,#786352)}
+@media(max-width:1060px){.costcalc-layout{grid-template-columns:minmax(0,1fr)}.costcalc-results{position:static}}
+@media(max-width:640px){
+ .costcalc-editor,.costcalc-results,.costcalc-library{padding:15px}
+ .costcalc-fields{grid-template-columns:minmax(0,1fr)}
+ .costcalc-material-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .costcalc-material-row label:first-child{grid-column:1/-1}
+ .costcalc-material-row .button{grid-column:2}
+ .costcalc-saved-item{grid-template-columns:1fr auto}
+ .costcalc-saved-actions{grid-column:1/-1}
+ .costcalc-saved-actions .button{flex:1}
+ .costcalc-comparison{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
