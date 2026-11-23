@@ -12,6 +12,19 @@ export async function postgresApi(req,res,pathname,{json,body}){
   const {payload,revision}=await readDatabase();
   return json(res,200,{...projectDatabaseState(payload),storageRevision:revision});
  }
+ if(pathname==='/api/cost-simulations'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('save-cost-simulation',await body(req))});
+ }
+ const costSimulation=pathname.match(/^\/api\/cost-simulations\/([a-zA-Z0-9_-]{1,100})$/);
+ if(costSimulation&&req.method==='PATCH'){
+  const input=await body(req);
+  return json(res,200,{ok:true,record:await routeAct('save-cost-simulation',{
+   ...input,id:costSimulation[1]
+  })});
+ }
+ if(costSimulation&&req.method==='DELETE'){
+  return json(res,200,{ok:true,record:await routeAct('delete-cost-simulation',{id:costSimulation[1]})});
+ }
  if(pathname==='/api/commercial/contacts'&&req.method==='POST'){
   return json(res,200,{ok:true,record:await routeAct('save-contact',await body(req))});
  }
