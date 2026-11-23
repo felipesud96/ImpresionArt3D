@@ -127,7 +127,7 @@ test('Las filas editables admiten fracciones y rechazan insumos repetidos',()=>{
 test('Paso 5 incorpora el listado agregado, empaque separado, y paso 6 intacto',()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/field\('Empaque por unidad','packCode'/);
- assert.match(app,/fixedSuppliesMarkup\(p,state\.packaging\?\.items\|\|\[\]\)/);
+ assert.match(app,/fixedSuppliesMarkup\(seed,state\.packaging\?\.items\|\|\[\]\)/);
  assert.match(app,/grid\.querySelector\('#fixedMaterialEditor'\)/);
  assert.match(app,/bindFixedSupplies/);
  assert.match(app,/fixedSupplies:readFixedSupplies\(f\)/);

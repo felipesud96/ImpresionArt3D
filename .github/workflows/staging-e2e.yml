@@ -36,6 +36,8 @@ jobs:
           exit 1
       - name: Probar creación de producto, formularios y diseño móvil
         run: node tests/e2e/staging.mjs
+      - name: Probar calculadora de costos de escritorio y móvil
+        run: node tests/e2e/cost-calculator.mjs
       - name: Publicar capturas de ensayo
         if: always()
         uses: actions/upload-artifact@v4
