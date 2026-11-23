@@ -17,7 +17,7 @@ test('Punto 5 mantiene empaque separado de insumos fijos y facilita crear materi
  assert.doesNotMatch(code,/\['empaque','insumo'\]\.includes\(x\.kind\)/);
  assert.match(code,/createPackagingMaterial/);
  assert.match(code,/createFixedMaterial/);
- assert.match(code,/fixedSuppliesMarkup\(p,state\.packaging\?\.items\|\|\[\]\)/);
+ assert.match(code,/fixedSuppliesMarkup\(seed,state\.packaging\?\.items\|\|\[\]\)/);
  assert.match(code,/bindFixedSupplies/);
  assert.match(code,/fixedSupplies:readFixedSupplies\(f\)/);
  assert.match(code,/los extras opcionales van en el paso 6/);
