@@ -1,6 +1,7 @@
 // Motor de estado independiente de Google Sheets. El estado completo se persiste en PostgreSQL.
 // Mantiene los números de fila antiguos como IDs de compatibilidad con la interfaz.
 import {randomUUID} from 'node:crypto';
+import {saveCostSimulation,deleteCostSimulation,listCostSimulations} from '../public/cost-calculator.js';
 import {commercialState,saveContact,setPublicCatalogSettings,setPublishedProduct,upsertPrinter} from '../public/phase3-commercial.js';
 import {recordRecipeVersions,orderRecipeSnapshots} from '../public/phase2-operations.js';
 import {recordProductionObservation,confirmProductionAccordingToPlan,productionSummaryFor} from './phase2-records.js';
@@ -164,6 +165,7 @@ export function projectDatabaseState(data){
  state.packaging.enabled=true;
  state.catalogCategories||=[...DEFAULT_CATEGORIES];
  state.quoteDrafts=Array.isArray(data.quoteDrafts)?structuredClone(data.quoteDrafts):[];
+ state.costSimulations=structuredClone(listCostSimulations(data));
  state.commercial=structuredClone(commercialState(data));
  state.cfoOperations=structuredClone(validOperations(data.cfoOperations));
  state.recipeVersions=Object.fromEntries(Object.entries(data.recipeVersions||{}).map(([code,records])=>
@@ -562,7 +564,16 @@ export function applyDatabaseAction(data,action,input={}){
  const watchingRecipes=['create-product','patch-product','variant','group-existing-sizes','group-size-batch','create-order','edit-order-contents'].includes(action);
  if(watchingRecipes)data.recipeVersions=recordRecipeVersions(data.recipeVersions||{},state.products||[]);
  let result={ok:true};
- if(action==='save-contact'){
+ if(action==='save-cost-simulation'){
+  // Recalcular el precio guardado contra costos vigentes, sin tocar inventario.
+  const reference=projectDatabaseState(data);
+  result=saveCostSimulation(data,input.input||input,{
+   id:String(input.id||''),newId:randomUUID(),referenceState:reference
+  });
+  return result;
+ } else if(action==='delete-cost-simulation'){
+  return deleteCostSimulation(data,String(input.id||''));
+ } else if(action==='save-contact'){
   result=saveContact(data,input);
  } else if(action==='public-catalog-settings'){
   result=setPublicCatalogSettings(data,input);
