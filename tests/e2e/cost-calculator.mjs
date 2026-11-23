@@ -77,6 +77,8 @@ try{
   assert.equal(saved.input.title,'Nuevo marco 3D');
   assert.equal(saved.input.materials.length,2);
   await page.locator('[data-calc-load]').click();
+  // Hay costos manuales: el editor muestra una advertencia que se debe aceptar.
+  page.on('dialog',dialog=>dialog.accept());
   await page.locator('#costCalcCreate').click();
   const productForm=page.locator('#recordForm[data-kind="product"]');
   await productForm.waitFor({timeout:10000});
