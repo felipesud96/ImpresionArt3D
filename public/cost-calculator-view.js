@@ -64,7 +64,7 @@ export function costCalculatorPage(state={},draft=null,{esc,clp}){
    '<label class="costcalc-check"><input name="boleta" type="checkbox"'+(data.boleta?' checked':'')+'><span>Calcular precio final considerando IVA de la boleta</span></label>'+
    '<div class="costcalc-actions"><button id="costCalcSave" type="button" class="button primary">Guardar simulación</button>'+
     '<button id="costCalcCreate" type="button" class="button light">Crear producto con estos datos</button></div>'+
-   '<p class="subtle-note">Guardar una simulación no crea un producto ni genera consumos. Al crear producto se abrirá la ficha para revisarla antes de guardarla.</p>'+
+   '<p class="subtle-note">Guardar una simulación no crea un producto ni genera consumos. Al crear producto se abrirá la ficha para revisarla antes de guardarla.'+(state.dataBackend!=='postgres'?' El guardado compartido está disponible solo con PostgreSQL.':'')+'</p>'+
   '</form></div>'+
   '<aside class="card panel-pad costcalc-results" aria-label="Resumen de costos">'+
    '<h2>Resultado estimado</h2><div id="costCalcResult" aria-live="polite"></div>'+
@@ -137,7 +137,7 @@ export function bindCostCalculator(root,state,{esc,clp,onDraft,onSave,onRemove,o
      html+='<p class="subtle-note">Los costos manuales, mano de obra y provisiones son solo para esta simulación. El catálogo utiliza su propia receta e inventario.</p>';
    }
    summary.innerHTML=html;
-   root.querySelector('#costCalcSave').disabled=!result.complete||!chosen.title;
+   root.querySelector('#costCalcSave').disabled=!result.complete||!chosen.title||state.dataBackend!=='postgres';
    root.querySelector('#costCalcCreate').disabled=!result.complete||chosen.color==='__manual__'||!(state.inventory||[]).some(x=>x.color===chosen.color);
   }catch(error){
    current=null;
