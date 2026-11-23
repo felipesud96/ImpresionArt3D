@@ -76,7 +76,7 @@ function seedFromCostDraft(input,estimate){
  const chosen=(input.materials||[]).map(x=>({entry:x,record:materials.find(y=>y.code===x.code)}));
  const pack=chosen.find(x=>x.record?.kind!=='insumo'&&x.record);
  return {
-  name:input.title||'',price:estimate.recommended,hours:input.hours,
+  name:input.title||'',price:input.candidatePrice>0?input.candidatePrice:estimate.recommended,hours:input.hours,
   colors:[{color:input.color,grams:input.grams}],allowedColors:[input.color],
   defaultPackaging:pack?{code:pack.entry.code,quantityPerUnit:Number(pack.entry.quantity)}:null,
   fixedSupplies:chosen.filter(x=>x.record?.kind==='insumo').map(x=>({
@@ -104,6 +104,8 @@ function bindCostCalculatorPage(){
    if(result&&costCalculatorSavedId===id)costCalculatorSavedId='';
   },
   onCreate:(input,estimate)=>{
+   if(input.candidatePrice>0&&estimate.candidateProfit?.contribution<0&&
+      !confirm('El precio que elegiste está bajo el costo estimado. ¿Aun así quieres abrir la ficha de producto con ese precio?'))return;
    if(input.manualGramCost!==null||input.laborCost||input.otherCost||input.scrapRate){
     if(!confirm('La receta del Catálogo guardará gramos, horas, insumos, empaque y el precio elegido. Los costos manuales por gramo, mano de obra, otros costos y provisión por fallas NO se incorporan automáticamente a la receta de costos. ¿Continuar y revisar la ficha?'))return;
    }
