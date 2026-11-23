@@ -125,9 +125,9 @@ export function listCostSimulations(data={}){
  return Array.isArray(data.costSimulations)?data.costSimulations:[];
 }
 export function saveCostSimulation(data,input={},{
- id='',now=new Date().toISOString(),newId=''}={}){
+ id='',now=new Date().toISOString(),newId='',referenceState=data.state}={}){
  const normalized=normalizeCostDraft(input,{requireTitle:true});
- const state=typeof data.state==='object'?data.state:{};
+ const state=referenceState&&typeof referenceState==='object'?referenceState:{};
  const trial=calculateCostDraft(state,normalized);
  if(!trial.complete)fail('Completa los datos de costos antes de guardar: '+trial.missing.join(', ')+'.');
  const records=listCostSimulations(data);
