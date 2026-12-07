@@ -14,6 +14,7 @@ import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
 import {searchResults} from './search.js';
 import {saveAndRefresh} from './save-flow.js';
 import {quotationData,quoteSvg,quotePngBlob,downloadPreparedQuotePng,sharePreparedQuotePng,DEFAULT_QUOTE_THANKS,DEFAULT_QUOTE_PAYMENT} from './quote-image.js';
+import {saleReceiptSvg,saleReceiptPng,downloadSaleReceipt,shareSaleReceipt} from './sale-receipt.js';
 import {optionalSupplyFor} from './optional-supply.js';
 import {fixedSuppliesMarkup,bindFixedSupplies,readFixedSupplies,isLegacyFixedSupply,packagingChoices} from './fixed-material-ui.js';
 import {quoteDraftValidate,saveQuoteDraftList,setQuoteDraftStatus,removeQuoteDraft,readLocalQuotes,writeLocalQuotes} from './quote-drafts.js';
@@ -712,7 +713,7 @@ async function confirmProductionPlan(row){
   toast('Pedido confirmado con los valores de la ficha.');
  }
 }
-function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(data.route)){listModes[data.route]=data.mode==='table'?'table':'cards';try{localStorage.setItem(LIST_MODE_KEY,JSON.stringify(listModes))}catch{}render()}return;case 'configure-creality-link':return configureCrealityLink();case 'fleet-printer':return openModal('fleet-printer',{id:data.id||''});case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'client-detail':return openModal('client-detail',{name:data.query});case 'crm-contact':return openModal('crm-contact',{name:data.query});case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':activeQuoteDraftId='';return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'toggle-public-product':return togglePublicProduct(data.code,data.published==='true');case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
+function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(data.route)){listModes[data.route]=data.mode==='table'?'table':'cards';try{localStorage.setItem(LIST_MODE_KEY,JSON.stringify(listModes))}catch{}render()}return;case 'configure-creality-link':return configureCrealityLink();case 'fleet-printer':return openModal('fleet-printer',{id:data.id||''});case 'toggle-group-orders':groupingOrders=!groupingOrders;selectedOrderRows.clear();return render();case 'confirm-group-orders':return groupSelectedOrders();case 'ungroup-orders':return ungroupSelectedOrders(Number(data.id));case 'order-note':return openModal('order-note',{row:Number(data.row)});case 'sale-receipt':return openSaleReceipt(Number(data.row));case 'group-size-wizard':return openModal('group-size-wizard');case 'new-order':return openOrderWithFreshCatalog(null);case 'repeat-order':return repeatOrder(Number(data.row));case 'client-orders':return clientOrders(data.query);case 'client-detail':return openModal('client-detail',{name:data.query});case 'crm-contact':return openModal('crm-contact',{name:data.query});case 'advance-order':return mutation('/api/items/orders/'+Number(data.row),'PATCH',{status:data.status});case 'toggle-favorite':return toggleFavorite(data.code);case 'quick-product-order':return openOrderWithFreshCatalog({code:data.code});case 'quick-product-quote':activeQuoteDraftId='';return openModal('quote',{code:data.code});case 'share-product':return shareProduct(data.code);case 'toggle-public-product':return togglePublicProduct(data.code,data.published==='true');case 'catalog-detail':return openModal('catalog-detail',{code:data.code});case 'show-archived':catalogShowArchived=true;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
@@ -769,7 +770,7 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
  if(kind==='order-multi')return {
   title:'Nuevo pedido · varios productos',
   hint:'Agrega todos los artículos del cliente, sus cantidades y precios acordados. Un solo cobro y número de pedido.',
-  form:renderMultiOrderForm(state,quotePreset||{},{field,numberField,submitFooter,today})
+  form:renderMultiOrderForm(state,quotePreset||{},{field,numberField,submitFooter,today})+'<div class="full settings-note receipt-opt-in"><label class="check-line"><input type="checkbox" name="sendReceipt" value="yes" checked><span><strong>Generar comprobante al guardar</strong><br>Preparar la imagen de venta para enviársela al cliente.</span></label><small>El comprobante se puede volver a generar desde el pedido.</small></div>
  };
  if(kind==='order-pricing'){
   const order=state.sales.find(x=>x.row===Number(context.row));
@@ -1315,8 +1316,9 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
  if(k==='order-multi'){
   try{
    const payload=serializeMultiOrderForm(f,state);
+   const sendReceipt=f.elements.sendReceipt?.checked===true;
    const r=await mutation('/api/items','POST',{kind:'orders',data:payload});
-   if(r){clearOrderDraft();quotePreset=null;await finishAcceptedQuote(r.record?.row);}
+   if(r){clearOrderDraft();quotePreset=null;await finishAcceptedQuote(r.record?.row);if(sendReceipt&&r.record?.row)openModal('receipt',{row:Number(r.record.row)});}
   }catch(error){toast(error.message,true)}
   return;
  }
