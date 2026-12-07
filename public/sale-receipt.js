@@ -3,14 +3,14 @@ export const receiptMoney=value=>'$'+Math.round(Number(value)||0).toLocaleString
 const escapeXml=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&apos;");
 const crop=(value,max)=>{const s=String(value??'');return escapeXml(s.length>max?s.slice(0,max-1)+'…':s)};
 export function saleReceiptSvg(data){
- const items=(data.items||[]).slice(0,12),height=Math.max(1320,1040+items.length*76);
+ const items=(data.items||[]).slice(0,12),height=Math.max(1320,1180+items.length*76);
  const rows=items.map((item,i)=>`<g>
   ${i?'<path d="M135 '+(632+i*76)+' H945" stroke="#e6d8c9" stroke-width="2"/>':''}
   <text x="145" y="${680+i*76}" fill="#514437" font-family="Arial,sans-serif" font-size="27" font-weight="600">${crop(item.name,36)}</text>
   <text x="145" y="${712+i*76}" fill="#8a7866" font-family="Arial,sans-serif" font-size="21">${Number(item.quantity)||0} un. × ${receiptMoney(item.unitPrice)}</text>
   <text x="930" y="${692+i*76}" text-anchor="end" fill="#514437" font-family="Arial,sans-serif" font-size="27" font-weight="600">${receiptMoney(item.subtotal)}</text>
  </g>`).join('');
- const detailsTop=620+items.length*76;
+ const detailsTop=660+items.length*76;
  const paid=Number(data.paidAmount)||0,balance=Math.max(0,Number(data.total||0)-paid);
  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${height}" viewBox="0 0 1080 ${height}" role="img" aria-label="Comprobante de venta ImpresionArt3D">
  <defs><linearGradient id="paper" x2="1" y2="1"><stop stop-color="#fffaf5"/><stop offset="1" stop-color="#f5ede4"/></linearGradient><linearGradient id="accent"><stop stop-color="#e8d6c3"/><stop offset=".5" stop-color="#f3e7da"/><stop offset="1" stop-color="#e8d6c3"/></linearGradient></defs>
