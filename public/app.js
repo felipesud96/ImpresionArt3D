@@ -793,8 +793,7 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
  if(kind==='order-multi')return {
   title:'Nuevo pedido · varios productos',
   hint:'Agrega todos los artículos del cliente, sus cantidades y precios acordados. Un solo cobro y número de pedido.',
-  form:renderMultiOrderForm(state,quotePreset||{},{field,numberField,submitFooter,today})+'<div class="full settings-note receipt-opt-in"><label class="check-line"><input type="checkbox" name="sendReceipt" value="yes" checked><span><strong>Generar comprobante al guardar</strong><br>Preparar la imagen de venta para enviársela al cliente.</span></label><small>El comprobante se puede volver a generar desde el pedido.</small></div>
- };
+  form:renderMultiOrderForm(state,quotePreset||{},{field,numberField,submitFooter,today})+'<div class="full settings-note receipt-opt-in"><label class="check-line"><input type="checkbox" name="sendReceipt" value="yes" checked><span><strong>Generar comprobante al guardar</strong><br>Preparar la imagen de venta para enviársela al cliente.</span></label><small>El comprobante se puede volver a generar desde el pedido.</small></div>'};
  if(kind==='order-pricing'){
   const order=state.sales.find(x=>x.row===Number(context.row));
   if(!order)return {title:'Pedido no encontrado',form:'<p>Actualiza la pantalla.</p>'};
