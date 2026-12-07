@@ -443,7 +443,7 @@ function orders(){
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
    <label>Pago${extra?`<div class="payment-indicator">${pill(o.payment)} <span>${o.paidAmount===null?'Abono sin monto':clp(o.paidAmount||0)+' recibido'}</span></div>`:orderSelect(o,'payment',['Pendiente','Abono','Pagado'])}</label></div>
    <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Cobrar ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
-   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo','Impreso'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
+   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}<button class="button small light" data-action="sale-receipt" data-row="${o.row}">${icon('package')} Comprobante</button>${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo','Impreso'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
    <label class="tithe-mini"><input type="checkbox" data-tithe="${o.row}" ${o.titheDone?'checked':''} ${o.payment!=='Pagado'?'disabled':''}> Diezmo ${clp(o.tithe||0)} entregado</label></div>
    </article>`;
  }).join(''):'<div class="card empty">No hay pedidos con esos filtros. Puedes crear uno con el botón superior.</div>'}</div>`}`;
@@ -772,6 +772,12 @@ const productPersonalizationMarkup=product=>{
 };
 const submitFooter=(label)=>`<div class="form-foot"><button class="button" type="button" data-modal-close>Cancelar</button><button class="button primary" type="submit">${icon('check')}${label}</button></div><div class="form-error" id="modalError"></div>`;
 function contentModal(kind,context){const colors=colorsDrop();const g=state.goal;
+ if(kind==='receipt'){
+  const order=state.sales.find(o=>Number(o.row)===Number(context.row));
+  if(!order)return {title:'Pedido no encontrado',form:'<p>Actualiza la lista e intenta nuevamente.</p>'};
+  const data=saleReceiptData(order),src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(saleReceiptSvg(data));
+  return {title:'Comprobante · Pedido #'+(order.row-5),hint:'Imagen comercial lista para descargar o compartir. No es una boleta tributaria.',form:'<div class="full receipt-preview-wrap"><img id="saleReceiptPreview" src="'+src+'" alt="Comprobante de venta ImpresionArt3D" style="display:block;width:100%;max-width:560px;margin:0 auto;border-radius:18px;box-shadow:0 12px 36px #51443722"><div class="quote-buttons receipt-actions"><button type="button" class="button primary" id="downloadSaleReceipt" disabled>Preparando imagen…</button><button type="button" class="button light" id="shareSaleReceipt" disabled>Enviar al cliente</button></div><p class="subtle-note" id="saleReceiptStatus" role="status">Preparando PNG…</p></div>'};
+ }
  if(kind==='crm-contact')return crmContactModal(state,context,{esc});
  if(kind==='fleet-printer')return fleetPrinterModal(state,context,{esc});
  if(kind==='production-observation')return productionObservationModal(state,context,{esc,clp});
@@ -1146,8 +1152,9 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
    $('#recordForm').addEventListener('submit',e=>{e.preventDefault();save()});
    $('#catalogSaveCategory')?.addEventListener('click',save);
    $('#modalRoot').querySelectorAll('[data-detail-action]').forEach(btn=>btn.addEventListener('click',()=>action(btn.dataset.detailAction,btn.dataset)));
- }else $('#recordForm').addEventListener('submit',submitForm);
+ }else if(kind==='receipt')$('#recordForm').addEventListener('submit',e=>e.preventDefault());else $('#recordForm').addEventListener('submit',submitForm);
  bindFormValidation($('#recordForm'));
+ if(kind==='receipt')bindSaleReceipt($('#recordForm'),state.sales.find(o=>Number(o.row)===Number(context.row)));
  $('#recordForm').querySelector('[data-create-pack]')?.addEventListener('click',()=>{if(kind==='order')saveOrderDraft($('#recordForm'));openModal('packaging-item',{returnTo:kind==='packaging-purchase'?'packaging-purchase':'order'})});
  if(kind==='order-multi'||kind==='order-edit'){
    const preset=kind==='order-edit'?editOrderPreset(state.sales.find(o=>Number(o.row)===Number(context.row))):quotePreset||{};
