@@ -376,3 +376,13 @@ Mejoras activas:
 **Persistencia y compatibilidad:** los nuevos campos de personalización se almacenan en el documento JSONB de PostgreSQL y en la instantánea del pedido, sin cambiar el esquema SQL ni modificar costos históricos. Los datos existentes sin campos nuevos se siguen leyendo. Las rutas de Sheets permanecen disponibles. Si se usa el backend Sheets, los nuevos campos editables de producto se ocultan hasta migrar a PostgreSQL.
 
 **Revisión:** `npm test` comprueba referencias existentes, cálculos de stock y precios, navegación, fichas, tareas, búsqueda y campos personalizados. Los cambios nuevos de interfaz deben publicarse en Render solo después de superar CI.
+
+## 8. Plantillas 3D y cola de impresión
+
+La rama de trabajo del nuevo módulo añade **Producción → Plantillas 3D** para registrar plantillas estándar o personalizables, cargar archivos maestros STL/3MF en almacenamiento privado de Supabase y definir fuente, espesor, relieve, perfil de impresión y referencias XYZ de inicio y término del texto.
+
+**Esta primera fase es de administración y preparación**, no es todavía un generador geométrico ni un laminador. No modifica la malla, no genera nombres STL personalizados ni G-code y no inicia impresiones. La cola requiere aprobación manual.
+
+Requisitos: backend PostgreSQL/Supabase y variables privadas ya configuradas en Render. Los archivos se almacenan en el bucket privado `i3d-models`, con límite de 10 MB por archivo. La selección visual de los puntos sobre la malla, el motor geométrico Pacifico, el laminado y la integración autorizada de Creality Cloud se completarán después de validar los modelos maestros reales.
+
+Consulta [docs/3d-studio.md](docs/3d-studio.md) para el alcance, seguridad y fases pendientes.
