@@ -873,7 +873,7 @@ export function applyDatabaseAction(data,action,input={}){
  } else if(action==='save-3d-template'){
   data.modelStudio||={templates:[],jobs:[]};
   const name=String(input.name||'').trim().slice(0,100),filePath=String(input.filePath||'');
-  if(!name||!/^templates\\/[a-f0-9-]+\\.(3mf|stl)$/i.test(filePath))fail('La plantilla necesita nombre y archivo 3D privado válido.');
+  if(!name||!/^templates\/[a-f0-9-]+\\.(3mf|stl)$/i.test(filePath))fail('La plantilla necesita nombre y archivo 3D privado válido.');
   if(!['custom','standard'].includes(input.mode))fail('Modalidad de plantilla inválida.');
   const code=String(input.code||'').trim().slice(0,40);
   if(code&&data.modelStudio.templates.some(t=>t.code===code))fail('Ya existe una plantilla con ese código.',409);
