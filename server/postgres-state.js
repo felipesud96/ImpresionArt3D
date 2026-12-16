@@ -157,6 +157,7 @@ function calculateCurrentProductPrices(state,data){
 export function projectDatabaseState(data){
  const state=structuredClone(data.state);
  state.dataBackend='postgres';delete state.sheetUrl;
+ state.modelStudio=structuredClone(data.modelStudio||{templates:[],jobs:[]});
  state.energy={averageWatts:data.energy?.averageWatts??null,tariffs:data.energy?.tariffs||[]};
  state.features={...(state.features||{}),extraStorage:true,packaging:true,variants:true,categories:true};
  state.extras||={enabled:true,payments:[],savings:[],expenses:[],cashByMonth:{}};
@@ -184,7 +185,7 @@ export function createImportedState(source){
  const inventoryCostOpening=Object.fromEntries(state.inventory.map(inv=>[inv.color,{
   grams:N(inv.initial)+N(inv.purchases),clpPerGram:N(inv.costPerGram)
  }]));
- return {state,energy:{averageWatts:null,tariffs:[]},lockedCosts:{},inventoryCostOpening,openingSavingsAdjustment,
+ return {state,energy:{averageWatts:null,tariffs:[]},lockedCosts:{},modelStudio:{templates:[],jobs:[]},inventoryCostOpening,openingSavingsAdjustment,
   migration:{source:'Google Sheets',at:new Date().toISOString()},auditBaseline:structuredClone(source)};
 }
 function updatedGoal(state,input,data){
@@ -869,6 +870,30 @@ export function applyDatabaseAction(data,action,input={}){
   const supplies=(old.packaging||[]).filter(p=>
    state.packaging.items.find(x=>x.code===p.code)?.kind==='insumo');
   result=assignOrderPackaging(state,N(input.row),[...(input.lines||[]),...supplies]);
+ } else if(action==='save-3d-template'){
+  data.modelStudio||={templates:[],jobs:[]};
+  const name=String(input.name||'').trim().slice(0,100),filePath=String(input.filePath||'');
+  if(!name||!/^templates\\/[a-f0-9-]+\\.(3mf|stl)$/i.test(filePath))fail('La plantilla necesita nombre y archivo 3D privado válido.');
+  if(!['custom','standard'].includes(input.mode))fail('Modalidad de plantilla inválida.');
+  const code=String(input.code||'').trim().slice(0,40);
+  if(code&&data.modelStudio.templates.some(t=>t.code===code))fail('Ya existe una plantilla con ese código.',409);
+  const number=(v,label,min,max)=>{if(v===null||v===undefined||v==='')return null;const n=Number(v);if(!Number.isFinite(n)||n<min||n>max)fail('Revisa '+label+'.');return n};
+  const anchor=v=>({label:String(v?.label||'').trim().slice(0,100),x:number(v?.x,'coordenada X',-10000,10000),y:number(v?.y,'coordenada Y',-10000,10000),z:number(v?.z,'coordenada Z',-10000,10000)});
+  const entry={id:randomUUID(),name,code,mode:input.mode,fileName:String(input.fileName||'').slice(0,160),filePath,font:String(input.font||'Pacifico').slice(0,60),baseThickness:number(input.baseThickness,'espesor base',0.1,100),relief:number(input.relief,'relieve',0,10),startAnchor:anchor(input.startAnchor),endAnchor:anchor(input.endAnchor),personalization:['name,color','color','none'].includes(input.personalization)?input.personalization:'name,color',printProfile:String(input.printProfile||'Ender-3 V3 KE · PLA · 0,4 mm').slice(0,120),notes:String(input.notes||'').slice(0,500),enabled:input.enabled!==false,engineStatus:'pending-geometry-engine',createdAt:new Date().toISOString()};
+  data.modelStudio.templates.push(entry);result=entry;
+ } else if(action==='create-3d-job'){
+  data.modelStudio||={templates:[],jobs:[]};
+  const template=data.modelStudio.templates.find(t=>t.id===input.templateId);
+  if(!template)fail('Selecciona una plantilla 3D válida.',404);
+  const title=String(input.title||'').trim().slice(0,120);if(!title)fail('El trabajo necesita un nombre.');
+  const entry={id:randomUUID(),templateId:template.id,templateName:template.name,title,customer:String(input.customer||'').slice(0,120),color:String(input.color||'').slice(0,60),personalization:String(input.personalization||'').slice(0,120),status:'Pendiente de revisión',gcodePath:null,createdAt:new Date().toISOString(),engineStatus:'pending-geometry-engine'};
+  data.modelStudio.jobs.push(entry);result=entry;
+ } else if(action==='update-3d-job-status'){
+  data.modelStudio||={templates:[],jobs:[]};
+  const job=data.modelStudio.jobs.find(j=>j.id===input.id);if(!job)fail('Trabajo 3D no encontrado.',404);
+  const allowed={ 'Pendiente de revisión':['Aprobado'], 'Aprobado':['Listo para laminar'], 'Listo para laminar':['Pendiente de envío'] };
+  if(!allowed[job.status]?.includes(input.status))fail('Transición de estado no permitida.',409);
+  job.status=input.status;job.updatedAt=new Date().toISOString();result=job;
  } else if(action==='settings'){
   updatedGoal(state,input,data);
   if(input.monthIndex!==undefined){const m=state.months[N(input.monthIndex)];if(!m)fail('Mes inválido.');
