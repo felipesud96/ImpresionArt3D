@@ -57,7 +57,7 @@ function applyDemoStudioAction(store,action,input){
  const studio=store.modelStudio||(store.modelStudio={templates:[],jobs:[]});
  if(action==='save-3d-template'){
   const name=String(input.name||'').trim().slice(0,100),filePath=String(input.filePath||'');
-  if(!name||!/^templates\\/[a-f0-9-]+\\.(3mf|stl)$/i.test(filePath))throw error('La plantilla necesita nombre y archivo 3D privado válido.');
+  if(!name||!/^templates\/[a-f0-9-]+\\.(3mf|stl)$/i.test(filePath))throw error('La plantilla necesita nombre y archivo 3D privado válido.');
   if(!['custom','standard'].includes(input.mode))throw error('Modalidad inválida.');
   const code=String(input.code||'').trim().slice(0,40);if(code&&studio.templates.some(t=>t.code===code))throw error('Ya existe una plantilla con ese código.',409);
   const entry={...input,id:randomBytes(16).toString('hex'),code,engineStatus:'pending-geometry-engine',createdAt:new Date().toISOString()};studio.templates.push(entry);return entry;
@@ -448,7 +448,7 @@ async function api(req,res,pathname){
  };
  if(pathname==='/api/3d/templates'&&req.method==='POST')return json(res,200,{ok:true,record:await studioAction('save-3d-template',await body(req))});
  if(pathname==='/api/3d/jobs'&&req.method==='POST')return json(res,200,{ok:true,record:await studioAction('create-3d-job',await body(req))});
- const studioJob=pathname.match(/^\\/api\\/3d\\/jobs\\/([a-f0-9-]+)\\/status$/i);
+ const studioJob=pathname.match(/^\/api\/3d\/jobs\/([a-f0-9-]+)\/status$/i);
  if(studioJob&&req.method==='PATCH')return json(res,200,{ok:true,record:await studioAction('update-3d-job-status',{...(await body(req)),id:studioJob[1]})});
  if(!DEMO&&DATA_BACKEND==='postgres')return postgresApi(req,res,pathname,{json,body});
  if(!DEMO&&pathname==='/api/storage/migrate'&&req.method==='POST'){
