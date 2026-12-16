@@ -21,6 +21,7 @@ import {readDatabase,saveInitialSnapshot,databaseIsConfigured} from './postgres-
 import {createImportedState,projectDatabaseState} from './postgres-state.js';
 import {compareMigration,migrationSummary} from './migration-audit.js';
 import {validateProductCode} from './product-code.js';
+import {store3dModel} from './model-storage.js';
 
 const PORT=Number(process.env.PORT||10000);
 const DEMO=(process.env.DEMO_MODE||'true').toLowerCase()==='true';
@@ -52,6 +53,23 @@ function csrf(session){return sign('csrf/'+session.id)}
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
 async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>15_000_000)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
 function verifyOrigin(req){const origin=req.headers.origin;if(!origin)return;const h=req.headers['x-forwarded-host']||req.headers.host;let url;try{url=new URL(origin)}catch{throw error('Origen inválido.',403)}if(url.host!==h)throw error('Origen no autorizado.',403)}
+function applyDemoStudioAction(store,action,input){
+ const studio=store.modelStudio||(store.modelStudio={templates:[],jobs:[]});
+ if(action==='save-3d-template'){
+  const name=String(input.name||'').trim().slice(0,100),filePath=String(input.filePath||'');
+  if(!name||!/^templates\\/[a-f0-9-]+\\.(3mf|stl)$/i.test(filePath))throw error('La plantilla necesita nombre y archivo 3D privado válido.');
+  if(!['custom','standard'].includes(input.mode))throw error('Modalidad inválida.');
+  const code=String(input.code||'').trim().slice(0,40);if(code&&studio.templates.some(t=>t.code===code))throw error('Ya existe una plantilla con ese código.',409);
+  const entry={...input,id:randomBytes(16).toString('hex'),code,engineStatus:'pending-geometry-engine',createdAt:new Date().toISOString()};studio.templates.push(entry);return entry;
+ }
+ if(action==='create-3d-job'){
+  const template=studio.templates.find(t=>t.id===input.templateId);if(!template)throw error('Plantilla no encontrada.',404);
+  const entry={...input,id:randomBytes(16).toString('hex'),templateName:template.name,status:'Pendiente de revisión',gcodePath:null,engineStatus:'pending-geometry-engine',createdAt:new Date().toISOString()};studio.jobs.push(entry);return entry;
+ }
+ const job=studio.jobs.find(j=>j.id===input.id);if(!job)throw error('Trabajo no encontrado.',404);
+ const allowed={'Pendiente de revisión':['Aprobado'],'Aprobado':['Listo para laminar'],'Listo para laminar':['Pendiente de envío']};if(!allowed[job.status]?.includes(input.status))throw error('Transición no permitida.',409);
+ job.status=input.status;return job;
+}
 function getStore(session){let v=demoStores.get(session.id);if(!v){if(demoStores.size>500){const first=demoStores.keys().next().value;demoStores.delete(first)}v={expires:Date.now()+864e5,store:Object.assign(makeDemoStore(),{extraRows:[],variantRows:[],packagingRows:[],frozenCosts:[],categoryRows:[]})};demoStores.set(session.id,v)}v.expires=Date.now()+864e5;return v.store}
 function access(req,res,route){if(!DEMO&&!PASSWORD)throw error('Configura APP_PASSWORD para habilitar la aplicación.',503);if(!DEMO&&!SECRET)throw error('Configura SESSION_SECRET.',503);let obj=session(req);if(DEMO&&!obj)obj=newSession(res);if(!obj)throw error('Inicia sesión para continuar.',401);if(req.method!=='GET'&&req.method!=='HEAD'){
  verifyOrigin(req);if(!secureCompare(req.headers['x-csrf-token']||'',csrf(obj)))throw error('La sesión expiró. Recarga la página.',403);
@@ -412,6 +430,26 @@ async function addExtraAction(data,sess){
 async function api(req,res,pathname){
  const sess=access(req,res,pathname);
  if(pathname==='/api/session'&&req.method==='GET')return json(res,200,{authenticated:true,mode:DEMO?'demo':'real',csrf:csrf(sess)});
+ if(pathname==='/api/3d/studio'&&req.method==='GET'){
+  if(DEMO)return json(res,200,getStore(sess).modelStudio||{templates:[],jobs:[]});
+  if(DATA_BACKEND!=='postgres')throw error('El estudio 3D requiere PostgreSQL/Supabase para guardar plantillas y archivos.',409);
+  const {payload}=await readDatabase();return json(res,200,payload.modelStudio||{templates:[],jobs:[]});
+ }
+ if(pathname==='/api/3d/models/upload'&&req.method==='POST'){
+  if(DEMO)throw error('La demostración no conserva archivos. Conecta PostgreSQL/Supabase para subir modelos.',409);
+  if(DATA_BACKEND!=='postgres')throw error('El almacenamiento privado de modelos requiere PostgreSQL/Supabase.',409);
+  return json(res,200,await store3dModel(await body(req)));
+ }
+ const studioAction=async(action,input)=>{
+  if(DEMO)return applyDemoStudioAction(getStore(sess),action,input);
+  if(DATA_BACKEND!=='postgres')throw error('El estudio 3D requiere PostgreSQL/Supabase.',409);
+  const {changeDatabase}=await import('./postgres-storage.js');const {applyDatabaseAction}=await import('./postgres-state.js');
+  const saved=await changeDatabase(data=>applyDatabaseAction(data,action,input));return saved.result;
+ };
+ if(pathname==='/api/3d/templates'&&req.method==='POST')return json(res,200,{ok:true,record:await studioAction('save-3d-template',await body(req))});
+ if(pathname==='/api/3d/jobs'&&req.method==='POST')return json(res,200,{ok:true,record:await studioAction('create-3d-job',await body(req))});
+ const studioJob=pathname.match(/^\\/api\\/3d\\/jobs\\/([a-f0-9-]+)\\/status$/i);
+ if(studioJob&&req.method==='PATCH')return json(res,200,{ok:true,record:await studioAction('update-3d-job-status',{...(await body(req)),id:studioJob[1]})});
  if(!DEMO&&DATA_BACKEND==='postgres')return postgresApi(req,res,pathname,{json,body});
  if(!DEMO&&pathname==='/api/storage/migrate'&&req.method==='POST'){
   if(!await databaseIsConfigured())throw error('Configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Render.',503);
