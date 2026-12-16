@@ -31,7 +31,7 @@ export function bindStudioPage(root,{api,toast,refresh}){
  form?.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.currentTarget,button=f.querySelector('[type=submit]'),msg=f.querySelector('#studioTemplateMessage'),file=f.elements.modelFile.files?.[0];
   if(!file)return toast('Selecciona un archivo 3MF o STL.',true);
-  if(file.size>12*1024*1024)return toast('El archivo supera el máximo de 12 MB.',true);
+  if(file.size>10*1024*1024)return toast('El archivo supera el máximo de 10 MB.',true);
   if(!/\.(3mf|stl)$/i.test(file.name))return toast('Formato no admitido. Usa 3MF o STL.',true);
   button.disabled=true;msg.textContent='Subiendo archivo privado y guardando parámetros…';
   try{
