@@ -16,6 +16,7 @@ import {quote} from './quote.js';
 import {businessInsights,priceGuidance} from './insights.js';
 import {readFrozenCosts,freezeCost,saveFrozenCost,withFrozenCosts} from './costs.js';
 import {postgresApi} from './postgres-api.js';
+import {clientIp} from './client-ip.js';
 import {publicCatalog} from '../public/phase3-commercial.js';
 import {readDatabase,saveInitialSnapshot,databaseIsConfigured} from './postgres-storage.js';
 import {createImportedState,projectDatabaseState} from './postgres-state.js';
@@ -42,6 +43,10 @@ const demoStores=new Map();
 const attempts=new Map();
 let writeLock=Promise.resolve(),realSnapshotCache=null;
 
+function pruneAttempts(now){
+  if(attempts.size<500)return;
+  for(const [ip,list] of attempts){if(!list.some(t=>t>now-600000))attempts.delete(ip)}
+}
 function error(message,status=400){return Object.assign(new Error(message),{status});}
 function secureCompare(a,b){const aa=Buffer.from(a||''),bb=Buffer.from(b||'');return aa.length===bb.length&&timingSafeEqual(aa,bb);}
 function sign(str){return createHmac('sha256',SECRET).update(str).digest('base64url')}
@@ -51,7 +56,7 @@ function session(req){const str=cookie(req,'pive_s'),i=str.lastIndexOf('.');if(i
 function newSession(res){const obj={id:randomBytes(18).toString('hex'),exp:Date.now()+7*864e5};const data=Buffer.from(JSON.stringify(obj)).toString('base64url');issueSession(res,`${data}.${sign(data)}`);return obj}
 function csrf(session){return sign('csrf/'+session.id)}
 function json(res,status,value){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value))}
-async function body(req){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>15_000_000)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
+async function body(req,max=15_000_000){let txt='';for await(const chunk of req){txt+=chunk;if(txt.length>max)throw error('Solicitud demasiado grande.',413)}try{return JSON.parse(txt||'{}')}catch{throw error('JSON inválido.') }}
 function verifyOrigin(req){const origin=req.headers.origin;if(!origin)return;const h=req.headers['x-forwarded-host']||req.headers.host;let url;try{url=new URL(origin)}catch{throw error('Origen inválido.',403)}if(url.host!==h)throw error('Origen no autorizado.',403)}
 function applyDemoStudioAction(store,action,input){
  const studio=store.modelStudio||(store.modelStudio={templates:[],jobs:[]});
@@ -450,6 +455,17 @@ async function api(req,res,pathname){
  if(pathname==='/api/3d/jobs'&&req.method==='POST')return json(res,200,{ok:true,record:await studioAction('create-3d-job',await body(req))});
  const studioJob=pathname.match(/^\/api\/3d\/jobs\/([a-f0-9-]+)\/status$/i);
  if(studioJob&&req.method==='PATCH')return json(res,200,{ok:true,record:await studioAction('update-3d-job-status',{...(await body(req)),id:studioJob[1]})});
+ if(pathname.startsWith('/api/custom/')){
+  if(DEMO||DATA_BACKEND!=='postgres')throw error('Los pedidos personalizados requieren PostgreSQL/Supabase.',409);
+  const custom=await import('./custom-orders.js'),{changeDatabase}=await import('./postgres-storage.js');
+  if(pathname==='/api/custom/requests'&&req.method==='GET'){const {payload}=await readDatabase();return json(res,200,custom.listCustom(payload))}
+  if(pathname==='/api/custom/settings'&&req.method==='PUT'){const input=await body(req,20_000);const saved=await changeDatabase(d=>custom.saveCustomSettings(d,input));return json(res,200,{ok:true,settings:saved.result})}
+  const decision=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/decision$/i);
+  if(decision&&req.method==='POST'){const input=await body(req,20_000);const saved=await changeDatabase(d=>custom.decideCustomRequest(d,{...input,id:decision[1]}));return json(res,200,{ok:true,...saved.result})}
+  const act=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/(start|retry)$/i);
+  if(act&&req.method==='POST'){const input=await body(req,20_000);const saved=await changeDatabase(d=>(act[2]==='start'?custom.requestPrintStart:custom.retryPrint)(d,{...input,id:act[1]}));return json(res,200,{ok:true,...saved.result})}
+  throw error('Ruta no encontrada.',404);
+ }
  if(!DEMO&&DATA_BACKEND==='postgres')return postgresApi(req,res,pathname,{json,body});
  if(!DEMO&&pathname==='/api/storage/migrate'&&req.method==='POST'){
   if(!await databaseIsConfigured())throw error('Configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Render.',503);
@@ -530,8 +546,9 @@ async function api(req,res,pathname){
  }
  throw error('Página no encontrada.',404);
 }
-function mime(ext){return ({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.webmanifest':'application/manifest+json; charset=utf-8'})[ext]||'application/octet-stream'}
+function mime(ext){return ({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.webmanifest':'application/manifest+json; charset=utf-8','.ttf':'font/ttf','.txt':'text/plain; charset=utf-8'})[ext]||'application/octet-stream'}
 async function staticFile(req,res,pathname){const requested=pathname==='/'?'/index.html':pathname;const full=resolve(PUBLIC,requested.replace(/^\//,''));if(!full.startsWith(PUBLIC+'/')&&full!==PUBLIC)throw error('Ruta inválida.',403);let buf;try{buf=await readFile(full)}catch{throw error('Recurso no encontrado.',404)}res.writeHead(200,{'Content-Type':mime(extname(full)),'Cache-Control':/\.(?:html|js|css|webmanifest)$/.test(requested)||requested==='/sw.js'?'no-cache, must-revalidate':'public, max-age=3600'});res.end(req.method==='HEAD'?'':buf)}
+const publicHits=new Map();
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
  const pathname=new URL(req.url,'http://localhost').pathname;
@@ -545,10 +562,47 @@ const server=http.createServer(async(req,res)=>{
    const {payload}=await readDatabase();
    return json(res,200,publicCatalog(payload));
   }
+  // Pedidos personalizados desde el catálogo público: sin sesión, con límite por IP y validación completa en el servidor.
+  if(pathname==='/api/public/custom/quote'||pathname==='/api/public/custom/request'){
+   if(req.method!=='POST')throw error('Método no permitido.',405);
+   verifyOrigin(req);
+   if(DEMO||DATA_BACKEND!=='postgres')throw error('Los pedidos personalizados todavía no están habilitados.',503);
+   const isRequest=pathname.endsWith('/request'),ip=clientIp(req),now=Date.now(),key=(isRequest?'r:':'q:')+ip;
+   const hits=(publicHits.get(key)||[]).filter(t=>t>now-(isRequest?3600000:600000));
+   if(hits.length>=(isRequest?6:60))throw error('Demasiados intentos. Prueba más tarde.',429);
+   hits.push(now);publicHits.set(key,hits);if(publicHits.size>5000)publicHits.delete(publicHits.keys().next().value);
+   const input=await body(req,20_000);
+   const {customQuote,createCustomRequest}=await import('./custom-orders.js');
+   if(!isRequest){const {payload}=await readDatabase();return json(res,200,customQuote(payload,input))}
+   const {changeDatabase}=await import('./postgres-storage.js');
+   const saved=await changeDatabase(data=>createCustomRequest(data,input));
+   return json(res,200,{ok:true,...saved.result});
+  }
+  // Agente del taller (Raspberry/PC): solo conexiones salientes hacia aquí, autenticadas con AGENT_TOKEN.
+  if(pathname.startsWith('/api/agent/')){
+   const token=String(process.env.AGENT_TOKEN||'');
+   if(token.length<24||DEMO||DATA_BACKEND!=='postgres')throw error('El agente del taller no está habilitado.',503);
+   const given=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+   if(!secureCompare(given,token))throw error('Token del agente inválido.',401);
+   const custom=await import('./custom-orders.js'),{changeDatabase}=await import('./postgres-storage.js');
+   if(pathname==='/api/agent/commands'&&req.method==='GET'){const {payload}=await readDatabase();return json(res,200,custom.printCommands(payload))}
+   if(pathname==='/api/agent/claim'&&req.method==='POST'){
+    const saved=await changeDatabase(d=>custom.claimNextPrintJob(d));const job=saved.result?.job;
+    if(!job)return json(res,200,{job:null});
+    try{
+     const {payload}=await readDatabase(),request=payload.customOrders.requests.find(r=>r.id===job.id);
+     const {requestThreeMF}=await import('./custom-3mf.js'),built=requestThreeMF(payload,request);
+     return json(res,200,{job:{...job,fileName:`${job.reference}.3mf`,threeMfBase64:Buffer.from(built.bytes).toString('base64')}});
+    }catch(e){await changeDatabase(d=>custom.reportPrint(d,{id:job.id,state:'failed',message:e.message}));throw e}
+   }
+   const report=pathname.match(/^\/api\/agent\/jobs\/([a-f0-9-]+)\/report$/i);
+   if(report&&req.method==='POST'){const input=await body(req,20_000);const saved=await changeDatabase(d=>custom.reportPrint(d,{...input,id:report[1]}));return json(res,200,{ok:true,...saved.result})}
+   throw error('Ruta no encontrada.',404);
+  }
   if(pathname==='/api/login'&&req.method==='POST'){
    verifyOrigin(req);if(DEMO){const s=newSession(res);return json(res,200,{ok:true,csrf:csrf(s),mode:'demo'})}
    if(!SECRET||!PASSWORD)throw error('La aplicación todavía no está configurada.',503);
-   const ip=(req.socket.remoteAddress||'')+'';const now=Date.now(),a=(attempts.get(ip)||[]).filter(t=>t>now-600000);if(a.length>=8)throw error('Demasiados intentos. Prueba más tarde.',429);
+   const ip=clientIp(req);const now=Date.now(),a=(attempts.get(ip)||[]).filter(t=>t>now-600000);pruneAttempts(now);if(a.length>=8)throw error('Demasiados intentos. Prueba más tarde.',429);
    const p=await body(req);if(!secureCompare(p.username,USER)||!secureCompare(p.password,PASSWORD)){a.push(now);attempts.set(ip,a);throw error('Usuario o contraseña incorrectos.',401)}
    attempts.delete(ip);const s=newSession(res);return json(res,200,{ok:true,csrf:csrf(s),mode:'real'});
   }

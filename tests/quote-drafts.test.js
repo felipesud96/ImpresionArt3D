@@ -86,10 +86,11 @@ test('Valida entradas, evita estados fraudulentos y protege IDs',()=>{
  assert.throws(()=>saveQuoteDraftList([],{...seed,status:'Aceptada'}),/crea primero/);
  assert.throws(()=>quoteDraftValidate({...seed,id:'../../hack'}),/Identificador/);
 });
-test('La pestaña Cotizaciones está en Ventas y el frontend conserva el vínculo con pedidos',()=>{
- const nav=readFileSync(new URL('../public/navigation.js',import.meta.url),'utf8');
+test('La pestaña Cotizaciones está en Ventas y el frontend conserva el vínculo con pedidos',async()=>{
+ const {moduleForRoute,moduleTabs}=await import('../public/navigation.js');
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(nav,/\['cotizaciones','Cotizaciones'/);
+ assert.equal(moduleForRoute('cotizaciones').id,'ventas');
+ assert.ok(moduleTabs('cotizaciones').some(([route,label])=>route==='cotizaciones'&&label==='Cotizaciones'));
  for(const value of ['saveOpenQuotation','saveQuoteDraftFromValues','finishAcceptedQuote','quoteDraftsMarkup','quoteDraftStatus','Guardar borrador'])
   assert.ok(app.includes(value),value);
  assert.match(app,/if\(r\)\{clearOrderDraft\(\);quotePreset=null;await finishAcceptedQuote/);

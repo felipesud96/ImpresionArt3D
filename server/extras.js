@@ -2,12 +2,13 @@
 // No modifica las columnas existentes del Catálogo, Ventas, Compras ni Filamento.
 import {randomUUID} from 'node:crypto';
 import {sheets, writeCells} from './google.js';
+import {monthKeyOfIndex,monthKeyOf} from './months.js';
 
 export const APP_SHEET='PiVe App';
 const quoted="'PiVe App'";
 const MAX_ROWS=3000;
 const monthKey=(day)=>String(day||'').slice(0,7);
-export function monthOfIndex(i){const d=new Date(Date.UTC(2026,10+i,1));return d.toISOString().slice(0,7)}
+export const monthOfIndex=monthKeyOfIndex;
 
 function normalize(row){
   const [type,id,date,raw,amount,month]=row;
@@ -110,7 +111,7 @@ export function enhanceSnapshot(base,source){
   const months=base.months.map(m=>({...m}));
   if(base.mode==='demo'&&extras.enabled){
     // El motor de demo no tiene fórmulas Sheets: recalcular solo los movimientos agregados.
-    for(const m of months){const key=monthOfIndex(m.index);const ex=expenses.filter(x=>x.month===key).reduce((a,x)=>a+x.amount,0);
+    for(const m of months){const key=monthKeyOf(m)||monthOfIndex(m.index);const ex=expenses.filter(x=>x.month===key).reduce((a,x)=>a+x.amount,0);
       const sv=savings.filter(x=>x.month===key).reduce((a,x)=>a+x.amount,0);
       m.expenses+=ex;m.saved+=sv;m.profit-=ex;m.tithe=Math.round(Math.max(0,m.profit)*base.settings.tithePercent);
       m.afterTithe=m.profit-m.tithe;

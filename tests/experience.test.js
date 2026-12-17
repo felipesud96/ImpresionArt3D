@@ -13,17 +13,19 @@ const testState=()=>createImportedState(makeDemoStore().snapshot());
 const helpers={esc:x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),
  clp:x=>'$'+Math.round(Number(x)||0).toLocaleString('es-CL'),amount:x=>String(Number(x)||0),
  icon:x=>'['+x+']',pill:x=>'<b>'+x+'</b>'};
-test('Los 6 módulos conservan las rutas originales y añaden Estadísticas',()=>{
+test('Los 6 módulos conservan todas las rutas originales y cada una aparece una sola vez',()=>{
  assert.equal(MODULES.length,6);
- assert.deepEqual(MODULES.map(x=>x.label),['Inicio','Ventas','Producción','Materiales','Finanzas','Configuración']);
+ assert.deepEqual(MODULES.map(x=>x.label),['Inicio','Ventas','Producción','Productos y stock','Finanzas','Configuración']);
  const all=MODULES.flatMap(x=>x.tabs.map(t=>t[0]));
  assert.deepEqual(all.sort(),NAV.map(n=>n[0]).sort());
  assert.equal(new Set(all).size,NAV.length);
- assert.equal(moduleForRoute('filamentos').id,'materiales');
+ assert.equal(moduleForRoute('filamentos').id,'productos');
+ assert.equal(moduleForRoute('catalogo').id,'productos');
+ assert.equal(moduleForRoute('calculadora').id,'productos');
  assert.equal(moduleForRoute('clientes').id,'ventas');
- assert.deepEqual(moduleTabs('finanzas').map(x=>x[0]),['finanzas','calculadora','caja','estadisticas','ahorro']);
+ assert.deepEqual(moduleTabs('finanzas').map(x=>x[0]),['finanzas','caja','estadisticas','ahorro']);
  const {primary,more}=moduleNavigationGroups();
- assert.equal(primary.length,5);assert.equal(more.length,1);
+ assert.equal(primary.length,6);assert.equal(more.length,0);
  assert.equal(mainModuleNavigation().length,6);
 });
 test('Tareas accionables priorizan entregas, reservas de stock y cuentas por cobrar',()=>{

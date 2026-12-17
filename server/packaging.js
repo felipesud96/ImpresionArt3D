@@ -1,6 +1,7 @@
 // Inventario independiente de empaques. Cada unidad comprada se reconoce como
 // inventario; el costo de venta se estima cuando se asigna a un pedido.
 import {sheets} from './google.js';
+import {monthKeyOf} from './months.js';
 import {randomUUID} from 'node:crypto';
 
 const TAB='PiVe Empaques',Q="'PiVe Empaques'",LIMIT=5000;
@@ -94,9 +95,7 @@ export function withPackaging(state,source){
   titheAfterPackaging:m.tithe,afterTitheAfterPackaging:m.afterTithe,frozenCostAdjustment:0}));
  for(const order of sales){
   const orderMonth=stamp(order.date).slice(0,7);
-  const idx=months.findIndex(m=>{
-   const d=new Date(Date.UTC(2026,10+m.index,1));return d.toISOString().slice(0,7)===orderMonth;
-  });
+  const idx=months.findIndex(m=>monthKeyOf(m)===orderMonth);
   if(idx>=0){months[idx].packagingCost+=order.packagingCost;if(order.costFrozen&&order.status!=='Cancelado')months[idx].frozenCostAdjustment+=Number(order.profitLocked||0)-Number(order.profit||0);}
  }
  for(const m of months){

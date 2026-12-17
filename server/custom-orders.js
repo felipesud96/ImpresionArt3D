@@ -1,0 +1,152 @@
+// Pedidos personalizados que llegan desde el catálogo público (producto con nombre en relieve).
+// Estado en data.customOrders = {settings, requests}. El cliente solo envía una solicitud; nada entra a
+// producción hasta que el administrador la aprueba (entonces se crea el pedido normal).
+import {randomUUID,randomInt} from 'node:crypto';
+import {currentQuote,applyDatabaseAction} from './postgres-state.js';
+import {commercialState} from '../public/phase3-commercial.js';
+import {deliveryOptions,normalizeRush,DEFAULT_RUSH} from '../public/rush-pricing.js';
+
+const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
+const todayChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const MAX_PENDING=200,MAX_PENDING_PER_PHONE=4;
+
+export function customState(data){
+  const c=data.customOrders&&typeof data.customOrders==='object'?data.customOrders:(data.customOrders={});
+  if(!Array.isArray(c.requests))c.requests=[];
+  return c;
+}
+export const customSettings=data=>normalizeRush(customState(data).settings||DEFAULT_RUSH);
+
+// Nombre que escribe el cliente: letras (con tildes), espacios y . ' -
+export function cleanCustomerName(raw){
+  const value=String(raw??'').normalize('NFC').replace(/\s+/g,' ').trim();
+  if(!value)fail('Escribe el nombre que irá en el producto.');
+  if(value.length>30)fail('El nombre puede tener hasta 30 caracteres.');
+  if(!/^[\p{L}][\p{L}\s.'-]*$/u.test(value))fail('El nombre solo puede tener letras, espacios, punto, guion y apóstrofe.');
+  return value;
+}
+const cleanPhone=raw=>{const d=String(raw??'').replace(/[^\d]/g,'');if(d.length<8||d.length>15)fail('Ingresa un teléfono válido para contactarte.');return d};
+
+function customProduct(data,code){
+  const state=data.state||{},published=new Set(commercialState(data).publicCodes);
+  const product=(state.products||[]).find(p=>p.code===String(code||'')&&p.active!==false&&!p.archivedAt);
+  if(!product)fail('Ese producto ya no está disponible.',404);
+  const base=product.isVariant?(state.products||[]).find(p=>p.code===product.baseCode&&!p.isVariant):product;
+  if(!base||!published.has(base.code))fail('Ese producto no está publicado.',404);
+  const cfg=product.nameRelief?.enabled?product.nameRelief:base.nameRelief?.enabled?base.nameRelief:null;
+  if(!cfg)fail('Este producto no admite nombre personalizado.',409);
+  return {product,cfg};
+}
+function chosenColors(product,color){
+  const slots=(product.colors||[]).filter(c=>Number(c.grams)>0).map(c=>c.color);
+  const allowed=new Set((product.allowedColors||product.colors||[]).map(c=>typeof c==='string'?c:c.color));
+  if(!color)return slots;
+  if(!allowed.has(color))fail('Ese color no está disponible.');
+  return slots.map((c,i)=>i===0?color:c);
+}
+
+// Valores que ve el cliente. Nunca devuelve costos ni datos internos.
+export function customQuote(data,input){
+  const quantity=Number(input.quantity);
+  if(!Number.isInteger(quantity)||quantity<1||quantity>20)fail('La cantidad debe ser entre 1 y 20.');
+  const boleta=input.boleta==='Sí'?'Sí':'No';
+  const {product}=customProduct(data,input.code);
+  const settings=customSettings(data);
+  const q=currentQuote(data,{code:product.code,quantity,boleta,colors:chosenColors(product,input.color),hoursPerDay:settings.hoursPerDay});
+  const options=deliveryOptions({today:todayChile(),ownHours:q.work.orderHours,normalDays:q.work.estimatedDays,settings})
+    .map(o=>({...o,total:Math.round(q.gross+o.fee)}));
+  return {code:product.code,quantity,boleta,unitPrice:Math.round(q.unitPrice),subtotal:Math.round(q.gross),ivaIncluded:Math.round(q.vat),options};
+}
+
+export function createCustomRequest(data,input){
+  const c=customState(data);
+  const name=cleanCustomerName(input.name);
+  const customer=String(input.customer??'').replace(/\s+/g,' ').trim();
+  if(customer.length<2||customer.length>80)fail('Ingresa tu nombre.');
+  const phone=cleanPhone(input.phone);
+  const pending=c.requests.filter(r=>r.status==='Por aprobar');
+  if(pending.length>=MAX_PENDING)fail('Estamos recibiendo muchas solicitudes. Intenta más tarde o escríbenos por WhatsApp.',429);
+  if(pending.filter(r=>r.phone===phone).length>=MAX_PENDING_PER_PHONE)fail('Ya tienes solicitudes en revisión. Te contactaremos pronto.',429);
+  const quote=customQuote(data,input);
+  const option=quote.options.find(o=>o.id===String(input.tier||'normal'));
+  if(!option)fail('Esa opción de entrega ya no está disponible. Actualiza y elige otra.',409);
+  const {product}=customProduct(data,quote.code);
+  const request={
+    id:randomUUID(),reference:'P-'+String(randomInt(0,1e6)).padStart(6,'0'),createdAt:new Date().toISOString(),status:'Por aprobar',
+    code:product.code,productName:product.name+(product.variantLabel&&product.variantLabel!=='Principal'?' · '+product.variantLabel:''),
+    quantity:quote.quantity,color:String(input.color||''),name,customer,phone,boleta:quote.boleta,
+    tier:option.id,tierLabel:option.label,deliveryDate:option.date,fee:option.fee,unitPrice:quote.unitPrice,subtotal:quote.subtotal,
+    ivaIncluded:quote.ivaIncluded,total:option.total,orderRow:null
+  };
+  c.requests.unshift(request);
+  return {reference:request.reference,total:request.total,deliveryDate:request.deliveryDate,tierLabel:request.tierLabel,fee:request.fee,
+    subtotal:request.subtotal,ivaIncluded:request.ivaIncluded,boleta:request.boleta,name:request.name,productName:request.productName,quantity:request.quantity};
+}
+
+export function decideCustomRequest(data,input){
+  const request=customState(data).requests.find(r=>r.id===input.id);
+  if(!request)fail('Solicitud no encontrada.',404);
+  if(request.status!=='Por aprobar')fail('Esta solicitud ya fue revisada.',409);
+  if(input.decision==='reject'){
+    request.status='Rechazada';request.decidedAt=new Date().toISOString();request.reason=String(input.reason||'').slice(0,200);
+    return {id:request.id,status:request.status};
+  }
+  if(input.decision!=='approve')fail('Decisión inválida.');
+  const created=applyDatabaseAction(data,'create-order',{
+    code:request.code,quantity:request.quantity,client:request.customer,phone:request.phone,boleta:request.boleta,
+    colors:chosenColors((data.state.products||[]).find(p=>p.code===request.code)||{},request.color),
+    price:request.total/request.quantity,payment:'Pendiente',status:'Por hacer',delivery:request.deliveryDate,
+    detail:`Nombre: ${request.name} · ${request.tierLabel}${request.fee?` (+$${request.fee})`:''} · Solicitud ${request.reference}`
+  });
+  request.status='Aprobada';request.orderRow=created.row;request.decidedAt=new Date().toISOString();
+  request.print={state:'queued',message:'En cola para laminar',updatedAt:request.decidedAt};
+  return {id:request.id,status:request.status,orderRow:created.row};
+}
+
+export function saveCustomSettings(data,input){
+  const settings=normalizeRush(input);
+  customState(data).settings=settings;
+  return settings;
+}
+export const listCustom=data=>({settings:customSettings(data),requests:customState(data).requests.slice(0,200)});
+
+// ---------------------------------------------------------------- cola de impresión (agente del taller)
+// print.state: queued → slicing → ready → start-requested → printing → done   (o failed en cualquier punto)
+const PRINT_NEXT={slicing:['queued','failed'],ready:['slicing'],'start-requested':['ready'],printing:['start-requested','ready'],done:['printing'],failed:['queued','slicing','ready','start-requested','printing']};
+const touch=(r,state,message)=>{r.print={...(r.print||{}),state,message:String(message||'').slice(0,200),updatedAt:new Date().toISOString()}};
+
+// El agente pide el siguiente trabajo aprobado que aún no se ha laminado.
+export function claimNextPrintJob(data){
+  const r=customState(data).requests.filter(x=>x.status==='Aprobada'&&x.print?.state==='queued').sort((a,b)=>String(a.decidedAt).localeCompare(String(b.decidedAt)))[0];
+  if(!r)return {job:null};
+  touch(r,'slicing','Laminando en el taller');
+  return {job:{id:r.id,reference:r.reference,name:r.name,productName:r.productName,quantity:r.quantity,color:r.color,code:r.code}};
+}
+// Órdenes pendientes para el agente (iniciar impresión confirmada por el administrador).
+export function printCommands(data){
+  return {start:customState(data).requests.filter(x=>x.print?.state==='start-requested').map(x=>({id:x.id,gcode:x.print.gcode}))};
+}
+export function reportPrint(data,input){
+  const r=customState(data).requests.find(x=>x.id===input.id);if(!r)fail('Solicitud no encontrada.',404);
+  const state=String(input.state||'');
+  if(!PRINT_NEXT[state])fail('Estado de impresión inválido.');
+  if(!PRINT_NEXT[state].includes(r.print?.state))fail('Transición de impresión no permitida.',409);
+  touch(r,state,input.message);
+  if(state==='ready'){const g=String(input.gcode||'');if(!/^[\w .()\-]{1,120}\.gcode$/i.test(g))fail('Nombre de G-code inválido.');r.print.gcode=g}
+  if(state==='done'){const sale=data.state.sales.find(o=>o.row===r.orderRow);if(sale&&['Por hacer','Imprimiendo'].includes(sale.status))sale.status='Impreso'}
+  if(state==='printing'){const sale=data.state.sales.find(o=>o.row===r.orderRow);if(sale?.status==='Por hacer')sale.status='Imprimiendo'}
+  return {id:r.id,print:r.print};
+}
+// El administrador confirma que la cama está libre: recién ahí se puede iniciar.
+export function requestPrintStart(data,input){
+  const r=customState(data).requests.find(x=>x.id===input.id);if(!r)fail('Solicitud no encontrada.',404);
+  if(r.print?.state!=='ready')fail('El archivo todavía no está listo para imprimir.',409);
+  if(input.bedClear!==true)fail('Confirma que la cama está libre.');
+  if(customState(data).requests.some(x=>x.print?.state==='printing'||x.print?.state==='start-requested'))fail('Ya hay una impresión en curso.',409);
+  touch(r,'start-requested','Iniciando impresión');return {id:r.id,print:r.print};
+}
+export function retryPrint(data,input){
+  const r=customState(data).requests.find(x=>x.id===input.id);if(!r)fail('Solicitud no encontrada.',404);
+  if(r.print?.state!=='failed')fail('Solo se puede reintentar un trabajo con error.',409);
+  r.print={state:'queued',message:'Reintento solicitado',updatedAt:new Date().toISOString()};return {id:r.id,print:r.print};
+}

@@ -1,6 +1,9 @@
 // Motor de estado independiente de Google Sheets. El estado completo se persiste en PostgreSQL.
 // Mantiene los números de fila antiguos como IDs de compatibilidad con la interfaz.
 import {randomUUID} from 'node:crypto';
+import {monthKeyOf} from './months.js';
+import {installmentPlan} from '../public/installments.js';
+import {normalizeNameRelief} from '../public/name-relief-params.js';
 import {saveCostSimulation,deleteCostSimulation,listCostSimulations} from '../public/cost-calculator.js';
 import {commercialState,saveContact,setPublicCatalogSettings,setPublishedProduct,upsertPrinter} from '../public/phase3-commercial.js';
 import {recordRecipeVersions,orderRecipeSnapshots} from '../public/phase2-operations.js';
@@ -63,13 +66,34 @@ const summary=(month,state)=>{month.profitAfterPackaging=money(N(month.profit)-N
 function monthRecord(state,date){
  const key=monthKey(date);
  if(!/^\d{4}-\d{2}$/.test(key))fail('Fecha del registro inválida.');
- let m=state.months.find(x=>x.monthId===key||(x.index>=0&&new Date(Date.UTC(2026,10+x.index,1)).toISOString().slice(0,7)===key));
+ let m=state.months.find(x=>monthKeyOf(x)===key);
  if(!m){
   const [y,mo]=key.split('-').map(Number);
   m={key:new Intl.DateTimeFormat('es-CL',{month:'short',year:'numeric'}).format(new Date(Date.UTC(y,mo-1,1))),monthId:key,index:state.months.length,sales:0,vat:0,production:0,expenses:0,waste:0,profit:0,tithe:0,afterTithe:0,suggestedSavings:0,saved:0,liabilities:0,profitability:0,minUnits:0,minSales:0,packagingCost:0};
   state.months.push(m);
  }
  return m;
+}
+// Compras en cuotas: cada cuota se suma a «Cuotas y obligaciones» de su mes.
+// Solo Equipo, Herramientas y Otros pueden además contarse como gasto del estado de resultado:
+// el filamento y los insumos ya entran al costo de cada producto, y contarlos aquí los duplicaría.
+const EXPENSE_CATEGORIES=['Equipo','Herramientas','Otros'];
+function applyInstallments(state,purchase,plan,countAsExpense){
+ if(!plan.length)return;
+ const asExpense=countAsExpense&&EXPENSE_CATEGORIES.includes(purchase.category);
+ state.extras||={enabled:true,payments:[],savings:[],expenses:[],cashByMonth:{}};
+ state.extras.expenses||=[];
+ purchase.installments=plan.map(p=>({n:p.n,date:p.date,amount:p.amount,asExpense}));
+ for(const p of plan){
+  const m=monthRecord(state,p.date);
+  m.liabilities=money(N(m.liabilities)+p.amount);
+  if(asExpense){
+   state.extras.expenses.push({type:'expense',id:randomUUID(),date:p.date,month:p.month,amount:p.amount,
+    data:{note:`Cuota ${p.n}/${p.of} · ${purchase.description||purchase.supplier||purchase.category}`,purchaseRow:purchase.row,installment:p.n}});
+   m.expenses=money(N(m.expenses)+p.amount);m.profit=money(N(m.profit)-p.amount);
+  }
+  summary(m,state);
+ }
 }
 function applyFinancial(state,order,direction){
  const m=monthRecord(state,order.date);m.sales=money(N(m.sales)+direction*N(order.gross));m.vat=money(N(m.vat)+direction*N(order.iva));m.production=money(N(m.production)+direction*N(order.cost));m.profit=money(N(m.profit)+direction*N(order.profit));m.packagingCost=money(N(m.packagingCost)+direction*N(order.packagingCost));summary(m,state);
@@ -205,6 +229,14 @@ function normalizePersonalizationFields(value){
  if(new Set(out.map(v=>v.label.toLocaleLowerCase('es-CL'))).size!==out.length)fail('No repitas nombres de campos de personalización.');
  return out;
 }
+// Un producto con nombre en relieve siempre pide el nombre al cliente.
+function withNameField(fields,nameRelief){
+ if(!nameRelief)return fields;
+ const label=nameRelief.fieldLabel;
+ const rest=fields.filter(f=>f.label.toLocaleLowerCase('es-CL')!==label.toLocaleLowerCase('es-CL'));
+ if(rest.length>=4)fail('Quita un campo de personalización: el nombre en relieve ocupa uno.');
+ return [{label,type:'text',required:true,placeholder:'Ej: Juan Pablo'},...rest];
+}
 function normalizeFixedSupplies(value,resources=[],defaultPackaging=null){
  if(value===undefined||value===null)return [];
  if(!Array.isArray(value)||value.length>6)fail('Se permiten hasta seis insumos fijos por producto.');
@@ -232,6 +264,7 @@ function newProduct(state,input,{editingCode=null}={}){
  if(new Set(colors.map(x=>x.color)).size!==colors.length)fail('No repitas colores.');
  for(const c of colors){if(!inStock(state,c.color))fail('El color '+c.color+' no está registrado.');numeric(c.grams,'gramos');}
  const name=String(input.name||'').trim();if(!name)fail('Ingresa el nombre del producto.');
+ const nameRelief=normalizeNameRelief(input.nameRelief,fail);
  return {row:uniqRows(state.products),code,name,dimensions:String(input.dimensions||''),
   price:numeric(input.price,'precio'),colors,allowedColors,grams:colors.reduce((sum,c)=>sum+N(c.grams),0),
   hours:numeric(input.hours,'horas de impresión',true),
@@ -246,7 +279,8 @@ function newProduct(state,input,{editingCode=null}={}){
   }:null,
   fixedSupplies:normalizeFixedSupplies(input.fixedSupplies,state.packaging?.items||[],input.defaultPackaging),
   optionalSupply:validateOptionalSupply(input.optionalSupply,state.packaging?.items||[]),
-  personalizationFields:normalizePersonalizationFields(input.personalizationFields),
+  personalizationFields:withNameField(normalizePersonalizationFields(input.personalizationFields),nameRelief),
+  nameRelief,
   baseCode:code,variantLabel:'Principal · colores a elección',variantMode:'LIBRE',
   category:'Sin categoría',active:true,isVariant:false};
 }
@@ -670,7 +704,7 @@ export function applyDatabaseAction(data,action,input={}){
   if(target.archivedAt)fail('Restaura el producto antes de editarlo.',409);
   validateProductCode(target.code,state.products,target.code);
   const merged=newProduct({...state,products:state.products.filter(x=>x.row!==target.row)},{...target,...input,code:target.code},{editingCode:target.code});
-  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','fixedSupplies','optionalSupply','personalizationFields'])target[key]=merged[key];
+  for(const key of ['name','dimensions','price','colors','allowedColors','grams','hours','magnets','extras','imageUrl','imagePublicId','defaultPackaging','fixedSupplies','optionalSupply','personalizationFields','nameRelief'])target[key]=merged[key];
   // Las variantes de colores comparten los materiales fijos del producto
   // principal; sus formularios no permiten editarlos por separado.
   // Las variantes de tamaño se conservan independientes.
@@ -819,12 +853,17 @@ export function applyDatabaseAction(data,action,input={}){
    }
    input={...input,color};
   }
-  const purchase={...input,row,category,origin:'postgres',received:!!input.received,rolls:quantity,total,grams,pricePerGram:grams?total/grams:0,paidQuotas:0,quotaBalance:total};
+  const surcharge=input.surcharge===undefined||input.surcharge===''?0:numeric(input.surcharge,'recargo',true);
+  let plan;
+  try{plan=installmentPlan({total,surcharge,quotas:input.quotas||0,firstQuota:input.firstQuota,date:isoDate(input.date)||dateChile()})}
+  catch(e){fail(e.message)}
+  const purchase={...input,row,category,origin:'postgres',received:!!input.received,rolls:quantity,total,surcharge,quotas:plan.length,grams,pricePerGram:grams?total/grams:0,paidQuotas:0,quotaBalance:money(total+surcharge)};
   state.purchases.unshift(purchase);result={row};
+  applyInstallments(state,purchase,plan,Boolean(input.quotaExpense));
  } else if(action==='patch-purchase'){
   const x=state.purchases.find(x=>x.row===N(input.row));if(!x)fail('Compra no encontrada.',404);
   if(input.received!==undefined){x.received=Boolean(input.received);syncLinkedPurchaseReception(state,x);}
-  if(input.paidQuotas!==undefined){x.paidQuotas=numeric(input.paidQuotas,'cuotas pagadas',true);if(x.paidQuotas>N(x.quotas))fail('Cuotas pagadas excedidas.');x.quotaBalance=money(N(x.total)*(1-x.paidQuotas/(N(x.quotas)||1)));}
+  if(input.paidQuotas!==undefined){x.paidQuotas=numeric(input.paidQuotas,'cuotas pagadas',true);if(x.paidQuotas>N(x.quotas))fail('Cuotas pagadas excedidas.');x.quotaBalance=money((N(x.total)+N(x.surcharge))*(1-x.paidQuotas/(N(x.quotas)||1)));}
   result={row:x.row};
  } else if(action==='link-package-purchase'){
   result=linkPurchaseToPackaging(state,input);

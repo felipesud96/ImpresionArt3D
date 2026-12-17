@@ -100,3 +100,19 @@
 @media(prefers-reduced-motion:reduce){
  :is(.product-editor-modal,.order-editor-modal) .field :is(input,select,textarea){transition:none}
 }
+
+/* Producto personalizable: probador de nombres */
+.name-relief-editor{grid-column:1/-1;width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.name-relief-editor>.subtle-note,.name-relief-editor>.full{grid-column:1/-1}
+.name-relief-tester{display:grid;gap:10px;padding-top:6px}
+.name-relief-status{padding:10px 12px;border-radius:12px;font-size:.92rem;background:#f3efe8}
+.name-relief-status.is-ok{background:#e4f2e7;color:#1f5130}
+.name-relief-status.is-bad{background:#fbe6e2;color:#8a2a1f}
+.name-relief-preview svg{display:block;width:100%;max-width:420px;height:auto;margin:0 auto}
+
+/* Solicitudes personalizadas */
+.custom-request-list{display:grid;gap:14px}.custom-request-body{display:grid;grid-template-columns:minmax(180px,260px) 1fr;gap:18px;align-items:start;margin:12px 0}
+.custom-request-preview svg{width:100%;max-width:260px;height:auto}.custom-request-facts{display:grid;gap:8px;margin:0}.custom-request-facts dt{font-size:.75rem;color:#8d7566;font-weight:700}.custom-request-facts dd{margin:0}
+.custom-request-facts .is-ok{color:#1f5130}.custom-request-facts .is-bad{color:#8a2a1f}
+.rush-settings summary{cursor:pointer;font-weight:700}.rush-tier{border:1px solid #e6d9ca;border-radius:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;padding:10px;grid-column:1/-1}
+@media(max-width:720px){.custom-request-body{grid-template-columns:1fr}}
