@@ -12,13 +12,14 @@ export const DEFAULT_PARAMS=Object.freeze({
   busquedaY:3.0,         // cuánto puede moverse sola hacia arriba/abajo para anclar mejor
   toleranciaUnionMm:0.3, // huecos menores se funden al imprimir
   puenteAnchoMm:1.0,     // ancho de los puentes (puntos de la i, tildes, letras sueltas)
-  tamanoLetraMinMm:8.0   // solo aviso: por debajo cuesta leer el nombre
+  tamanoLetraMinMm:8.0,  // solo aviso: por debajo cuesta leer el nombre
+  salidaMaxMm2:12        // cuánto puede sobresalir una letra fuera del borde del adorno (p. ej. la cola de la última letra)
 });
 
 // Límites que acepta el servidor y el formulario (se reutilizan para validar).
 export const PARAM_LIMITS=Object.freeze({
   baseMm:[0.4,30],relieveMm:[0,10],anclaAx:[-300,300],anclaBx:[-300,300],
-  contactoMinMm2:[0,100],centroY:[-300,300],busquedaY:[0,20],toleranciaUnionMm:[0,2],puenteAnchoMm:[0.4,5],tamanoLetraMinMm:[1,100]
+  contactoMinMm2:[0,100],centroY:[-300,300],busquedaY:[0,20],toleranciaUnionMm:[0,2],puenteAnchoMm:[0.4,5],tamanoLetraMinMm:[1,100],salidaMaxMm2:[0,200]
 });
 
 export function normalizeParams(input={}){

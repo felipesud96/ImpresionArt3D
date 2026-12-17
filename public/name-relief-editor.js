@@ -21,6 +21,7 @@ export function nameReliefSectionMarkup(product){
  ${num('Altura de la parte superior de la 1.ª letra (y, mm)','anclaAy',p.anclaAy??'','Se llena sola con el clic de inicio.')}
  ${num('Búsqueda vertical (± mm)','busquedaY',p.busquedaY,'Cuánto puede subir o bajar para apoyarse mejor.')}
  ${num('Apoyo mínimo (mm²)','contactoMinMm2',p.contactoMinMm2,'Superficie mínima de contacto en cada extremo.')}
+ ${num('Salida permitida (mm²)','salidaMaxMm2',p.salidaMaxMm2,'Cuánto puede sobresalir una letra fuera del borde (por ejemplo, la cola de la última). Sube el valor si te rechaza nombres que ves bien.')}
  ${num('Ancho de puentes (mm)','puenteAnchoMm',p.puenteAnchoMm,'Unen puntos de la i, tildes y letras sueltas.')}
  <div class="name-relief-tester full">
    <label class="field"><span>Probar con un nombre</span><input type="text" data-nr-name value="Juan Pablo" maxlength="40" autocomplete="off"></label>
@@ -46,7 +47,7 @@ export function readNameRelief(form){
   return {enabled:true,silhouette:stored?.silhouette||[],template:stored?.template||{},fieldLabel:stored?.fieldLabel||'Nombre',
     params:{fuente:'Pacifico',baseMm:v('baseMm'),relieveMm:v('relieveMm'),anclaAx:v('anclaAx'),anclaBx:v('anclaBx'),
       zonaA:[v('zonaA0'),v('zonaA1')],zonaB:[v('zonaB0'),v('zonaB1')],centroY:v('centroY'),busquedaY:v('busquedaY'),...optY(form),
-      contactoMinMm2:v('contactoMinMm2'),puenteAnchoMm:v('puenteAnchoMm'),toleranciaUnionMm:DEFAULT_PARAMS.toleranciaUnionMm,tamanoLetraMinMm:DEFAULT_PARAMS.tamanoLetraMinMm}};
+      contactoMinMm2:v('contactoMinMm2'),puenteAnchoMm:v('puenteAnchoMm'),salidaMaxMm2:v('salidaMaxMm2'),toleranciaUnionMm:DEFAULT_PARAMS.toleranciaUnionMm,tamanoLetraMinMm:DEFAULT_PARAMS.tamanoLetraMinMm}};
 }
 
 const fileToDataURL=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result||''));r.onerror=()=>reject(new Error('No se pudo leer el archivo.'));r.readAsDataURL(file)});

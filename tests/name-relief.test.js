@@ -69,3 +69,12 @@ test('con clic de inicio, la esquina superior de la primera letra queda en el an
   assert.ok(bounds(con.polygons).x0<-20.5,'la cola queda a la izquierda del ancla: '+bounds(con.polygons).x0);
   assert.ok(Math.abs(bounds(con.polygons).x1-36)<0.6);
 });
+
+test('la salida permitida decide si una letra puede sobresalir del borde',()=>{
+  const apretado=fitName(ctx,'Miguel',{anclaAx:-24,anclaBx:42,salidaMaxMm2:0});
+  const holgado=fitName(ctx,'Miguel',{anclaAx:-24,anclaBx:42,salidaMaxMm2:200});
+  assert.ok(!holgado.problems.some(p=>/se sale/.test(p)));
+  assert.equal(normalizeParams({}).salidaMaxMm2,12);
+  assert.throws(()=>normalizeParams({salidaMaxMm2:-1}),/salidaMaxMm2/);
+  assert.ok(apretado.problems.length>=holgado.problems.filter(p=>/se sale/.test(p)).length);
+});

@@ -173,7 +173,7 @@ export function fitName(ctx,rawName,rawParams){
   if(best.c<P.contactoMinMm2)problems.push(`La última letra no llega al aro (${best.c.toFixed(1)} mm², mínimo ${P.contactoMinMm2}).`);
   if(em<P.tamanoLetraMinMm)problems.push(`Nombre muy largo: letras de ${em.toFixed(1)} mm (mínimo ${P.tamanoLetraMinMm}).`);
   const fuera=area(difference(g,hullOf(sil)));
-  if(fuera>0.5)problems.push(`El nombre se sale del adorno (${fuera.toFixed(1)} mm²).`);
+  if(fuera>P.salidaMaxMm2)problems.push(`El nombre se sale del adorno (${fuera.toFixed(1)} mm²; se permiten hasta ${P.salidaMaxMm2} mm²).`);
   if(stillLoose)problems.push(`${stillLoose} pieza(s) suelta(s).`);
   return {ok:problems.length===0,problems,polygons:g,bridges,params:P,name,
     emMm:em,widthMm:gb.w,heightMm:gb.h,contactoA:best.a,contactoB:best.c,desplazamientoY:best.dy,piezas:comps,puentes:bridges.length,
