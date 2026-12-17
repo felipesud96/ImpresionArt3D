@@ -1,5 +1,6 @@
 // Motor de estado independiente de Google Sheets. El estado completo se persiste en PostgreSQL.
 // Mantiene los números de fila antiguos como IDs de compatibilidad con la interfaz.
+import {recordChange} from './change-log.js';
 import {randomUUID} from 'node:crypto';
 import {monthKeyOf} from './months.js';
 import {installmentPlan} from '../public/installments.js';
@@ -188,6 +189,7 @@ export function projectDatabaseState(data){
  state.packaging||={enabled:true,items:[],purchases:[],assignments:[]};
  state.packaging.enabled=true;
  state.catalogCategories||=[...DEFAULT_CATEGORIES];
+ state.changeLog=(data.changeLog||[]).slice(0,300);
  state.quoteDrafts=Array.isArray(data.quoteDrafts)?structuredClone(data.quoteDrafts):[];
  state.costSimulations=structuredClone(listCostSimulations(data));
  state.commercial=structuredClone(commercialState(data));
@@ -592,6 +594,11 @@ function assignOrderPackaging(state,row,lines){
  return {row,lines:newLines,cost:order.packagingCost};
 }
 export function applyDatabaseAction(data,action,input={}){
+ const result=applyDatabaseActionCore(data,action,input);
+ recordChange(data,action,input,result);
+ return result;
+}
+function applyDatabaseActionCore(data,action,input={}){
  const state=data.state;
  // Las versiones iniciales de recetas importadas se denominan "primera observada":
  // no se inventa una historia anterior al sistema.

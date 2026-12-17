@@ -1,3 +1,5 @@
+import {historyMarkup,filterChanges} from './history-views.js';
+import {homeMarkup} from './home-views.js';
 import {productionPage,inventoryOverview,customersPage} from './boards.js';
 import {costCalculatorPage,bindCostCalculator} from './cost-calculator-view.js';
 import {customRequestsPanel,bindCustomRequests} from './custom-requests-admin.js';
@@ -464,12 +466,12 @@ function pill(label){let kind=({'Entregado':'green','Pagado':'green','OK':'green
 function colorsSmall(colors){return `<div class="mini-colors">${(colors||[]).map(c=>dot(c.color)).join('')}${colors?.length?`<small>${amount(colors.reduce((a,c)=>a+(+c.grams||0),0))} g</small>`:''}</div>`}
 function stockProgress(item){const max=Math.max(1000,item.physical+item.printed+item.waste);return Math.max(0,Math.min(100,(item.available/max)*100))}
 function recentOrders(limit=4){const rows=[...state.sales].sort((a,b)=>b.row-a.row).slice(0,limit);return rows.length?rows.map(o=>`<div class="order-item"><span class="order-symbol">${icon('package')}</span><div class="order-info"><strong>${esc(o.product)}</strong><small>${esc(o.client||'Cliente')} · ${shortDate(o.date)} · ${o.quantity} unid.</small></div><div class="order-end"><strong>${clp(o.gross)}</strong>${pill(o.status)}</div></div>`).join(''):`<div class="empty">${icon('shopping')}Todavía no hay pedidos.</div>`}
-function dashboard(){const months=state.months||[];const curr=months[0]||{};const pending=state.sales.filter(o=>['Por hacer','Imprimiendo','Impreso','Por entregar'].includes(o.status)).length;const warnings=state.inventory.filter(x=>x.status==='COMPRAR'||x.status==='STOCK BAJO');const available=state.inventory.reduce((a,x)=>a+Math.max(0,x.available),0);const recent=state.features?.extraStorage?Object.values(state.extras.cashByMonth||{}).reduce((a,v)=>a+v,0):state.sales.filter(o=>o.payment==='Pagado'&&o.status!=='Cancelado').reduce((a,o)=>a+o.gross,0);const goal=state.goal;const reserveSuggested=state.features?.extraStorage?Math.round(recent*goal.percent):curr.suggestedSavings;return `${pageHead('¡Bienvenido a tu taller!','Aquí está lo más importante de tu negocio.',btn('Nuevo pedido'))}<div class="quick-row dashboard-quick"><button class="button" data-action="quote">${icon('calculator')} Cotizar impresión</button><a class="button light" href="#compras">${icon('wallet')} Mis compras</a><a class="button light" href="#empaques">${icon('gift')} Empaques</a></div>${taskCenterMarkup(state,viewHelpers())}<div class="cards-four">${metric('Ventas registradas',clp(curr.sales),'Este mes de trabajo','trending-up','teal')}${metric('Ganancia del mes',clp(curr.profitAfterPackaging??curr.profit),'Incluye empaques asignados','coins','purple')}${metric('Pedidos por atender',amount(pending),'Por hacer, imprimiendo o entregar','clock','amber')}${metric('Filamento disponible',amount(available)+' g',`${warnings.length} colores requieren atención`,'package','')}</div><div class="content-split"><section class="card panel-pad"><div class="section-head"><h2>Últimos pedidos</h2><a class="section-link" href="#pedidos">Ver todos ${icon('chevron')}</a></div>${recentOrders(5)}</section><section class="card panel-pad"><div class="section-head"><h2>Stock por color</h2><a class="section-link" href="#filamentos">Inventario ${icon('chevron')}</a></div><div class="stock-grid">${state.inventory.slice(0,6).map(i=>`<div class="stock-mini">${dot(i.color)}<div><strong>${esc(i.color)}</strong><small>${amount(i.available)} g libres</small></div></div>`).join('')}</div><div class="goal-inline"><div class="mini-over">MI PRÓXIMA MÁQUINA</div><strong>${esc(goal.machine||'Define tu próxima máquina')}</strong><p>${goal.price?`Llevas ${clp(goal.actualSaved)} de ${clp(goal.price)}`:'Define tu meta en Finanzas para comenzar a ahorrar.'}</p><div class="progress thick"><span style="width:${Math.round((goal.progress||0)*100)}%"></span></div><div class="goal-meta"><span>${percentage(goal.progress||0)} completado</span><a href="#ahorro">Ver mi fondo ${icon('chevron')}</a></div></div></section></div><div class="content-split"><section class="card panel-pad"><div class="section-head"><h2>Flujo de trabajo</h2></div><div class="mini-stats"><div><label>Ventas pagadas</label><strong>${clp(recent)}</strong></div><div><label>Diezmo estimado</label><strong>${clp(curr.tithe)}</strong></div><div><label>Reservar para máquinas</label><strong>${clp(reserveSuggested)}</strong></div></div></section><section class="alert-panel">${icon('info')}<p>Los colores de <strong>Catálogo</strong> se combinan con los pedidos. Al marcar una impresión como <strong>Impreso</strong>, se descuentan los gramos del inventario.</p></section></div>`}
+function dashboard(){return `${pageHead('¡Bienvenido a tu taller!','Lo que necesitas hacer hoy: imprimir, comprar y atender atrasos.',btn('Nuevo pedido'))}<div class="quick-row dashboard-quick"><button class="button" data-action="quote">${icon('calculator')} Cotizar impresión</button><a class="button light" href="#finanzas">${icon('trending-up')} Ver finanzas</a></div>${homeMarkup(state,{esc,icon,amount,dot})}`}
 function orderSelect(o,field,choices){return `<select class="dropdown-inline" data-patch="orders" data-row="${o.row}" data-field="${field}" aria-label="Cambiar ${field} de ${esc(o.product)}">${choices.map(x=>`<option value="${esc(x)}" ${o[field]===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
 const waUrl=phone=>{let n=String(phone||'').replace(/\D/g,'');if(n.length===9&&n.startsWith('9'))n='56'+n;return n.length>=10&&n.length<=15?'https://wa.me/'+n:''};
 function orders(){
- const tabNames=['Todos','Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'];
- const query=search.toLowerCase();const list=state.sales.filter(o=>(filter==='Todos'||o.status===filter)&&[o.product,o.code,o.client,o.detail,...(o.items||[]).map(x=>x.product+' '+x.code)].join(' ').toLowerCase().includes(query)).sort((a,b)=>b.row-a.row);
+ const tabNames=['Todos','Por hacer','Imprimiendo','Impreso','Por entregar','Historial'];const closed=['Entregado','Cancelado'];
+ const query=search.toLowerCase();const list=state.sales.filter(o=>(filter==='Historial'?closed.includes(o.status):filter==='Todos'?(query||!closed.includes(o.status)):o.status===filter)&&[o.product,o.code,o.client,o.detail,...(o.items||[]).map(x=>x.product+' '+x.code)].join(' ').toLowerCase().includes(query)).sort((a,b)=>b.row-a.row);
  return `${pageHead('Mis pedidos','Todos los pedidos, avances y cobros en un solo lugar.',btn('Nuevo pedido'))}
  ${state.dataBackend==='postgres'?orderGroupingToolbar({active:groupingOrders,count:selectedOrderRows.size,icon}):''}
  <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar cliente o producto" value="${esc(search)}" aria-label="Buscar pedidos"></div><div class="tabs">${tabNames.map(t=>`<button class="${t===filter?'active':''}" data-filter="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
@@ -492,10 +494,11 @@ function orders(){
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
    <label>Pago${extra?`<div class="payment-indicator">${pill(o.payment)} <span>${o.paidAmount===null?'Abono sin monto':clp(o.paidAmount||0)+' recibido'}</span></div>`:orderSelect(o,'payment',['Pendiente','Abono','Pagado'])}</label></div>
    <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Cobrar ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
-   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}<button class="button small light" data-action="sale-receipt" data-row="${o.row}">${icon('package')} Comprobante</button>${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo','Impreso'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
+   ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}<button class="button small light" data-action="sale-receipt" data-row="${o.row}">${icon('package')} Comprobante</button>${state.dataBackend==='postgres'?`<button class="button small light" data-action="history" data-entity="order" data-ref="${o.row}">Historial</button>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo','Impreso'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
    <label class="tithe-mini"><input type="checkbox" data-tithe="${o.row}" ${o.titheDone?'checked':''} ${o.payment!=='Pagado'?'disabled':''}> Diezmo ${clp(o.tithe||0)} entregado</label></div>
    </article>`;
- }).join(''):'<div class="card empty">No hay pedidos con esos filtros. Puedes crear uno con el botón superior.</div>'}</div>`}`;
+ }).join(''):'<div class="card empty">No hay pedidos con esos filtros. Puedes crear uno con el botón superior.</div>'}</div>`}
+ ${filter==='Historial'&&state.dataBackend==='postgres'?`<section class="card panel-pad"><div class="section-head"><h2>Últimos cambios en el taller</h2></div>${historyMarkup(filterChanges(state.changeLog,{query:search}),{esc,limit:30})}</section>`:''}`;
 }
 
 
@@ -785,7 +788,7 @@ function action(id,data={}){switch(id){case 'set-view-mode':if(tableViews.has(da
 case 'show-active':catalogShowArchived=false;search='';catalogCategory='Todas';catalogPage=1;return render();
 case 'archive-product':return archiveCatalogProduct(Number(data.row));
 case 'restore-product':return restoreCatalogProduct(Number(data.row));
-case 'group-existing-size':return openModal('group-existing-size',{code:data.code});case 'new-product':return openModal('product');case 'goto-cost-calculator':location.hash='calculadora';return;case 'edit-product':return openModal('product-edit',{row:Number(data.row)});case 'new-variant':return openModal('variant',{baseCode:data.code});case 'edit-variant':return openModal('variant-edit',{code:data.code});case 'edit-filament-tone':return openModal('filament-color',{color:data.color});case 'new-purchase':return openModal('purchase',{color:data.color||'',category:data.category||'Filamento'});case 'link-packaging':return openModal('purchase-packaging-link',{row:Number(data.row)});case 'material-tab':materialType=data.kind==='empaque'?'empaque':'insumo';return render();case 'reclassify-material':return reclassifyMaterial(data.code,data.kind);case 'new-pack-item':return openModal('packaging-item',{kind:materialType});case 'new-pack-purchase':return openModal('packaging-purchase');case 'assign-pack':return openModal('packaging-order',{row:Number(data.row)});case 'receive-packaging':return mutation('/api/packaging/purchases/'+encodeURIComponent(data.id)+'/receive','PATCH',{});case 'goto-empaques':location.hash='empaques';return;case 'new-waste':return openModal('waste');case 'cfo-operation-new':return openModal('cfo-operation');
+case 'group-existing-size':return openModal('group-existing-size',{code:data.code});case 'new-product':return openModal('product');case 'goto-cost-calculator':location.hash='calculadora';return;case 'edit-product':return openModal('product-edit',{row:Number(data.row)});case 'new-variant':return openModal('variant',{baseCode:data.code});case 'edit-variant':return openModal('variant-edit',{code:data.code});case 'edit-filament-tone':return openModal('filament-color',{color:data.color});case 'history':return openModal('change-history',{entity:data.entity,ref:data.ref,title:data.title||''});case 'new-purchase':return openModal('purchase',{color:data.color||'',category:data.category||'Filamento'});case 'link-packaging':return openModal('purchase-packaging-link',{row:Number(data.row)});case 'material-tab':materialType=data.kind==='empaque'?'empaque':'insumo';return render();case 'reclassify-material':return reclassifyMaterial(data.code,data.kind);case 'new-pack-item':return openModal('packaging-item',{kind:materialType});case 'new-pack-purchase':return openModal('packaging-purchase');case 'assign-pack':return openModal('packaging-order',{row:Number(data.row)});case 'receive-packaging':return mutation('/api/packaging/purchases/'+encodeURIComponent(data.id)+'/receive','PATCH',{});case 'goto-empaques':location.hash='empaques';return;case 'new-waste':return openModal('waste');case 'cfo-operation-new':return openModal('cfo-operation');
  case 'cfo-operation-edit':return openModal('cfo-operation',{id:data.id});
  case 'production-confirm-plan':return confirmProductionPlan(Number(data.row));case 'production-observation':return openModal('production-observation',{row:Number(data.row)});
  case 'production-work-order':return openModal('production-work-order',{row:Number(data.row)});
@@ -852,6 +855,7 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
   return {title:'Editar precios · Pedido #'+(order.row-5),hint:'Ajusta los precios de venta o agrega un recargo urgente, sin modificar el Catálogo.',
    form:renderOrderPricingForm(order,{esc,clp,amount,field,numberField,submitFooter})};
  }
+ if(kind==='change-history')return {title:'Historial de cambios'+(context.ref?' · '+esc(context.ref):''),hint:'Qué cambió y cuándo. Se conservan los últimos movimientos.',form:historyMarkup(filterChanges(state.changeLog,{entity:context.entity,ref:context.ref}),{esc,limit:60})};
  if(kind==='client-detail')return {title:'Ficha del cliente · '+esc(context.name||''),hint:'Historial de pedidos, pagos y acciones rápidas.',form:clientDetailMarkup(state,context.name||'',viewHelpers())};
  if(kind==='catalog-detail'){const p=state.products.find(x=>x.code===context.code&&!x.isVariant);return {title:esc(p?.name||'Producto'),hint:'Información, variantes y clasificación de este producto.',form:productDetail(state,context.code,{esc,clp,amount,icon,favorites:[...favoriteCodes]})};}
  if(kind==='quote'){
@@ -1034,7 +1038,7 @@ ${state.dataBackend==='postgres'?`
  if(kind==='quotas'){const p=state.purchases.find(x=>x.row===context.row);return {title:'Cuotas pagadas',hint:esc(p?.description),form:`${numberField('Número de cuotas pagadas','paidQuotas',{value:p?.paidQuotas||0,min:0,step:1,required:true,hint:`De un total de ${p?.quotas||0} cuotas.`})}<div class="form-summary"><span>Saldo actual</span><strong>${clp(p?.quotaBalance||0)}</strong></div>${submitFooter('Guardar cuotas')}`};}
  return {title:'Nuevo registro',form:''};
 }
-function enhanceProductEditor(form){
+function enhanceProductEditor(form,{simple=false}={}){
  const grid=form.querySelector('.form-grid');
  if(!grid)return;
  const find=name=>form.querySelector('[name="'+name+'"]')?.closest('.field');
@@ -1103,8 +1107,28 @@ function enhanceProductEditor(form){
   bindOptionalSection(nameReliefSection,{label:'Es personalizable',enabled:!!form.elements.nr_json?.value});
   bindNameReliefEditor(form,{api,toast});
  }
+ if(simple)bindQuickProductMode(form,grid);
  grid.querySelectorAll(':scope > .form-section-title,:scope > .hint').forEach(el=>el.remove());
  const footer=grid.querySelector('.form-foot');if(footer)grid.append(footer);
+}
+// Producto rápido: solo nombre, precio, colores con gramos y horas; el resto queda en «Opciones avanzadas».
+function bindQuickProductMode(form,grid){
+ const sections=[...grid.querySelectorAll(':scope > .product-form-section')];
+ const hide=[];
+ const info=sections[0];
+ ['.product-image-editor','[name="dimensions"]','[name="sizeCm"]'].forEach(sel=>{const el=info?.querySelector(sel);if(el)hide.push(el.closest('.field')||el)});
+ const timeSection=sections.find(x=>x.querySelector('[name="hours"]'));
+ timeSection?.querySelectorAll('.product-section-fields > *').forEach(el=>{if(!el.querySelector('[name="hours"]')&&!el.matches('.field:has([name="hours"])'))hide.push(el)});
+ sections.forEach(x=>{if(x.querySelector('.color-palette,[name="optionalSupplyCode"],.customization-editor,.name-relief-editor'))hide.push(x)});
+ const toggle=document.createElement('button');toggle.type='button';toggle.className='button light quick-product-toggle';
+ const set=open=>{hide.forEach(el=>{el.hidden=!open;if(el.classList.contains('product-form-section')&&open)el.hidden=false});toggle.textContent=open?'Ocultar opciones avanzadas':'Opciones avanzadas (foto, empaque, extras, personalizable…)';toggle.setAttribute('aria-expanded',String(open))};
+ toggle.addEventListener('click',()=>set(toggle.getAttribute('aria-expanded')!=='true'));
+ const footer=grid.querySelector('.form-foot');
+ grid.append(toggle);if(footer)grid.append(footer);
+ set(false);
+ const intro=document.createElement('p');intro.className='subtle-note quick-product-note';
+ intro.textContent='Producto rápido: completa nombre, precio, color con gramos y horas. Lo demás es opcional y puedes editarlo después.';
+ grid.prepend(intro);
 }
 function bindProductMaterialCreator(form,updateFixedChoices){
  const creator=form.querySelector('#inlineMaterialCreator');
@@ -1202,6 +1226,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
  if(kind==='production-observation')$('#recordForm').dataset.requestKey=crypto.randomUUID();
  if(kind==='purchase')bindQuotaPreview();
  if(kind==='production-work-order')$('#printWorkOrder')?.addEventListener('click',()=>window.print());
+ if(kind==='change-history')$('#recordForm').addEventListener('submit',e=>e.preventDefault());
  if(kind==='client-detail'){
    $('#recordForm').addEventListener('submit',e=>e.preventDefault());
    $('#modalRoot').querySelectorAll('[data-detail-action]').forEach(btn=>btn.addEventListener('click',()=>{closeModal();action(btn.dataset.detailAction,btn.dataset)}));
@@ -1293,7 +1318,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
   form.elements.packagingUnits.addEventListener('input',update);
   update();
  }
- if(['product','product-edit','variant','variant-edit'].includes(kind)){$('#recordForm').querySelectorAll('input[name^="grams"]').forEach(el=>el.addEventListener('input',()=>{const f=$('#recordForm');let sum=0;for(let i=0;i<3;i++)sum+=+f.elements['grams'+i].value||0;$('#gramsSummary strong').textContent=amount(sum)+' g'}));if(kind==='product'||kind==='product-edit'){enhanceProductEditor($('#recordForm'));bindProductImageUpload();if(kind==='product')bindProductCodeSuggestion($('#recordForm'));const updateFixedChoices=bindFixedSupplies($('#recordForm'),state.packaging?.items||[]);if(state.dataBackend==='postgres')bindProductMaterialCreator($('#recordForm'),updateFixedChoices);}}
+ if(['product','product-edit','variant','variant-edit'].includes(kind)){$('#recordForm').querySelectorAll('input[name^="grams"]').forEach(el=>el.addEventListener('input',()=>{const f=$('#recordForm');let sum=0;for(let i=0;i<3;i++)sum+=+f.elements['grams'+i].value||0;$('#gramsSummary strong').textContent=amount(sum)+' g'}));if(kind==='product'||kind==='product-edit'){enhanceProductEditor($('#recordForm'),{simple:kind==='product'&&!context.costPreset});bindProductImageUpload();if(kind==='product')bindProductCodeSuggestion($('#recordForm'));const updateFixedChoices=bindFixedSupplies($('#recordForm'),state.packaging?.items||[]);if(state.dataBackend==='postgres')bindProductMaterialCreator($('#recordForm'),updateFixedChoices);}}
 }
 
 function renderImagePreview(url,name='Producto'){const box=$('#imagePreview');if(!box)return;box.classList.toggle('has-image',!!url);box.innerHTML=url?`<img src="${esc(url)}" alt="${esc(name)}">`:`${icon('package')}<span>Sin imagen</span>`;}
