@@ -133,3 +133,6 @@
 .home-list li>div{display:grid;gap:2px;min-width:0}.home-list small{color:var(--muted,#7a6a5f)}
 .home-empty{margin:0;color:var(--muted,#7a6a5f)}
 @media(max-width:1100px){.home-blocks{grid-template-columns:1fr}}
+
+.name-relief-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.name-relief-preview.is-picking svg{cursor:crosshair;outline:2px dashed #e08a1e;outline-offset:2px}
