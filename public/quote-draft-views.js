@@ -4,7 +4,7 @@ export const quoteDraftsMarkup=(items,{esc,clp,icon,backend})=>{
  const counts=Object.fromEntries(['Borrador','Enviada','Aceptada','Rechazada'].map(s=>[s,list.filter(x=>x.status===s).length]));
  return `<div class="quote-drafts-page">
  <header class="page-head"><div><div class="kicker">IMPRESIONART3D / VENTAS</div><h1>Mis cotizaciones</h1><p class="page-subtitle">Guarda tus propuestas, retómalas y conviértelas en pedidos cuando el cliente confirme.</p></div>
- <div class="button-row"><button type="button" class="button primary" data-action="quote">+ Nueva cotización</button>${backend==='postgres'?'<button type="button" class="button light" data-action="quote-multi">+ Cotizar varios productos</button>':''}</div></header>
+ <div class="button-row"><button type="button" class="button primary" data-action="quote">+ Nueva cotización</button></div></header>
  ${backend!=='postgres'?'<div class="quote-drafts-notice" role="note">Estas cotizaciones se conservan en este navegador. Para acceder desde varios dispositivos y tener respaldo en el servidor, debes utilizar PostgreSQL. No borres los datos de este navegador.</div>':''}
  <div class="quote-draft-summary">${Object.entries(counts).map(([status,count])=>`<div><small>${status}</small><strong>${count}</strong></div>`).join('')}</div>
  <div class="quote-draft-grid">${list.map(q=>`<article class="card quote-draft-card">
