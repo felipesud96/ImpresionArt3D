@@ -430,8 +430,8 @@ async function api(req,res,pathname){
   if(pathname==='/api/custom/settings'&&req.method==='PUT'){const input=await body(req,20_000);const saved=await changeDatabase(d=>custom.saveCustomSettings(d,input));return json(res,200,{ok:true,settings:saved.result})}
   const decision=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/decision$/i);
   if(decision&&req.method==='POST'){const input=await body(req,20_000);const saved=await changeDatabase(d=>custom.decideCustomRequest(d,{...input,id:decision[1]}));return json(res,200,{ok:true,...saved.result})}
-  const act=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/(start|retry|waste)$/i);
-  if(act&&req.method==='POST'){const input=await body(req,20_000);const saved=await changeDatabase(d=>({start:custom.requestPrintStart,retry:custom.retryPrint,waste:custom.registerPrintWaste}[act[2]])(d,{...input,id:act[1]}));return json(res,200,{ok:true,...saved.result})}
+  const act=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/(start|retry|waste|manual-done)$/i);
+  if(act&&req.method==='POST'){const input=await body(req,20_000);const saved=await changeDatabase(d=>({start:custom.requestPrintStart,retry:custom.retryPrint,waste:custom.registerPrintWaste,'manual-done':custom.markManualDone}[act[2]])(d,{...input,id:act[1]}));return json(res,200,{ok:true,...saved.result})}
   throw error('Ruta no encontrada.',404);
  }
  if(!DEMO&&DATA_BACKEND==='postgres')return postgresApi(req,res,pathname,{json,body});

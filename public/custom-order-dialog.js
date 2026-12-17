@@ -46,9 +46,8 @@ export function openCustomOrder(product,variant,{phone=''}={}){
   dlg.addEventListener('cancel',e=>{e.preventDefault();close()});
   dlg.addEventListener('click',e=>{if(e.target===dlg)close()});
 
-  const blocking=fit=>(fit?.problems||[]).filter(p=>!/muy largo/i.test(p));
   const totalQty=()=>rows.reduce((a,r)=>a+Math.max(1,Math.min(20,Math.floor(Number(r.qty.value))||1)),0);
-  const rowOk=r=>Boolean(r.fit&&r.fit.polygons.length&&!blocking(r.fit).length);
+  const rowOk=r=>Boolean(r.fit&&r.fit.polygons.length);
   const refreshSend=()=>{send.disabled=!(rows.length&&rows.every(rowOk)&&state.quote&&who.value.trim().length>1&&tel.value.replace(/\D/g,'').length>=8)};
   const showPreview=r=>{
     state.active=r;
@@ -56,11 +55,8 @@ export function openCustomOrder(product,variant,{phone=''}={}){
     if(!value){preview.replaceChildren(el('p',{class:'co-muted',text:'Escribe un nombre para ver cómo queda.'}));return}
     if(r.error){preview.replaceChildren(el('p',{class:'co-bad',text:r.error}));return}
     if(!r.fit)return;
-    const holder=el('div',{class:'co-svg'});holder.innerHTML=engine.previewSvg({silhouette:cfg.silhouette,result:r.fit,showAnchors:false,size:420});
-    const bad=blocking(r.fit),warn=(r.fit.problems||[]).filter(p=>/muy largo/i.test(p));
-    preview.replaceChildren(holder,
-      bad.length?el('p',{class:'co-bad',text:'Este nombre no se puede ajustar al diseño: '+bad.join(' ')+' Prueba con otro nombre o escríbenos.'}):
-      el('p',{class:'co-ok',text:'¡Se ve bien! El nombre queda firme en el diseño.'+(warn.length?' Las letras quedarán pequeñas.':'')+(r.fit.puntosSinUnir?' Los puntos y tildes los pegamos a mano al terminar.':'')}));
+    const holder=el('div',{class:'co-svg'});holder.innerHTML=engine.previewSvg({silhouette:cfg.silhouette,result:r.fit,showAnchors:false,size:420,neutral:true});
+    preview.replaceChildren(holder,el('p',{class:'co-muted',text:'Así se vería, más o menos. Revisamos cada diseño antes de imprimirlo y te avisamos si hay algo que ajustar.'+(r.fit.puntosSinUnir?' Los puntos y tildes los pegamos a mano al terminar.':'')}));
   };
   const drawName=async r=>{
     const value=r.name.value.trim();r.fit=null;r.error='';
@@ -73,7 +69,7 @@ export function openCustomOrder(product,variant,{phone=''}={}){
         r.fit=fit;
       }catch(e){r.error=e.message}
     }
-    r.mark.textContent=!value?'':(r.error||blocking(r.fit).length)?'✗':'✓';
+    r.mark.textContent=!value?'':r.error?'✗':'✓';
     if(state.active===r||!state.active)showPreview(r);
     refreshSend();
   };

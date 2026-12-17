@@ -2,10 +2,22 @@
 // Estado en data.customOrders = {settings, requests}. El cliente solo envía una solicitud; nada entra a
 // producción hasta que el administrador la aprueba (entonces se crea el pedido normal).
 import {randomUUID,randomInt} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {parseFont,fitName} from '../public/name-relief.js';
 import {currentQuote,applyDatabaseAction} from './postgres-state.js';
 import {commercialState} from '../public/phase3-commercial.js';
 import {deliveryOptions,normalizeRush,DEFAULT_RUSH} from '../public/rush-pricing.js';
 
+let _font=null;
+// Revisión interna del diseño: el cliente nunca ve errores; aquí se decide si el archivo se puede generar solo o hay que hacerlo a mano.
+function reviewDesign(cfg,name){
+  try{
+    _font||=(b=>parseFont(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)))(readFileSync(new URL('../public/fonts/Pacifico-Regular.ttf',import.meta.url)));
+    const fit=fitName({font:_font,silhouette:cfg.silhouette},name,cfg.params);
+    if(!fit.polygons.length)return {manual:true,problems:fit.problems.length?fit.problems:['No se pudo dibujar el nombre.']};
+    return {manual:Boolean(fit.hard),problems:fit.problems};
+  }catch(e){return {manual:true,problems:[e.message]}}
+}
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const todayChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const MAX_PENDING=200,MAX_PENDING_PER_PHONE=4;
@@ -97,7 +109,7 @@ export function createCustomRequest(data,input){
   const quote=customQuote(data,{...input,items});
   const option=quote.options.find(o=>o.id===String(input.tier||'normal'));
   if(!option)fail('Esa opción de entrega ya no está disponible. Actualiza y elige otra.',409);
-  const {product}=customProduct(data,quote.code);
+  const {product,cfg}=customProduct(data,quote.code);
   const productName=product.name+(product.variantLabel&&product.variantLabel!=='Principal'?' · '+product.variantLabel:'');
   const reference='P-'+String(randomInt(0,1e6)).padStart(6,'0'),groupId=randomUUID(),createdAt=new Date().toISOString();
   // Se reparte el valor del pedido entre sus nombres (el último absorbe el redondeo).
@@ -112,7 +124,7 @@ export function createCustomRequest(data,input){
       code:product.code,productName,quantity:item.quantity,color:item.color,name:item.name,customer,phone,boleta:quote.boleta,
       tier:option.id,tierLabel:option.label,deliveryDate:option.date,fee:f,unitPrice:quote.unitPrice,subtotal,
       ivaIncluded:v,total:t,estimatedHours:Math.round(quote.estimatedHours*item.quantity/total*100)/100,orderRow:null,
-      groupId,groupIndex:index,groupCount:items.length
+      groupId,groupIndex:index,groupCount:items.length,review:reviewDesign(cfg,item.name)
     };
   });
   c.requests.unshift(...made);
@@ -146,7 +158,8 @@ export function decideCustomRequest(data,input){
         return {code:r.code,quantity:r.quantity,price:r.unitPrice,colors:chosenColors(prod,r.color),personalization:def.slice(0,1).map(f=>({label:f.label,value:r.name}))};
       }),
       detail:`Nombres: ${names} · ${first.tierLabel} · Solicitud ${first.reference}`});
-  for(const r of group){r.status='Aprobada';r.orderRow=created.row;r.decidedAt=now;r.print={state:'queued',message:'En cola para laminar',updatedAt:now}}
+  for(const r of group){r.status='Aprobada';r.orderRow=created.row;r.decidedAt=now;
+    r.print=r.review?.manual?{state:'manual',message:'Hacer a mano: '+(r.review.problems[0]||'el archivo no se pudo generar solo'),updatedAt:now}:{state:'queued',message:'En cola para laminar',updatedAt:now}}
   return {id:request.id,status:'Aprobada',orderRow:created.row,names:group.length};
 }
 
@@ -218,4 +231,15 @@ export function registerPrintWaste(data,input){
   const out=applyDatabaseAction(data,'waste',{color,grams,reason:'Impresión fallida',notes:`Solicitud ${r.reference} · ${r.print.message||''}`.slice(0,200)});
   r.print.wasteRow=out.row;r.print.wasteGrams=grams;
   return {id:r.id,print:r.print,row:out.row};
+}
+
+// Esfera hecha a mano (el archivo no se pudo generar solo): el administrador la marca como terminada.
+export function markManualDone(data,input){
+  const r=customState(data).requests.find(x=>x.id===input.id);if(!r)fail('Solicitud no encontrada.',404);
+  if(r.print?.state!=='manual')fail('Este trabajo no está marcado para hacer a mano.',409);
+  touch(r,'done','Hecha a mano');
+  const sale=data.state.sales.find(o=>o.row===r.orderRow);
+  const allDone=customState(data).requests.filter(x=>x.orderRow===r.orderRow&&x.status==='Aprobada').every(x=>x.print?.state==='done');
+  if(sale&&allDone&&['Por hacer','Imprimiendo'].includes(sale.status))sale.status='Impreso';
+  return {id:r.id,print:r.print};
 }

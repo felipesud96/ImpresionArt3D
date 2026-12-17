@@ -7,18 +7,23 @@ export function configFor(state,code){
   const base=p?.nameRelief?.enabled?p:list.find(x=>x.code===p?.baseCode&&x.nameRelief?.enabled);
   return base?.nameRelief||null;
 }
-const PRINT_LABEL={queued:'En cola para laminar',slicing:'Laminando…',ready:'Listo en la impresora','start-requested':'Iniciando…',printing:'Imprimiendo',done:'Impresión terminada',failed:'Con error'};
+const PRINT_LABEL={queued:'En cola para laminar',slicing:'Laminando…',ready:'Listo en la impresora','start-requested':'Iniciando…',printing:'Imprimiendo',done:'Impresión terminada',failed:'Con error',manual:'Hacer a mano'};
 const STATUS_CLASS={'Por aprobar':'warn','Aprobada':'ok','Rechazada':'muted'};
 
 export function customRequestsPanel(data,state,{esc=escDefault}={}){
   if(state?.dataBackend!=='postgres')return '';
   const requests=data?.requests||[],s=data?.settings;
   const pending=requests.filter(r=>r.status==='Por aprobar').length;
+  const groupLine=r=>{
+    if(!(r.groupCount>1)||r.groupIndex!==0)return '';
+    const sib=requests.filter(x=>x.groupId===r.groupId),manual=sib.filter(x=>x.review?.manual).length;
+    return `<p class="subtle-note"><strong>${sib.length} nombres:</strong> ${sib.length-manual} listos para imprimir${manual?` · <span class="neg">${manual} para hacer a mano</span>`:''}</p>`;
+  };
   const card=r=>{
     const phone=String(r.phone||''),wa=phone?`https://wa.me/${esc(phone)}?text=${encodeURIComponent(`Hola ${r.customer}, recibimos tu solicitud ${r.reference} (${r.productName} con el nombre "${r.name}"). Total ${clp(r.total)}.`)}`:'';
     return `<article class="card panel-pad custom-request" data-request="${esc(r.id)}">
  <div class="section-head"><div><h3>${esc(r.name)} <small class="subtle-note">· ${esc(r.productName)} × ${esc(r.quantity)}</small></h3>
-  <p class="subtle-note">${esc(r.reference)}${r.groupCount>1?` · nombre ${esc(r.groupIndex+1)} de ${esc(r.groupCount)}`:''} · ${esc(r.customer)}${phone?` · <a href="${wa}" target="_blank" rel="noopener noreferrer">${esc(phone)}</a>`:''}${r.color?` · ${esc(r.color)}`:''}</p></div>
+  ${groupLine(r)}${r.review?.manual?`<p class="helper-warning">Se encontró un error y el archivo no se puede generar solo: hay que hacer este nombre a mano. ${esc((r.review.problems||[])[0]||'')}</p>`:''}<p class="subtle-note">${esc(r.reference)}${r.groupCount>1?` · nombre ${esc(r.groupIndex+1)} de ${esc(r.groupCount)}`:''} · ${esc(r.customer)}${phone?` · <a href="${wa}" target="_blank" rel="noopener noreferrer">${esc(phone)}</a>`:''}${r.color?` · ${esc(r.color)}`:''}</p></div>
   <span class="pill ${STATUS_CLASS[r.status]||''}">${esc(r.status)}${r.orderRow?` · Pedido #${esc(r.orderRow)}`:''}</span></div>
  <div class="custom-request-body"><div class="custom-request-preview" data-request-preview></div>
   <dl class="custom-request-facts"><div><dt>Entrega</dt><dd>${esc(r.tierLabel)} · ${fmt(r.deliveryDate)}</dd></div>
@@ -28,7 +33,7 @@ export function customRequestsPanel(data,state,{esc=escDefault}={}){
    ${r.print?`<div><dt>Impresión</dt><dd>${esc(PRINT_LABEL[r.print.state]||r.print.state)}${r.print.message?` <small>· ${esc(r.print.message)}</small>`:''}</dd></div>`:''}
    <div><dt>Estado del diseño</dt><dd data-request-fit>Revisando…</dd></div></dl></div>
  <div class="button-row"><button class="button" type="button" data-request-download="${esc(r.id)}">Descargar 3MF</button>
-  ${r.print?.state==='ready'?`<button class="button primary" type="button" data-request-start="${esc(r.id)}">Cama libre · iniciar impresión</button>`:''}${r.print?.state==='failed'?`<button class="button" type="button" data-request-retry="${esc(r.id)}">Reintentar</button>${r.print.wasteRow?'':`<button class="button" type="button" data-request-waste="${esc(r.id)}" data-color="${esc(r.color||'')}">Registrar merma</button>`}`:''}
+  ${r.print?.state==='ready'?`<button class="button primary" type="button" data-request-start="${esc(r.id)}">Cama libre · iniciar impresión</button>`:''}${r.print?.state==='manual'?`<button class="button primary" type="button" data-request-manual="${esc(r.id)}">Marcar hecha a mano</button>`:''}${r.print?.state==='failed'?`<button class="button" type="button" data-request-retry="${esc(r.id)}">Reintentar</button>${r.print.wasteRow?'':`<button class="button" type="button" data-request-waste="${esc(r.id)}" data-color="${esc(r.color||'')}">Registrar merma</button>`}`:''}
   ${r.status==='Por aprobar'&&r.groupCount>1&&r.groupIndex>0?'<span class="subtle-note">Se aprueba junto con el primer nombre de la solicitud.</span>':''}
   ${r.status==='Por aprobar'&&!(r.groupCount>1&&r.groupIndex>0)?`<button class="button primary" type="button" data-request-approve="${esc(r.id)}">${r.groupCount>1?`Aprobar pedido completo (${esc(r.groupCount)} nombres)`:'Aprobar y crear pedido'}</button><button class="button danger" type="button" data-request-reject="${esc(r.id)}">Rechazar${r.groupCount>1?' todo':''}</button>`:''}</div></article>`;
   };
@@ -96,6 +101,10 @@ export async function bindCustomRequests(root,{api,toast,refresh,state,data}){
   }));
   panel.querySelectorAll('[data-request-retry]').forEach(b=>b.addEventListener('click',async()=>{
     try{await api(`/api/custom/requests/${encodeURIComponent(b.dataset.requestRetry)}/retry`,{method:'POST',data:{}});await refresh()}catch(e){toast(e.message,true)}
+  }));
+  panel.querySelectorAll('[data-request-manual]').forEach(b=>b.addEventListener('click',async()=>{
+    if(!confirm('¿Ya hiciste esta pieza a mano? Se marcará como terminada.'))return;
+    try{await api(`/api/custom/requests/${encodeURIComponent(b.dataset.requestManual)}/manual-done`,{method:'POST',data:{}});toast('Marcada como hecha.');await refresh()}catch(e){toast(e.message,true)}
   }));
   panel.querySelectorAll('[data-request-waste]').forEach(b=>b.addEventListener('click',async()=>{
     const grams=Number(prompt('¿Cuántos gramos de filamento se perdieron en la impresión fallida?'));if(!(grams>0))return;
