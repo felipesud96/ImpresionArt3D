@@ -1,6 +1,5 @@
 import {productionPage,inventoryOverview,customersPage} from './boards.js';
 import {costCalculatorPage,bindCostCalculator} from './cost-calculator-view.js';
-import {studioPage,bindStudioPage} from './3d-studio.js';
 import {customRequestsPanel,bindCustomRequests} from './custom-requests-admin.js';
 import {defaultCostDraft} from './cost-calculator.js';
 import {customerGrowthMarkup,crmContactModal,adminPublicCatalogMarkup,
@@ -69,7 +68,7 @@ const symbols={
 };
 const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${symbols[name]||symbols.package}</svg>`;
 document.querySelectorAll('[data-symbol]').forEach(e=>e.innerHTML=icon(e.dataset.symbol));
-let studioData={templates:[],jobs:[]},customData={requests:[],settings:null},studioLoaded=false,studioLoading=false;
+let customData={requests:[],settings:null},studioLoaded=false,studioLoading=false;
 let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set(),materialType='insumo',productionFilter='Todos',analyticsFilters={period:'all',status:'all',group:'product',sort:'units',from:'',to:''},cfoScenario={},activeQuoteDraftId='',pendingAcceptedQuoteId='';
 const LIST_MODE_KEY='impresionart3d_view_mode_v2';
 // Escenarios locales para recomendaciones; nunca se contabilizan como movimientos.
@@ -406,7 +405,7 @@ function showMoreNavigation(){
 }
 function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const group=moduleForRoute(currentPage),moreButton=$('#mobileMoreBtn');if(moreButton){const selected=moduleNavigationGroups().more.some(([route])=>route===group.route);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=group.label+' / '+(NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio');document.querySelectorAll('[data-module-nav]').forEach(n=>{const active=n.dataset.moduleNav===group.route;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,{...viewHelpers(),productionFilter,
  productionTracking:productionTrackingMarkup(state,viewHelpers(),{open:productionTrackingExpanded,historyOpen:productionHistoryExpanded}),
- fleetPanel:fleetOverviewMarkup(state,viewHelpers())},search,getCrealityPanelUrl()),catalogo:catalog,cotizaciones:()=>quoteDraftsMarkup(quoteDraftsList(),{esc,clp,icon,backend:state.dataBackend}),inventario:()=>inventoryOverview(state,viewHelpers())+replenishmentMarkup(state,viewHelpers(),replenishmentParams),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,{...viewHelpers(),crmPanel:customerGrowthMarkup({...state,quoteDrafts:quoteDraftsList()},viewHelpers())},search),compras:purchases,finanzas:finances,calculadora:()=>costCalculatorPage(state,costCalculatorDraft,{esc,clp}),caja:()=>cashflowMarkup(state,viewHelpers(),cashScenario),estadisticas:()=>salesAnalyticsMarkup(state,analyticsFilters,{esc,clp})+cfoAnalyticsMarkup({...state,quoteDrafts:quoteDraftsList()},analyticsFilters,cfoScenario,cfoOperations(),{esc,clp}),ahorro:savingsPage,configuracion:configuration,modelos3d:()=>customRequestsPanel(customData,state,viewHelpers())+studioPage(state,studioData,viewHelpers())};$('#main').innerHTML=moduleTabsMarkup(currentPage)+views[currentPage]();bindPage();if(currentPage==='modelos3d'&&!studioLoaded&&!studioLoading)refreshStudio()}
+ fleetPanel:fleetOverviewMarkup(state,viewHelpers())},search,getCrealityPanelUrl()),catalogo:catalog,cotizaciones:()=>quoteDraftsMarkup(quoteDraftsList(),{esc,clp,icon,backend:state.dataBackend}),inventario:()=>inventoryOverview(state,viewHelpers())+replenishmentMarkup(state,viewHelpers(),replenishmentParams),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,{...viewHelpers(),crmPanel:customerGrowthMarkup({...state,quoteDrafts:quoteDraftsList()},viewHelpers())},search),compras:purchases,finanzas:finances,calculadora:()=>costCalculatorPage(state,costCalculatorDraft,{esc,clp}),caja:()=>cashflowMarkup(state,viewHelpers(),cashScenario),estadisticas:()=>salesAnalyticsMarkup(state,analyticsFilters,{esc,clp})+cfoAnalyticsMarkup({...state,quoteDrafts:quoteDraftsList()},analyticsFilters,cfoScenario,cfoOperations(),{esc,clp}),ahorro:savingsPage,configuracion:configuration,modelos3d:()=>customRequestsPanel(customData,state,viewHelpers())||'<div class="card panel-pad"><h2>Pedidos personalizados</h2><p class="subtle-note">Requiere PostgreSQL/Supabase.</p></div>'};$('#main').innerHTML=moduleTabsMarkup(currentPage)+views[currentPage]();bindPage();if(currentPage==='modelos3d'&&!studioLoaded&&!studioLoading)refreshStudio()}
 function moduleTabsMarkup(route){
  const module=moduleForRoute(route),tabs=moduleTabs(route);
  if(tabs.length<2)return '';
@@ -571,11 +570,10 @@ async function recordCfoOperation(data){
  const next=updateOperations(cfoOperations(),data,state.products);
  writeOperations(localStorage,next.records);return next.entry;
 }
-async function refreshStudio(){studioLoading=true;try{studioData=await api('/api/3d/studio');if(state?.dataBackend==='postgres')customData=await api('/api/custom/requests');studioLoaded=true;render()}catch(error){toast(error.message,true)}finally{studioLoading=false}}
+async function refreshStudio(){studioLoading=true;try{if(state?.dataBackend==='postgres')customData=await api('/api/custom/requests');studioLoaded=true;render()}catch(error){toast(error.message,true)}finally{studioLoading=false}}
 function bindPage(){
  bindCostCalculatorPage();
  if(currentPage==='modelos3d')bindCustomRequests($('#main'),{api:(url,{method='GET',data}={})=>api(url,{method,data}),toast,refresh:refreshStudio,state,data:customData});
- if(currentPage==='modelos3d')bindStudioPage($('#main'),{api:(url,{method='GET',data}={})=>api(url,{method,data}),toast,refresh:refreshStudio});
  const tracker=document.querySelector('[data-production-tracking]');
  tracker?.addEventListener('toggle',()=>{productionTrackingExpanded=tracker.open});
  const history=document.querySelector('[data-production-history]');

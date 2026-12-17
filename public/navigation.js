@@ -18,7 +18,7 @@ const ROUTES={
  estadisticas:{label:'Estadísticas',icon:'chart'},
  ahorro:{label:'Ahorro',icon:'target'},
  configuracion:{label:'Configuración',tab:'Ajustes',icon:'settings'},
- modelos3d:{label:'Plantillas 3D',icon:'layers'}
+ modelos3d:{label:'Personalizados',icon:'layers'}
 };
 export const NAV=Object.entries(ROUTES).map(([route,r])=>[route,r.label,r.icon]);
 
