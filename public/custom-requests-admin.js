@@ -18,7 +18,7 @@ export function customRequestsPanel(data,state,{esc=escDefault}={}){
     const phone=String(r.phone||''),wa=phone?`https://wa.me/${esc(phone)}?text=${encodeURIComponent(`Hola ${r.customer}, recibimos tu solicitud ${r.reference} (${r.productName} con el nombre "${r.name}"). Total ${clp(r.total)}.`)}`:'';
     return `<article class="card panel-pad custom-request" data-request="${esc(r.id)}">
  <div class="section-head"><div><h3>${esc(r.name)} <small class="subtle-note">· ${esc(r.productName)} × ${esc(r.quantity)}</small></h3>
-  <p class="subtle-note">${esc(r.reference)} · ${esc(r.customer)}${phone?` · <a href="${wa}" target="_blank" rel="noopener noreferrer">${esc(phone)}</a>`:''}${r.color?` · ${esc(r.color)}`:''}</p></div>
+  <p class="subtle-note">${esc(r.reference)}${r.groupCount>1?` · nombre ${esc(r.groupIndex+1)} de ${esc(r.groupCount)}`:''} · ${esc(r.customer)}${phone?` · <a href="${wa}" target="_blank" rel="noopener noreferrer">${esc(phone)}</a>`:''}${r.color?` · ${esc(r.color)}`:''}</p></div>
   <span class="pill ${STATUS_CLASS[r.status]||''}">${esc(r.status)}${r.orderRow?` · Pedido #${esc(r.orderRow)}`:''}</span></div>
  <div class="custom-request-body"><div class="custom-request-preview" data-request-preview></div>
   <dl class="custom-request-facts"><div><dt>Entrega</dt><dd>${esc(r.tierLabel)} · ${fmt(r.deliveryDate)}</dd></div>
@@ -29,7 +29,8 @@ export function customRequestsPanel(data,state,{esc=escDefault}={}){
    <div><dt>Estado del diseño</dt><dd data-request-fit>Revisando…</dd></div></dl></div>
  <div class="button-row"><button class="button" type="button" data-request-download="${esc(r.id)}">Descargar 3MF</button>
   ${r.print?.state==='ready'?`<button class="button primary" type="button" data-request-start="${esc(r.id)}">Cama libre · iniciar impresión</button>`:''}${r.print?.state==='failed'?`<button class="button" type="button" data-request-retry="${esc(r.id)}">Reintentar</button>${r.print.wasteRow?'':`<button class="button" type="button" data-request-waste="${esc(r.id)}" data-color="${esc(r.color||'')}">Registrar merma</button>`}`:''}
-  ${r.status==='Por aprobar'?`<button class="button primary" type="button" data-request-approve="${esc(r.id)}">Aprobar y crear pedido</button><button class="button danger" type="button" data-request-reject="${esc(r.id)}">Rechazar</button>`:''}</div></article>`;
+  ${r.status==='Por aprobar'&&r.groupCount>1&&r.groupIndex>0?'<span class="subtle-note">Se aprueba junto con el primer nombre de la solicitud.</span>':''}
+  ${r.status==='Por aprobar'&&!(r.groupCount>1&&r.groupIndex>0)?`<button class="button primary" type="button" data-request-approve="${esc(r.id)}">${r.groupCount>1?`Aprobar pedido completo (${esc(r.groupCount)} nombres)`:'Aprobar y crear pedido'}</button><button class="button danger" type="button" data-request-reject="${esc(r.id)}">Rechazar${r.groupCount>1?' todo':''}</button>`:''}</div></article>`;
   };
   const tier=(id,label)=>{const t=s?.tiers?.find(x=>x.id===id)||{};
     return `<fieldset class="rush-tier"><legend>${esc(label)}</legend>

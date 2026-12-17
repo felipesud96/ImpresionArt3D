@@ -22,7 +22,7 @@ export function nameReliefSectionMarkup(product){
  ${num('Búsqueda vertical (± mm)','busquedaY',p.busquedaY,'Cuánto puede subir o bajar para apoyarse mejor.')}
  ${num('Apoyo mínimo (mm²)','contactoMinMm2',p.contactoMinMm2,'Superficie mínima de contacto en cada extremo.')}
  ${num('Salida permitida (mm²)','salidaMaxMm2',p.salidaMaxMm2,'Cuánto puede sobresalir una letra fuera del borde (por ejemplo, la cola de la última). Sube el valor si te rechaza nombres que ves bien.')}
- ${num('Ancho de puentes (mm)','puenteAnchoMm',p.puenteAnchoMm,'Unen puntos de la i, tildes y letras sueltas.')}
+ ${num('Ancho de puentes (mm)','puenteAnchoMm',p.puenteAnchoMm,'Unen letras sueltas al adorno. Los puntos de la i y las tildes no se unen: se pegan a mano.')}
  <div class="name-relief-tester full">
    <label class="field"><span>Probar con un nombre</span><input type="text" data-nr-name value="Juan Pablo" maxlength="40" autocomplete="off"></label>
    <div class="name-relief-status" data-nr-status role="status" aria-live="polite"></div>
@@ -73,7 +73,7 @@ export function bindNameReliefEditor(form,{api,toast}){
       const name=root.querySelector('[data-nr-name]').value;
       const res=engine.fitName({font,silhouette:s.silhouette},name,r.params);
       status.className='name-relief-status '+(res.ok?'is-ok':'is-bad');
-      status.textContent=res.ok?`Listo: letras de ${res.emMm.toFixed(1)} mm, apoyo ${res.contactoA.toFixed(1)} y ${res.contactoB.toFixed(1)} mm²${res.puentes?`, ${res.puentes} puente(s)`:''}. Altura total ${res.alturaTotalMm} mm.`:res.problems.join(' ');
+      status.textContent=res.ok?`Listo: letras de ${res.emMm.toFixed(1)} mm, apoyo ${res.contactoA.toFixed(1)} y ${res.contactoB.toFixed(1)} mm²${res.puentes?`, ${res.puentes} puente(s)`:''}${res.puntosSinUnir?`, ${res.puntosSinUnir} punto(s) o tilde(s) para pegar a mano`:''}. Altura total ${res.alturaTotalMm} mm.`:res.problems.join(' ');
       preview.innerHTML=engine.previewSvg({silhouette:s.silhouette,result:res,size:420});
     }catch(e){status.className='name-relief-status is-bad';status.textContent=e.message}
   };

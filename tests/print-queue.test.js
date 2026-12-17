@@ -108,3 +108,26 @@ test('la calibración sube el estimado cuando la impresora tarda más de lo prev
   const cal=printCalibration(data);assert.equal(cal.factor,1.5);
   assert.ok(Math.abs(customQuote(data,{code:'ESF',quantity:1,boleta:'No'}).estimatedHours-base*1.5)<0.02);
 });
+
+test('pedido con varios nombres: una referencia, un solo pedido y se imprime esfera por esfera',()=>{
+  const {data}=setup();
+  data.customOrders.requests.length=0;
+  const r=createCustomRequest(data,{code:'ESF',boleta:'No',tier:'normal',customer:'Cli',phone:'912345678',
+    items:[{name:'Ana',quantity:2},{name:'Luis',quantity:1},{name:'Marta',quantity:3}]});
+  assert.equal(r.quantity,6);assert.equal(r.names.length,3);
+  const reqs=listCustom(data).requests;
+  assert.equal(reqs.length,3);assert.ok(reqs.every(x=>x.reference===r.reference));
+  assert.equal(reqs.reduce((a,x)=>a+x.total,0),r.total);                // el reparto cuadra al peso
+  assert.throws(()=>createCustomRequest(data,{code:'ESF',boleta:'No',tier:'normal',customer:'C',phone:'912345678',items:Array.from({length:11},(_,i)=>({name:'N'+String.fromCharCode(97+i),quantity:1}))}),/hasta 10/);
+  const salesBefore=data.state.sales.length;
+  decideCustomRequest(data,{id:reqs[1].id,decision:'approve'});          // aprobar cualquiera aprueba todo
+  assert.equal(data.state.sales.length,salesBefore+1);
+  const after=listCustom(data).requests;
+  assert.ok(after.every(x=>x.status==='Aprobada'&&x.orderRow===after[0].orderRow&&x.print.state==='queued'));
+  const sale=data.state.sales.find(s=>s.row===after[0].orderRow);
+  assert.equal(sale.quantity,6);assert.equal(sale.items.length,3);assert.equal(sale.gross,r.total);
+  const finish=()=>{const id=claimNextPrintJob(data).job.id;reportPrint(data,{id,state:'ready',gcode:'P.gcode'});requestPrintStart(data,{id,bedClear:true});reportPrint(data,{id,state:'printing'});reportPrint(data,{id,state:'done'})};
+  finish();assert.equal(sale.status,'Imprimiendo');
+  finish();assert.notEqual(sale.status,'Impreso');
+  finish();assert.equal(sale.status,'Impreso');
+});

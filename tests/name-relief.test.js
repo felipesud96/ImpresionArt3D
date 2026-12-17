@@ -78,3 +78,10 @@ test('la salida permitida decide si una letra puede sobresalir del borde',()=>{
   assert.throws(()=>normalizeParams({salidaMaxMm2:-1}),/salidaMaxMm2/);
   assert.ok(apretado.problems.length>=holgado.problems.filter(p=>/se sale/.test(p)).length);
 });
+
+test('los puntos de la i no se unen con puentes: se avisan para pegarlos a mano',()=>{
+  const r=fitName(ctx,'Maria');
+  assert.equal(r.puntosSinUnir,1);
+  assert.equal(r.puentes,0);
+  assert.ok(!r.problems.some(p=>/suelta/.test(p)));
+});
