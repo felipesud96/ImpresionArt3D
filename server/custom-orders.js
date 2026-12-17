@@ -54,9 +54,25 @@ export function printCalibration(data){
   return {factor:Math.min(2,Math.max(0.5,Math.round(real/est*100)/100)),samples:done.length};
 }
 
+const MAX_ITEMS=10,MAX_TOTAL=30;
+// Lista de nombres del pedido: [{name,color,quantity}]. Sin lista, se usa el formato antiguo (un nombre y una cantidad).
+export function normalizeItems(input,{names=true}={}){
+  const raw=Array.isArray(input.items)&&input.items.length?input.items:[{name:input.name,color:input.color,quantity:input.quantity}];
+  if(raw.length>MAX_ITEMS)fail(`Puedes pedir hasta ${MAX_ITEMS} nombres por solicitud.`);
+  const items=raw.map(x=>{
+    const quantity=Number(x.quantity);
+    if(!Number.isInteger(quantity)||quantity<1||quantity>20)fail('La cantidad de cada nombre debe ser entre 1 y 20.');
+    return {name:names?cleanCustomerName(x.name):String(x.name??''),color:String(x.color||''),quantity};
+  });
+  if(items.reduce((a,x)=>a+x.quantity,0)>MAX_TOTAL)fail(`El pedido puede tener hasta ${MAX_TOTAL} unidades en total.`);
+  return items;
+}
+
 export function customQuote(data,input){
-  const quantity=Number(input.quantity);
-  if(!Number.isInteger(quantity)||quantity<1||quantity>20)fail('La cantidad debe ser entre 1 y 20.');
+  const quantity=Array.isArray(input.items)&&input.items.length?normalizeItems(input,{names:false}).reduce((a,x)=>a+x.quantity,0):Number(input.quantity);
+  if(!Number.isInteger(quantity)||quantity<1||quantity>MAX_TOTAL)fail('La cantidad debe ser entre 1 y 20.');
+  if(!Array.isArray(input.items)&&quantity>20)fail('La cantidad debe ser entre 1 y 20.');
+  input={...input,color:Array.isArray(input.items)&&input.items.length?(input.items[0].color||''):input.color};
   const boleta=input.boleta==='Sí'?'Sí':'No';
   const {product}=customProduct(data,input.code);
   const settings=customSettings(data);
@@ -70,47 +86,68 @@ export function customQuote(data,input){
 
 export function createCustomRequest(data,input){
   const c=customState(data);
-  const name=cleanCustomerName(input.name);
+  const items=normalizeItems(input);
   const customer=String(input.customer??'').replace(/\s+/g,' ').trim();
   if(customer.length<2||customer.length>80)fail('Ingresa tu nombre.');
   const phone=cleanPhone(input.phone);
   const pending=c.requests.filter(r=>r.status==='Por aprobar');
   if(pending.length>=MAX_PENDING)fail('Estamos recibiendo muchas solicitudes. Intenta más tarde o escríbenos por WhatsApp.',429);
-  if(pending.filter(r=>r.phone===phone).length>=MAX_PENDING_PER_PHONE)fail('Ya tienes solicitudes en revisión. Te contactaremos pronto.',429);
-  const quote=customQuote(data,input);
+  if(new Set(pending.filter(r=>r.phone===phone).map(r=>r.reference)).size>=MAX_PENDING_PER_PHONE)fail('Ya tienes solicitudes en revisión. Te contactaremos pronto.',429);
+  const total=items.reduce((a,x)=>a+x.quantity,0);
+  const quote=customQuote(data,{...input,items});
   const option=quote.options.find(o=>o.id===String(input.tier||'normal'));
   if(!option)fail('Esa opción de entrega ya no está disponible. Actualiza y elige otra.',409);
   const {product}=customProduct(data,quote.code);
-  const request={
-    id:randomUUID(),reference:'P-'+String(randomInt(0,1e6)).padStart(6,'0'),createdAt:new Date().toISOString(),status:'Por aprobar',
-    code:product.code,productName:product.name+(product.variantLabel&&product.variantLabel!=='Principal'?' · '+product.variantLabel:''),
-    quantity:quote.quantity,color:String(input.color||''),name,customer,phone,boleta:quote.boleta,
-    tier:option.id,tierLabel:option.label,deliveryDate:option.date,fee:option.fee,unitPrice:quote.unitPrice,subtotal:quote.subtotal,
-    ivaIncluded:quote.ivaIncluded,total:option.total,estimatedHours:quote.estimatedHours,orderRow:null
-  };
-  c.requests.unshift(request);
-  return {reference:request.reference,total:request.total,deliveryDate:request.deliveryDate,tierLabel:request.tierLabel,fee:request.fee,
-    subtotal:request.subtotal,ivaIncluded:request.ivaIncluded,boleta:request.boleta,name:request.name,productName:request.productName,quantity:request.quantity};
+  const productName=product.name+(product.variantLabel&&product.variantLabel!=='Principal'?' · '+product.variantLabel:'');
+  const reference='P-'+String(randomInt(0,1e6)).padStart(6,'0'),groupId=randomUUID(),createdAt=new Date().toISOString();
+  // Se reparte el valor del pedido entre sus nombres (el último absorbe el redondeo).
+  const split=(amount,qty,done,doneQty)=>doneQty+qty===total?amount-done:Math.round(amount*qty/total);
+  let sub=0,fee=0,iva=0,tot=0,qtyDone=0;
+  const made=items.map((item,index)=>{
+    chosenColors(product,item.color);
+    const subtotal=split(quote.subtotal,item.quantity,sub,qtyDone),f=split(option.fee,item.quantity,fee,qtyDone),v=split(quote.ivaIncluded,item.quantity,iva,qtyDone),t=split(option.total,item.quantity,tot,qtyDone);
+    sub+=subtotal;fee+=f;iva+=v;tot+=t;qtyDone+=item.quantity;
+    return {
+      id:randomUUID(),reference,createdAt,status:'Por aprobar',
+      code:product.code,productName,quantity:item.quantity,color:item.color,name:item.name,customer,phone,boleta:quote.boleta,
+      tier:option.id,tierLabel:option.label,deliveryDate:option.date,fee:f,unitPrice:quote.unitPrice,subtotal,
+      ivaIncluded:v,total:t,estimatedHours:Math.round(quote.estimatedHours*item.quantity/total*100)/100,orderRow:null,
+      groupId,groupIndex:index,groupCount:items.length
+    };
+  });
+  c.requests.unshift(...made);
+  return {reference,total:option.total,deliveryDate:option.date,tierLabel:option.label,fee:option.fee,
+    subtotal:quote.subtotal,ivaIncluded:quote.ivaIncluded,boleta:quote.boleta,name:items.map(x=>x.name).join(', '),names:items.map(x=>({name:x.name,quantity:x.quantity})),
+    productName,quantity:total};
 }
 
+// Todos los nombres de una misma solicitud se aprueban o rechazan juntos.
+const groupOf=(data,request)=>request.groupId?customState(data).requests.filter(r=>r.groupId===request.groupId).sort((a,b)=>a.groupIndex-b.groupIndex):[request];
 export function decideCustomRequest(data,input){
   const request=customState(data).requests.find(r=>r.id===input.id);
   if(!request)fail('Solicitud no encontrada.',404);
-  if(request.status!=='Por aprobar')fail('Esta solicitud ya fue revisada.',409);
+  const group=groupOf(data,request);
+  if(group.some(r=>r.status!=='Por aprobar'))fail('Esta solicitud ya fue revisada.',409);
+  const now=new Date().toISOString();
   if(input.decision==='reject'){
-    request.status='Rechazada';request.decidedAt=new Date().toISOString();request.reason=String(input.reason||'').slice(0,200);
+    for(const r of group){r.status='Rechazada';r.decidedAt=now;r.reason=String(input.reason||'').slice(0,200)}
     return {id:request.id,status:request.status};
   }
   if(input.decision!=='approve')fail('Decisión inválida.');
-  const created=applyDatabaseAction(data,'create-order',{
-    code:request.code,quantity:request.quantity,client:request.customer,phone:request.phone,boleta:request.boleta,
-    colors:chosenColors((data.state.products||[]).find(p=>p.code===request.code)||{},request.color),
-    price:request.total/request.quantity,payment:'Pendiente',status:'Por hacer',delivery:request.deliveryDate,
-    detail:`Nombre: ${request.name} · ${request.tierLabel}${request.fee?` (+$${request.fee})`:''} · Solicitud ${request.reference}`
-  });
-  request.status='Aprobada';request.orderRow=created.row;request.decidedAt=new Date().toISOString();
-  request.print={state:'queued',message:'En cola para laminar',updatedAt:request.decidedAt};
-  return {id:request.id,status:request.status,orderRow:created.row};
+  const products=data.state.products||[];
+  const first=group[0],names=group.map(r=>`${r.name}${r.quantity>1?' ×'+r.quantity:''}${r.color?' ('+r.color+')':''}`).join(', ');
+  const common={client:first.customer,phone:first.phone,boleta:first.boleta,payment:'Pendiente',status:'Por hacer',delivery:first.deliveryDate};
+  const created=group.length===1
+    ?applyDatabaseAction(data,'create-order',{...common,code:first.code,quantity:first.quantity,colors:chosenColors(products.find(p=>p.code===first.code)||{},first.color),
+      price:first.total/first.quantity,detail:`Nombre: ${first.name} · ${first.tierLabel}${first.fee?` (+$${first.fee})`:''} · Solicitud ${first.reference}`})
+    :applyDatabaseAction(data,'create-order',{...common,rushFee:group.reduce((a,r)=>a+r.fee,0),
+      items:group.map(r=>{
+        const prod=products.find(p=>p.code===r.code)||{},def=prod.personalizationFields?.length?prod.personalizationFields:(products.find(p=>p.code===prod.baseCode&&!p.isVariant)?.personalizationFields||[]);
+        return {code:r.code,quantity:r.quantity,price:r.unitPrice,colors:chosenColors(prod,r.color),personalization:def.slice(0,1).map(f=>({label:f.label,value:r.name}))};
+      }),
+      detail:`Nombres: ${names} · ${first.tierLabel} · Solicitud ${first.reference}`});
+  for(const r of group){r.status='Aprobada';r.orderRow=created.row;r.decidedAt=now;r.print={state:'queued',message:'En cola para laminar',updatedAt:now}}
+  return {id:request.id,status:'Aprobada',orderRow:created.row,names:group.length};
 }
 
 export function saveCustomSettings(data,input){
@@ -149,7 +186,11 @@ export function reportPrint(data,input){
     if(r.print.startedAt){const h=(Date.parse(now)-Date.parse(r.print.startedAt))/36e5;if(h>0&&h<500)r.print.actualHours=Math.round(h*100)/100}
   }
   if(state==='ready'){const g=String(input.gcode||'');if(!/^[\w .()\-]{1,120}\.gcode$/i.test(g))fail('Nombre de G-code inválido.');r.print.gcode=g}
-  if(state==='done'){const sale=data.state.sales.find(o=>o.row===r.orderRow);if(sale&&['Por hacer','Imprimiendo'].includes(sale.status))sale.status='Impreso'}
+  if(state==='done'){
+    const sale=data.state.sales.find(o=>o.row===r.orderRow);
+    const allDone=customState(data).requests.filter(x=>x.orderRow===r.orderRow&&x.status==='Aprobada').every(x=>x.print?.state==='done');
+    if(sale&&allDone&&['Por hacer','Imprimiendo'].includes(sale.status))sale.status='Impreso';
+  }
   if(state==='printing'){const sale=data.state.sales.find(o=>o.row===r.orderRow);if(sale?.status==='Por hacer')sale.status='Imprimiendo'}
   return {id:r.id,print:r.print};
 }

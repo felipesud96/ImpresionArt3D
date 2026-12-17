@@ -153,8 +153,10 @@ export function fitName(ctx,rawName,rawParams){
       if(attached.some(a=>touches(c,[a]))){attached.push(c);grew=true}}}
     return {attached,loose:poly.filter(c=>!attached.includes(c))};
   };
+  const totalArea=Math.max(area(g),1e-6),isDot=c=>area([c])<0.06*totalArea;
   for(let guard=0;guard<16;guard++){
-    const {attached,loose}=analyse(g);
+    const {attached,loose:allLoose}=analyse(g);
+    const loose=allLoose.filter(c=>!isDot(c));                // puntos de la i y tildes: no se unen, se pegan a mano
     if(!loose.length)break;
     let pick=null;
     for(const c of loose){
@@ -168,7 +170,7 @@ export function fitName(ctx,rawName,rawParams){
   // ---- validaciones
   const em=s,gb=bounds(g);
   const comps=g.length;
-  const stillLoose=analyse(g).loose.length;
+  const after=analyse(g).loose,stillLoose=after.filter(c=>!isDot(c)).length,puntosSinUnir=after.filter(isDot).length;
   if(best.a<P.contactoMinMm2)problems.push(`La primera letra no se apoya en la hoja (${best.a.toFixed(1)} mm², mínimo ${P.contactoMinMm2}).`);
   if(best.c<P.contactoMinMm2)problems.push(`La última letra no llega al aro (${best.c.toFixed(1)} mm², mínimo ${P.contactoMinMm2}).`);
   if(em<P.tamanoLetraMinMm)problems.push(`Nombre muy largo: letras de ${em.toFixed(1)} mm (mínimo ${P.tamanoLetraMinMm}).`);
@@ -176,7 +178,7 @@ export function fitName(ctx,rawName,rawParams){
   if(fuera>P.salidaMaxMm2)problems.push(`El nombre se sale del adorno (${fuera.toFixed(1)} mm²; se permiten hasta ${P.salidaMaxMm2} mm²).`);
   if(stillLoose)problems.push(`${stillLoose} pieza(s) suelta(s).`);
   return {ok:problems.length===0,problems,polygons:g,bridges,params:P,name,
-    emMm:em,widthMm:gb.w,heightMm:gb.h,contactoA:best.a,contactoB:best.c,desplazamientoY:best.dy,piezas:comps,puentes:bridges.length,
+    emMm:em,widthMm:gb.w,heightMm:gb.h,contactoA:best.a,contactoB:best.c,desplazamientoY:best.dy,piezas:comps,puentes:bridges.length,puntosSinUnir,
     alturaTotalMm:P.baseMm+P.relieveMm};
 }
 

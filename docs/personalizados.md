@@ -8,3 +8,12 @@ Flujo: **catálogo público → solicitud → aprobación → pedido → 3MF →
 4. **Agente del taller** (opcional, `agent/README.md`): lamina y sube el G-code a Moonraker; la impresión solo inicia al confirmar «Cama libre».
 
 Requisitos: PostgreSQL/Supabase. Variable opcional `AGENT_TOKEN` para el agente. El comprobante no es un documento tributario.
+
+## Varios nombres en una solicitud
+El cliente puede agregar hasta 10 nombres (máximo 30 piezas en total) en una sola solicitud. Cada nombre queda como una esfera separada
+(con su 3MF y su turno en la cola de impresión), pero comparten número de solicitud, plazo de entrega y recargo de urgencia, que se calcula
+sobre el tiempo total. En el panel se aprueba o rechaza el pedido completo desde el primer nombre y se crea **un solo pedido** con una línea por nombre.
+El pedido pasa a *Impreso* cuando termina la última esfera.
+
+## Puntos de la i y tildes
+No se unen con puentes: quedan como piezas sueltas de 5 mm y se pegan a mano con una gota de adhesivo. La vista previa del editor avisa cuántas hay.
