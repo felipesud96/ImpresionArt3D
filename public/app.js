@@ -414,7 +414,7 @@ function moduleTabsMarkup(route){
   <div class="module-subnav-tabs">${tabs.map(([key,name])=>`<a href="#${key}" class="${key===route?'active':''}" ${key===route?'aria-current="page"':''}>${esc(name)}</a>`).join('')}</div>
   </nav>`;
 }
-function pageHead(title,sub,action=''){return `<div class="page-head"><div>${action?`<div class="head-actions">${action}</div>`:''}</div>`}
+function pageHead(title,sub,action=''){return `<div class="page-head"><div><h1>${esc(title)}</h1><p class="page-subtitle">${esc(sub)}</p></div>${action?`<div class="head-actions">${action}</div>`:''}</div>`}
 function btn(label,action='new-order',symbol='plus',secondary=false){return `<button class="button ${secondary?'':'primary'}" data-action="${action}">${icon(symbol)}${esc(label)}</button>`}
 function metric(label,value,note,symbol,accent){return `<div class="card metric"><div class="metric-top"><span class="metric-label">${esc(label)}</span><span class="metric-icon ${accent||''}">${icon(symbol)}</span></div><div class="metric-value">${value}</div><div class="metric-note">${note}</div></div>`}
 function pill(label){let kind=({'Entregado':'green','Pagado':'green','OK':'green','Impreso':'blue','Por entregar':'blue','Imprimiendo':'purple','Por hacer':'amber','Pendiente':'amber','Abono':'amber','Cancelado':'red','COMPRAR':'red','STOCK BAJO':'amber'}[String(label)]||'gray');if(String(label||'').startsWith('COMPRAR'))kind='red';return `<span class="pill ${kind}">${esc(label||'—')}</span>`}
