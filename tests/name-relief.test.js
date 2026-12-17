@@ -51,3 +51,14 @@ test('la altura (grosor) del nombre es siempre base + relieve, sin importar el l
   for(const n of ['Bo','Ana','JuanPablo','Maria de los Angeles'])assert.equal(fitName(ctx,n).alturaTotalMm,5);
   assert.equal(fitName(ctx,'Bo',{baseMm:4,relieveMm:1.5}).alturaTotalMm,5.5);
 });
+
+test('con alturas marcadas por clic, el extremo izquierdo cae en anclaAy y el derecho en anclaBy',()=>{
+  const low=fitName(ctx,'Felipe',{anclaAy:-5,anclaBy:-5,busquedaY:0});
+  const high=fitName(ctx,'Felipe',{anclaAy:4,anclaBy:4,busquedaY:0});
+  const leftY=r=>r.polygons.flat().flat().reduce((m,q)=>q[0]<m[0]?q:m)[1];
+  const rightY=r=>r.polygons.flat().flat().reduce((m,q)=>q[0]>m[0]?q:m)[1];
+  assert.ok(Math.abs(leftY(low)-rightY(low))<6);                          // al promediar, queda entre ambos extremos
+  assert.ok(Math.abs(leftY(high)-leftY(low)-9)<0.2,'subir 9 mm los clics sube 9 mm el nombre');
+  assert.throws(()=>normalizeParams({anclaAy:1000}),/anclaAy/);
+  assert.equal(normalizeParams({}).anclaAy,undefined);
+});

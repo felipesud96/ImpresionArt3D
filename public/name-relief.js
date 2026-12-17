@@ -123,7 +123,10 @@ export function fitName(ctx,rawName,rawParams){
   const zoneA=(z)=>box(z[0],-1e3,z[1],1e3);
   const siluA=intersection(sil,zoneA(P.zonaA)),siluB=intersection(sil,zoneA(P.zonaB));
   const textA=intersection(base,box(P.zonaA[0],-1e3,P.zonaA[1],1e3)),textB=intersection(base,box(P.zonaB[0],-1e3,P.zonaB[1],1e3));
-  const y0=P.centroY-(bb.y0+bb.y1)/2;
+  // Con las alturas marcadas por clic, el extremo izquierdo cae en anclaAy y el derecho en anclaBy; si no, se centra en centroY.
+  const yAt=(poly,left)=>{let pt=null;for(const ring of poly.flat())for(const q of ring)if(!pt||(left?q[0]<pt[0]:q[0]>pt[0]))pt=q;return pt?pt[1]:0};
+  const hasY=P.anclaAy!==undefined&&P.anclaBy!==undefined;
+  const y0=hasY?((P.anclaAy-yAt(base,true))+(P.anclaBy-yAt(base,false)))/2:P.centroY-(bb.y0+bb.y1)/2;
   let best=null;
   for(let dy=-P.busquedaY;dy<=P.busquedaY+1e-9;dy+=0.25){
     const a=area(intersection(translate(textA,0,y0+dy),siluA)),c=area(intersection(translate(textB,0,y0+dy),siluB));
