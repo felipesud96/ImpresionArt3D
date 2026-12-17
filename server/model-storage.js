@@ -23,3 +23,12 @@ export async function store3dModel(input){
  if(!response.ok){const detail=await response.text().catch(()=> '');fail('No se pudo guardar el archivo 3D en almacenamiento privado ('+response.status+'). '+detail.slice(0,180),503)}
  return {path,fileName:name,size:bytes.length,storage:'supabase-private'};
 }
+
+// Descarga un modelo guardado en el almacenamiento privado (para volver a generar el 3MF con el texto de cada pedido).
+export async function fetchStoredModel(path){
+ if(!/^templates\/[0-9a-f-]+\.(3mf|stl)$/i.test(String(path||'')))fail('El producto no tiene un modelo guardado.',409);
+ if(!/^https:\/\/[a-z0-9.-]+$/i.test(base())||!key())fail('Falta configurar Supabase para leer el modelo guardado.',503);
+ const response=await fetch(base()+'/storage/v1/object/i3d-models/'+path,{headers:{apikey:key(),Authorization:'Bearer '+key()}});
+ if(!response.ok)fail('No se pudo leer el modelo guardado ('+response.status+').',503);
+ return new Uint8Array(await response.arrayBuffer());
+}

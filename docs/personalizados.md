@@ -17,3 +17,12 @@ El pedido pasa a *Impreso* cuando termina la última esfera.
 
 ## Puntos de la i y tildes
 No se unen con puentes: quedan como piezas sueltas de 5 mm y se pegan a mano con una gota de adhesivo. La vista previa del editor avisa cuántas hay.
+
+## Texto sobre una superficie de un modelo (esculturas con base, pesas, placas)
+En el editor del producto, sección «Producto personalizable en 3D», elige **«Sobre una superficie del modelo»** y sube el 3MF completo.
+1. La app lee el modelo y muestra un visor 3D (se gira con el mouse). Las superficies planas libres que miran hacia arriba aparecen pintadas de color.
+2. Haz clic en la superficie donde va el texto (o usa los botones «Superficie N»).
+3. Con la vista superior de esa superficie, marca con un clic dónde empieza y dónde termina el texto, igual que en la esfera.
+4. Al pedir, el servidor toma el modelo original guardado en el almacenamiento privado y le agrega el texto en relieve (1 mm por defecto) sobre esa superficie.
+No usa IA: es todo cálculo de la propia app, así que agregar un producto nuevo no consume tokens.
+Limitaciones: la superficie debe ser horizontal y libre; el texto sale recto (no hay texto curvo todavía) y es del color del resto de la pieza.

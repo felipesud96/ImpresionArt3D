@@ -69,3 +69,23 @@ export function buildThreeMF({silhouette,namePolygons,baseMm,relieveMm,title='Ad
     ['3D/3dmodel.model',model]
   ]);
 }
+
+// Modelo original (triángulos sueltos en mm) + texto en relieve sobre una superficie. El texto nace un poco bajo la
+// superficie para que se funda con el modelo al laminar.
+export function buildSurfaceThreeMF({tris,namePolygons,z0,relieveMm,title='Modelo con texto',bed=[110,110]}){
+  if(!tris?.length||!namePolygons?.length)throw new Error('Falta el modelo o el texto para generar el archivo.');
+  const ids=new Map(),v=[],t=[];
+  for(let i=0;i<tris.length;i+=3){
+    const key=tris[i].toFixed(4)+','+tris[i+1].toFixed(4)+','+tris[i+2].toFixed(4);
+    let id=ids.get(key);if(id===undefined){id=v.length/3;ids.set(key,id);v.push(tris[i],tris[i+1],tris[i+2])}
+    t.push(id);
+  }
+  const text=extrude(namePolygons,z0-0.2,z0+relieveMm);
+  const model=`<?xml version="1.0" encoding="UTF-8"?>
+<model unit="millimeter" xml:lang="es-CL" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">${esc(title)}</metadata><metadata name="Application">ImpresionArt3D</metadata><resources>${meshXml(1,'Modelo',{v,t})}${meshXml(2,'Texto',text)}<object id="3" name="${esc(title)}" type="model"><components><component objectid="1"/><component objectid="2"/></components></object></resources><build><item objectid="3" transform="1 0 0 0 1 0 0 0 1 ${bed[0]} ${bed[1]} 0"/></build></model>`;
+  return zipStore([
+    ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>'],
+    ['_rels/.rels','<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
+    ['3D/3dmodel.model',model]
+  ]);
+}

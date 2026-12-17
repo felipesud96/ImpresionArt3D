@@ -79,6 +79,11 @@ export async function bindCustomRequests(root,{api,toast,refresh,state,data}){
     const r=data.requests.find(x=>x.id===btn.dataset.requestDownload);btn.disabled=true;
     try{
       const {fit,cfg}=await fitFor(r),mod=await import('./model-3mf.js');
+      if(cfg.params.superficieZ!==undefined){                       // texto sobre el modelo original: lo arma el servidor
+        const out=await api(`/api/custom/requests/${encodeURIComponent(r.id)}/3mf`);
+        const bin=Uint8Array.from(atob(out.base64),c=>c.charCodeAt(0));downloadBlob(bin,out.fileName);
+        if(!out.ok)toast('Se descargó, pero revisa el diseño.',true);return;
+      }
       if(!fit.polygons.length)throw new Error('No se pudo dibujar el nombre.');
       const bytes=mod.buildThreeMF({silhouette:cfg.silhouette,namePolygons:fit.polygons,baseMm:cfg.params.baseMm,relieveMm:cfg.params.relieveMm,title:`${r.productName} ${r.name}`});
       downloadBlob(bytes,`${safeFile(r.reference+' '+r.name)}.3mf`);

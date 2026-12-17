@@ -174,7 +174,7 @@ export function fitName(ctx,rawName,rawParams){
   if(best.a<P.contactoMinMm2)problems.push(`La primera letra no se apoya en la hoja (${best.a.toFixed(1)} mm², mínimo ${P.contactoMinMm2}).`);
   if(best.c<P.contactoMinMm2)problems.push(`La última letra no llega al aro (${best.c.toFixed(1)} mm², mínimo ${P.contactoMinMm2}).`);
   if(em<P.tamanoLetraMinMm)problems.push(`Nombre muy largo: letras de ${em.toFixed(1)} mm (mínimo ${P.tamanoLetraMinMm}).`);
-  const fuera=area(difference(g,hullOf(sil)));
+  const fuera=area(difference(g,P.superficieZ!==undefined?sil:hullOf(sil)));       // sobre una superficie, el texto debe quedar dentro de ella
   if(fuera>P.salidaMaxMm2)problems.push(`El nombre se sale del adorno (${fuera.toFixed(1)} mm²; se permiten hasta ${P.salidaMaxMm2} mm²).`);
   if(stillLoose)problems.push(`${stillLoose} pieza(s) suelta(s).`);
   // «hard»: fallas que impiden imprimir (no se apoya de verdad o quedan piezas sueltas). Lo milimétrico no cuenta.
@@ -295,4 +295,48 @@ ${text?`<path d="${text}" fill="#000" opacity=".22" transform="translate(.5 .7)"
 ${bridges?`<path d="${bridges}" fill="#e08a1e" opacity=".9"/>`:''}
 ${showAnchors?[P.anclaAx,P.anclaBx].map(x=>`<line x1="${x}" x2="${x}" y1="${vb[1]}" y2="${vb[1]+vb[3]}" stroke="#e08a1e" stroke-width=".25" stroke-dasharray="1.2 1.2"/>`).join(''):''}
 </svg>`;
+}
+
+// ---------------------------------------------------------------- modelo completo (para elegir la superficie del texto)
+// Todos los triángulos del 3MF (sin el texto del proyecto) en mm: Float32Array de 9 valores por triángulo.
+export async function trianglesFromThreeMF(arrayBuffer){
+  const zip=await readZip(arrayBuffer);
+  const main=await zip.text('3D/3dmodel.model');if(!main)throw new Error('El 3MF no contiene 3D/3dmodel.model.');
+  const settings=(await zip.text('Metadata/model_settings.config'))||'';
+  const textParts=new Set([...settings.matchAll(/<part\b[^>]*\bid="(\d+)"[^>]*>([\s\S]*?)<\/part>/g)].filter(m=>/slic3rpe:text\b/.test(m[2])).map(m=>m[1]));
+  const objs=meshes(main),item=/<build[\s\S]*?<item\b[^>]*objectid="(\d+)"/.exec(main)?.[1];
+  if(!item||!objs.has(item))throw new Error('El 3MF no tiene un objeto para imprimir.');
+  const out=[],cache=new Map();
+  const load=async path=>{if(!cache.has(path)){const x=await zip.text(path);cache.set(path,x?meshes(x):new Map())}return cache.get(path)};
+  const root=objs.get(item),sources=root.comps.length?root.comps:[{path:null,id:item,t:null}];
+  for(const c of sources){
+    if(textParts.has(c.id)&&root.comps.length)continue;
+    const o=(c.path?await load(c.path):objs).get(c.id);if(!o?.v)continue;
+    const V=o.v.map(([x,y,z])=>applyT(c.t,x,y,z));
+    for(const f of o.f)for(const i of f)out.push(...V[i]);
+  }
+  if(!out.length)throw new Error('No se encontró la geometría en el 3MF.');
+  return new Float32Array(out);
+}
+
+// Superficies planas que miran hacia arriba (tapa de una base, una placa…), de mayor a menor. Cada una: {z,area,polygon,bounds}.
+export function findUpFaces(tris,{minArea=25,maxFaces=8,zTol=0.06}={}){
+  const buckets=new Map();
+  for(let i=0;i<tris.length;i+=9){
+    const ax=tris[i],ay=tris[i+1],az=tris[i+2],bx=tris[i+3],by=tris[i+4],bz=tris[i+5],cx=tris[i+6],cy=tris[i+7],cz=tris[i+8];
+    if(Math.abs(az-bz)>zTol||Math.abs(az-cz)>zTol)continue;                      // no es horizontal
+    const cross=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax);                                  // >0: normal hacia +z
+    if(cross<=1e-9)continue;
+    const key=Math.round(az/zTol);
+    const b=buckets.get(key)||buckets.set(key,{zs:0,n:0,area:0,rings:[]}).get(key);
+    b.zs+=az;b.n++;b.area+=cross/2;b.rings.push([[[ax,ay],[bx,by],[cx,cy],[ax,ay]]]);
+  }
+  const faces=[];
+  for(const b of [...buckets.values()].filter(x=>x.area>=minArea).sort((a,c)=>c.area-a.area).slice(0,maxFaces)){
+    let polygon;try{polygon=polygonClipping.union(...b.rings)}catch{continue}
+    polygon=roundMP(simplifyMP(polygon,0.03));
+    const a=area(polygon);if(a<minArea||!polygon.length)continue;
+    faces.push({z:+(b.zs/b.n).toFixed(3),area:+a.toFixed(1),polygon,bounds:bounds(polygon)});
+  }
+  return faces.sort((a,c)=>c.area-a.area);
 }

@@ -428,6 +428,13 @@ async function api(req,res,pathname){
   const custom=await import('./custom-orders.js'),{changeDatabase}=await import('./postgres-storage.js');
   if(pathname==='/api/custom/requests'&&req.method==='GET'){const {payload}=await readDatabase();return json(res,200,custom.listCustom(payload))}
   if(pathname==='/api/custom/settings'&&req.method==='PUT'){const input=await body(req,20_000);const saved=await changeDatabase(d=>custom.saveCustomSettings(d,input));return json(res,200,{ok:true,settings:saved.result})}
+  const model3mf=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/3mf$/i);
+  if(model3mf&&req.method==='GET'){
+   const {payload}=await readDatabase(),request=payload.customOrders?.requests?.find(r=>r.id===model3mf[1]);
+   if(!request)throw error('Solicitud no encontrada.',404);
+   const {requestThreeMF}=await import('./custom-3mf.js'),built=await requestThreeMF(payload,request);
+   return json(res,200,{fileName:`${request.reference}.3mf`,base64:Buffer.from(built.bytes).toString('base64'),ok:built.fit.ok});
+  }
   const decision=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/decision$/i);
   if(decision&&req.method==='POST'){const input=await body(req,20_000);const saved=await changeDatabase(d=>custom.decideCustomRequest(d,{...input,id:decision[1]}));return json(res,200,{ok:true,...saved.result})}
   const act=pathname.match(/^\/api\/custom\/requests\/([a-f0-9-]+)\/(start|retry|waste|manual-done)$/i);
@@ -559,7 +566,7 @@ const server=http.createServer(async(req,res)=>{
     if(!job)return json(res,200,{job:null});
     try{
      const {payload}=await readDatabase(),request=payload.customOrders.requests.find(r=>r.id===job.id);
-     const {requestThreeMF}=await import('./custom-3mf.js'),built=requestThreeMF(payload,request);
+     const {requestThreeMF}=await import('./custom-3mf.js'),built=await requestThreeMF(payload,request);
      return json(res,200,{job:{...job,fileName:`${job.reference}.3mf`,threeMfBase64:Buffer.from(built.bytes).toString('base64')}});
     }catch(e){await changeDatabase(d=>custom.reportPrint(d,{id:job.id,state:'failed',message:e.message}));throw e}
    }

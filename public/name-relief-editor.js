@@ -11,7 +11,13 @@ export function nameReliefSectionMarkup(product){
  <p class="subtle-note">El cliente escribe un nombre y la app lo ajusta solo: parte apoyado en una hoja (ancla A), llega hasta el borde del adorno (ancla B) y sobresale del adorno solo lo que indiques. El tamaño de las letras no tiene límite: importa que el inicio y el final queden firmes.</p>
  <input type="hidden" name="nr_json" value="${esc(c?JSON.stringify({silhouette:c.silhouette,template:c.template,fieldLabel:c.fieldLabel}):'')}">
  <label class="field full"><span>Archivo del adorno (3MF de Creality Print u OrcaSlicer)</span><input type="file" name="nr_file" accept=".3mf"><small class="hint" data-nr-file>${c?esc('Cargado: '+(c.template?.name||'adorno')+'. Sube otro solo si quieres reemplazarlo.'):'Sube el adorno sin el nombre, o con él: el texto del proyecto se ignora.'}</small></label>
- ${num('Grosor del adorno (mm)','baseMm',p.baseMm,'Se toma del archivo al subirlo.')}
+ <label class="field full"><span>¿Dónde va el texto?</span><select name="nr_modo">
+   <option value="plano" ${p.superficieZ===undefined?'selected':''}>Cruzando un adorno plano (como la esfera)</option>
+   <option value="superficie" ${p.superficieZ!==undefined?'selected':''}>Sobre una superficie del modelo (base, placa, borde plano)</option></select>
+   <small class="hint">Elígelo antes de subir el archivo. «Sobre una superficie» sirve para esculturas con base, pesas, placas o pesebres.</small></label>
+ <input type="hidden" name="nr_superficieZ" value="${p.superficieZ??''}">
+ <div class="full name-relief-3d" data-nr-3d hidden><p class="subtle-note" data-nr-3dnote></p><div data-nr-3dhost></div><div class="button-row" data-nr-faces></div></div>
+ ${num('Grosor del adorno (mm)','baseMm',p.baseMm,'Se toma del archivo al subirlo (solo adornos planos).')}
  ${num('Relieve del nombre (mm)','relieveMm',p.relieveMm,'Cuánto sobresale. 1 mm → letras de 5 mm si el adorno es de 4 mm.')}
  ${num('Ancla A · inicio (x, mm)','anclaAx',p.anclaAx,'Dónde parte la primera letra (sobre una hoja).')}
  ${num('Ancla B · final (x, mm)','anclaBx',p.anclaBx,'Dónde termina la última letra (en el aro).')}
@@ -37,6 +43,7 @@ export function nameReliefSectionMarkup(product){
 }
 
 const optY=form=>Object.fromEntries(['anclaAy'].map(k=>[k,form.elements['nr_'+k]?.value]).filter(([,v])=>v!==undefined&&v!==''&&Number.isFinite(Number(v))).map(([k,v])=>[k,Number(v)]));
+const optZ=form=>{const v=form.elements.nr_superficieZ?.value;return v!==undefined&&v!==''&&Number.isFinite(Number(v))?{superficieZ:Number(v)}:{}};
 // Lee los parámetros del formulario. Devuelve null si la opción está desactivada.
 export function readNameRelief(form){
   const root=form.querySelector('[data-name-relief]');
@@ -46,7 +53,7 @@ export function readNameRelief(form){
   const v=n=>Number(form.elements['nr_'+n].value);
   return {enabled:true,silhouette:stored?.silhouette||[],template:stored?.template||{},fieldLabel:stored?.fieldLabel||'Nombre',
     params:{fuente:'Pacifico',baseMm:v('baseMm'),relieveMm:v('relieveMm'),anclaAx:v('anclaAx'),anclaBx:v('anclaBx'),
-      zonaA:[v('zonaA0'),v('zonaA1')],zonaB:[v('zonaB0'),v('zonaB1')],centroY:v('centroY'),busquedaY:v('busquedaY'),...optY(form),
+      zonaA:[v('zonaA0'),v('zonaA1')],zonaB:[v('zonaB0'),v('zonaB1')],centroY:v('centroY'),busquedaY:v('busquedaY'),...optY(form),...optZ(form),
       contactoMinMm2:v('contactoMinMm2'),puenteAnchoMm:v('puenteAnchoMm'),salidaMaxMm2:v('salidaMaxMm2'),toleranciaUnionMm:DEFAULT_PARAMS.toleranciaUnionMm,tamanoLetraMinMm:DEFAULT_PARAMS.tamanoLetraMinMm}};
 }
 
@@ -59,7 +66,7 @@ export function bindNameReliefEditor(form,{api,toast}){
   const stored=()=>form.elements.nr_json.value?JSON.parse(form.elements.nr_json.value):null;
   const load=async()=>{
     if(!engine){
-      engine=await import('./name-relief.js');
+      engine=await import('./name-relief.js');engine={...engine,mountPicker:(await import('./surface-picker.js')).mountSurfacePicker};
       const res=await fetch('/fonts/Pacifico-Regular.ttf');if(!res.ok)throw new Error('No se pudo cargar la tipografía.');
       font=engine.parseFont(await res.arrayBuffer());
     }
@@ -100,6 +107,37 @@ export function bindNameReliefEditor(form,{api,toast}){
   });
   const later=()=>{clearTimeout(timer);timer=setTimeout(refresh,250)};
   root.addEventListener('input',e=>{if(e.target.matches('[data-nr-name],input[name^="nr_"]:not([type=file]):not([type=hidden])'))later()});
+  // ---- Texto sobre una superficie del modelo: se ve en 3D y se elige con un clic
+  const box3d=root.querySelector('[data-nr-3d]'),note3d=root.querySelector('[data-nr-3dnote]'),host3d=root.querySelector('[data-nr-3dhost]'),facesBox=root.querySelector('[data-nr-faces]');
+  let picker=null;
+  const hide3d=()=>{picker?.dispose();picker=null;box3d.hidden=true};
+  const setVal=(n,v)=>{const el=form.elements['nr_'+n];if(el)el.value=String(Math.round(v*100)/100)};
+  async function chooseSurface(tris,name,path){
+    const faces=engine.findUpFaces(tris);
+    if(!faces.length){fileNote.textContent='No encontré una superficie plana libre en ese modelo. Revisa que tenga una base o placa con la cara superior horizontal.';toast(fileNote.textContent,true);return}
+    let zmin=Infinity,zmax=-Infinity;for(let i=2;i<tris.length;i+=3){zmin=Math.min(zmin,tris[i]);zmax=Math.max(zmax,tris[i])}
+    const apply=i=>{
+      const f=faces[i],b=f.bounds,w=b.w;
+      form.elements.nr_json.value=JSON.stringify({silhouette:f.polygon,template:{name,path,thicknessMm:+(zmax-zmin).toFixed(3)},fieldLabel:stored()?.fieldLabel||'Mensaje'});
+      form.elements.nr_superficieZ.value=String(f.z);
+      setVal('relieveMm',1);setVal('baseMm',Math.min(30,Math.max(0.4,+(zmax-zmin).toFixed(2))));
+      setVal('anclaAx',b.x0+w*0.1);setVal('anclaBx',b.x1-w*0.1);
+      setVal('zonaA0',b.x0);setVal('zonaA1',b.x0+w*0.3);setVal('zonaB0',b.x1-w*0.3);setVal('zonaB1',b.x1);
+      setVal('centroY',(b.y0+b.y1)/2);setVal('busquedaY',Math.min(3,b.h/4));setVal('salidaMaxMm2',2);
+      form.elements.nr_anclaAy.value='';
+      note3d.textContent=`Superficie elegida: ${f.area.toFixed(0)} mm² a ${f.z.toFixed(1)} mm de altura. Ahora marca abajo, con un clic, dónde empieza y dónde termina el texto.`;
+      facesBox.querySelectorAll('button').forEach((x,k)=>x.classList.toggle('primary',k===i));
+      refresh();
+    };
+    box3d.hidden=false;
+    note3d.textContent='Gira el modelo con el mouse. Las superficies planas libres están pintadas de color: haz clic en la que quieras para el texto.';
+    facesBox.replaceChildren(...faces.map((f,i)=>{const b=document.createElement('button');b.type='button';b.className='button small light';b.textContent=`Superficie ${i+1} · ${f.area.toFixed(0)} mm²`;b.addEventListener('click',()=>{picker?.select(i);apply(i)});return b}));
+    picker?.dispose();
+    try{picker=await engine.mountPicker(host3d,{tris,faces,onPick:apply})}catch(err){toast('No se pudo mostrar el visor 3D: '+err.message+'. Elige la superficie con los botones.',true);picker=null}
+    picker?.select(0);apply(0);
+    fileNote.textContent=`Modelo leído: ${faces.length} superficie(s) plana(s) disponible(s).`;
+  }
+  form.elements.nr_modo.addEventListener('change',()=>{if(form.elements.nr_modo.value==='plano'){form.elements.nr_superficieZ.value='';hide3d()}});
   form.elements.nr_file.addEventListener('change',async e=>{
     const file=e.target.files?.[0];if(!file)return;
     if(!/\.3mf$/i.test(file.name))return toast('Sube un archivo 3MF.',true);
@@ -108,10 +146,14 @@ export function bindNameReliefEditor(form,{api,toast}){
     try{
       await load();
       const buf=await file.arrayBuffer();
-      const out=await engine.silhouetteFromThreeMF(buf);
+      const surface=form.elements.nr_modo.value==='superficie';
+      const out=surface?null:await engine.silhouetteFromThreeMF(buf);
+      const tris=surface?await engine.trianglesFromThreeMF(buf):null;
       let path='';
       try{path=(await api('/api/3d/models/upload',{method:'POST',data:{fileName:file.name,mimeType:'model/3mf',dataUrl:await fileToDataURL(file)}})).path||''}
-      catch(err){toast('Se leyó el adorno, pero no se pudo guardar el archivo original: '+err.message,true)}
+      catch(err){toast('Se leyó el modelo, pero no se pudo guardar el archivo original: '+err.message,true)}
+      if(surface){await chooseSurface(tris,file.name,path);return}
+      form.elements.nr_superficieZ.value='';hide3d();
       form.elements.nr_json.value=JSON.stringify({silhouette:out.silhouette,template:{name:file.name,path,thicknessMm:out.thicknessMm},fieldLabel:stored()?.fieldLabel||'Nombre'});
       form.elements.nr_baseMm.value=out.thicknessMm;
       fileNote.textContent=`Adorno leído: ${out.bounds.w.toFixed(1)} × ${out.bounds.h.toFixed(1)} mm, grosor ${out.thicknessMm} mm${out.ignoredTextParts?' (se ignoró el texto del proyecto)':''}.`;
