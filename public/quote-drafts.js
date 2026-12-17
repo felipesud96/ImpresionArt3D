@@ -5,13 +5,29 @@ export function quoteDraftValidate(input,{now=new Date().toISOString(),id=''}={}
  const text=(name,max)=>String(input[name]||'').trim().slice(0,max);
  const status=String(input.status||'Borrador');
  if(!QUOTE_STATUSES.includes(status))throw Error('Estado de cotización no válido.');
- const code=text('code',80);
+ // Cotización de varios productos: `items` reemplaza a code/quantity/price (que resumen la primera línea).
+ let items=null;
+ if(Array.isArray(input.items)&&input.items.length){
+  if(input.items.length>15)throw Error('Una cotización admite máximo 15 líneas.');
+  items=input.items.map((it,i)=>{
+   const q=Number(it?.quantity),pr=Number(it?.price??it?.unitPrice),c=String(it?.code||'').trim().slice(0,80);
+   if(!c)throw Error('Línea '+(i+1)+': falta el producto.');
+   if(!Number.isSafeInteger(q)||q<1||q>10000)throw Error('Línea '+(i+1)+': cantidad inválida.');
+   if(!Number.isFinite(pr)||pr<0||pr>1e9)throw Error('Línea '+(i+1)+': precio inválido.');
+   const add=Number(it?.addOnUnits||0);
+   if(!Number.isSafeInteger(add)||add<0||add>q)throw Error('Línea '+(i+1)+': cantidad con fotografía inválida.');
+   return {code:c,name:String(it?.name||'').trim().slice(0,150),quantity:q,price:pr,addOnUnits:add,extra:Math.max(0,Math.round(Number(it?.extra)||0)),
+    colors:Array.isArray(it?.colors)?it.colors.slice(0,3).map(v=>String(v||'').slice(0,100)):[],
+    personalization:Array.isArray(it?.personalization)?it.personalization.slice(0,4).map(x=>({label:String(x?.label||'').slice(0,70),value:String(x?.value||'').slice(0,120)})):[]};
+  });
+ }
+ const code=items?items[0].code:text('code',80);
  const customer=text('customer',150);
- const quantity=Number(input.quantity);
- const unitPrice=Number(input.price);
+ const quantity=items?items.reduce((a,x)=>a+x.quantity,0):Number(input.quantity);
+ const unitPrice=items?items[0].price:Number(input.price);
  const photoUnits=Number(input.photoUnits||0);
  if(!code||!customer)throw Error('Indica un producto y el nombre del cliente.');
- if(!Number.isSafeInteger(quantity)||quantity<1||quantity>10000)throw Error('Cantidad de cotización inválida.');
+ if(!Number.isSafeInteger(quantity)||quantity<1||quantity>150000)throw Error('Cantidad de cotización inválida.');
  if(!Number.isFinite(unitPrice)||unitPrice<0||unitPrice>1e9)throw Error('Precio de cotización inválido.');
  if(!Number.isSafeInteger(photoUnits)||photoUnits<0||photoUnits>quantity)throw Error('Cantidad de fotografías no válida.');
  const quoteDate=text('quoteDate',10),delivery=text('delivery',80);
@@ -24,7 +40,8 @@ export function quoteDraftValidate(input,{now=new Date().toISOString(),id=''}={}
  const total=input.total===null||input.total===undefined||input.total===''?null:Number.isFinite(original)&&original>=0?Math.round(original):null;
  return {
   id:existingId||'Q-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9),
-  customer,phone:text('phone',40),code,productName:text('productName',150),
+  customer,phone:text('phone',40),code,productName:text('productName',150),items,
+  rushFee:Math.max(0,Math.round(Number(input.rushFee)||0)),
   quantity,price:unitPrice,colors,
   photoUnits,photoMode:photoUnits?'yes':'no',photoUnitPrice:Math.max(0,Number(input.photoUnitPrice)||0),
   boleta:text('boleta',10)||'No',packCode:text('packCode',80),

@@ -7,11 +7,11 @@ const ROUTES={
  cotizaciones:{label:'Cotizaciones',icon:'wallet'},
  produccion:{label:'Producción',tab:'Tablero',icon:'clock'},
  catalogo:{label:'Productos',icon:'layers'},
- inventario:{label:'Inventario',tab:'Stock',icon:'package'},
- filamentos:{label:'Filamentos',icon:'droplet'},
- empaques:{label:'Insumos y empaques',icon:'gift'},
+ inventario:{label:'Stock',tab:'Stock',icon:'package'},
+ filamentos:{label:'Filamentos',icon:'droplet',parent:'inventario'},
+ empaques:{label:'Insumos y empaques',icon:'gift',parent:'inventario'},
  clientes:{label:'Clientes',icon:'shopping'},
- compras:{label:'Compras',icon:'wallet'},
+ compras:{label:'Compras',icon:'wallet',parent:'inventario'},
  finanzas:{label:'Finanzas',tab:'Resultados',icon:'chart'},
  calculadora:{label:'Calculadora de costos',icon:'chart'},
  caja:{label:'Flujo de caja',tab:'Caja 13 semanas',icon:'wallet'},
@@ -32,15 +32,20 @@ const GROUPS=[
  {id:'finanzas',label:'Finanzas',icon:'chart',route:'finanzas',routes:['finanzas','caja','estadisticas','ahorro']},
  {id:'configuracion',label:'Configuración',icon:'settings',route:'configuracion',routes:['configuracion']}
 ];
-export const MODULES=GROUPS.map(({routes,...group})=>({...group,
- tabs:routes.map(route=>[route,ROUTES[route].tab||ROUTES[route].label])}));
+// Las rutas con `parent` son secciones internas de otra pestaña (p. ej. Filamentos dentro de Stock):
+// no suman pestañas al módulo, pero siguen siendo páginas válidas y pertenecen a su módulo.
+export const MODULES=GROUPS.map(({routes,...group})=>({...group,routes,
+ tabs:routes.filter(route=>!ROUTES[route].parent).map(route=>[route,ROUTES[route].tab||ROUTES[route].label])}));
+export const tabForRoute=route=>ROUTES[route]?.parent||route;
+// Secciones de la pantalla Stock, en el orden en que se muestran.
+export const STOCK_SECTIONS=[['inventario','Resumen y compras sugeridas'],['filamentos','Filamentos'],['empaques','Insumos y empaques'],['compras','Compras']];
 
 const MOBILE_PRIMARY=new Set(['inicio','pedidos','produccion','catalogo','inventario']);
 export function mobileNavigationGroups(nav=NAV){return {
   primary:nav.filter(([route])=>MOBILE_PRIMARY.has(route)),
   more:nav.filter(([route])=>!MOBILE_PRIMARY.has(route))
 };}
-export const moduleForRoute=route=>MODULES.find(group=>group.tabs.some(([page])=>page===route))||MODULES[0];
+export const moduleForRoute=route=>MODULES.find(group=>group.routes.includes(route))||MODULES[0];
 export const mainModuleNavigation=()=>MODULES.map(g=>[g.route,g.label,g.icon]);
 // Seis módulos caben en la barra inferior; no hace falta un botón «Más» para uno solo.
 export const moduleNavigationGroups=()=>({primary:mainModuleNavigation(),more:[]});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {NAV,MODULES,moduleForRoute,moduleTabs,moduleNavigationGroups,mainModuleNavigation} from '../public/navigation.js';
+import {NAV,MODULES,tabForRoute,STOCK_SECTIONS,moduleForRoute,moduleTabs,moduleNavigationGroups,mainModuleNavigation} from '../public/navigation.js';
 import {actionTasks,customerOrders,productProfitability,comprehensiveSearchItems,isoDay} from '../public/experience.js';
 import {taskCenterMarkup,clientDetailMarkup,filamentListTable,orderListTable,purchaseListTable,profitabilityMarkup} from '../public/experience-views.js';
 import {searchResults} from '../public/search.js';
@@ -16,9 +16,12 @@ const helpers={esc:x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').r
 test('Los 6 módulos conservan todas las rutas originales y cada una aparece una sola vez',()=>{
  assert.equal(MODULES.length,6);
  assert.deepEqual(MODULES.map(x=>x.label),['Inicio','Ventas','Producción','Productos y stock','Finanzas','Configuración']);
- const all=MODULES.flatMap(x=>x.tabs.map(t=>t[0]));
- assert.deepEqual(all.sort(),NAV.map(n=>n[0]).sort());
+ const all=MODULES.flatMap(x=>x.routes);
+ assert.deepEqual([...all].sort(),NAV.map(n=>n[0]).sort());
  assert.equal(new Set(all).size,NAV.length);
+ assert.deepEqual(moduleTabs('catalogo').map(x=>x[0]),['catalogo','calculadora','inventario']);
+ assert.equal(tabForRoute('compras'),'inventario');assert.equal(tabForRoute('catalogo'),'catalogo');
+ assert.deepEqual(STOCK_SECTIONS.map(x=>x[0]),['inventario','filamentos','empaques','compras']);
  assert.equal(moduleForRoute('filamentos').id,'productos');
  assert.equal(moduleForRoute('catalogo').id,'productos');
  assert.equal(moduleForRoute('calculadora').id,'productos');

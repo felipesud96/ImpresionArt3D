@@ -24,10 +24,11 @@ export function customRequestsPanel(data,state,{esc=escDefault}={}){
   <dl class="custom-request-facts"><div><dt>Entrega</dt><dd>${esc(r.tierLabel)} · ${fmt(r.deliveryDate)}</dd></div>
    <div><dt>Total</dt><dd>${clp(r.total)}${r.fee?` <small>(incluye urgencia ${clp(r.fee)})</small>`:''}</dd></div>
    <div><dt>Comprobante</dt><dd>${r.boleta==='Sí'?`Boleta con IVA incluido (${clp(r.ivaIncluded)})`:'Simple, sin IVA'}</dd></div>
+   ${r.print?.actualHours?`<div><dt>Tiempo real</dt><dd>${esc(r.print.actualHours)} h${r.estimatedHours?` <small>· estimado ${esc(r.estimatedHours)} h</small>`:''}</dd></div>`:''}
    ${r.print?`<div><dt>Impresión</dt><dd>${esc(PRINT_LABEL[r.print.state]||r.print.state)}${r.print.message?` <small>· ${esc(r.print.message)}</small>`:''}</dd></div>`:''}
    <div><dt>Estado del diseño</dt><dd data-request-fit>Revisando…</dd></div></dl></div>
  <div class="button-row"><button class="button" type="button" data-request-download="${esc(r.id)}">Descargar 3MF</button>
-  ${r.print?.state==='ready'?`<button class="button primary" type="button" data-request-start="${esc(r.id)}">Cama libre · iniciar impresión</button>`:''}${r.print?.state==='failed'?`<button class="button" type="button" data-request-retry="${esc(r.id)}">Reintentar</button>`:''}
+  ${r.print?.state==='ready'?`<button class="button primary" type="button" data-request-start="${esc(r.id)}">Cama libre · iniciar impresión</button>`:''}${r.print?.state==='failed'?`<button class="button" type="button" data-request-retry="${esc(r.id)}">Reintentar</button>${r.print.wasteRow?'':`<button class="button" type="button" data-request-waste="${esc(r.id)}" data-color="${esc(r.color||'')}">Registrar merma</button>`}`:''}
   ${r.status==='Por aprobar'?`<button class="button primary" type="button" data-request-approve="${esc(r.id)}">Aprobar y crear pedido</button><button class="button danger" type="button" data-request-reject="${esc(r.id)}">Rechazar</button>`:''}</div></article>`;
   };
   const tier=(id,label)=>{const t=s?.tiers?.find(x=>x.id===id)||{};
@@ -94,6 +95,10 @@ export async function bindCustomRequests(root,{api,toast,refresh,state,data}){
   }));
   panel.querySelectorAll('[data-request-retry]').forEach(b=>b.addEventListener('click',async()=>{
     try{await api(`/api/custom/requests/${encodeURIComponent(b.dataset.requestRetry)}/retry`,{method:'POST',data:{}});await refresh()}catch(e){toast(e.message,true)}
+  }));
+  panel.querySelectorAll('[data-request-waste]').forEach(b=>b.addEventListener('click',async()=>{
+    const grams=Number(prompt('¿Cuántos gramos de filamento se perdieron en la impresión fallida?'));if(!(grams>0))return;
+    try{await api(`/api/custom/requests/${encodeURIComponent(b.dataset.requestWaste)}/waste`,{method:'POST',data:{grams,color:b.dataset.color}});toast('Merma registrada en el estado de resultados.');await refresh()}catch(e){toast(e.message,true)}
   }));
   panel.querySelector('#rushSettingsForm')?.addEventListener('submit',async e=>{
     e.preventDefault();const f=e.currentTarget.elements,n=k=>Number(f[k].value);

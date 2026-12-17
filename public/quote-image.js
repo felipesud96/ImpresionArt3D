@@ -39,7 +39,46 @@ export function quotationData({quote,customer='',phone='',colors=[],photoUnits=0
   date:dd+'/'+mm+'/'+yyyy,delivery:String(delivery||''),deliveryManual:!!deliveryManual,notes:String(notes||'').trim(),
    thanksText:String(thanksText||DEFAULT_QUOTE_THANKS).trim().slice(0,48),paymentText:String(paymentText||DEFAULT_QUOTE_PAYMENT).trim().slice(0,90)};
 }
+// Cotización de varios productos: una fila por línea, subtotal por línea y total.
+export function multiQuotationData({customer='',phone='',items=[],rushFee=0,notes='',date='',delivery='',thanksText=DEFAULT_QUOTE_THANKS,paymentText=DEFAULT_QUOTE_PAYMENT}){
+ if(!Array.isArray(items)||!items.length)throw new Error('Agrega al menos un producto a la cotización.');
+ const rows=items.map(it=>{
+  const quantity=Number(it.quantity)||0,unitPrice=Number(it.unitPrice)||0,extra=Math.round(Number(it.extra)||0);
+  return {name:String(it.name||it.code||'Producto'),quantity,unitPrice,extra,subtotal:Math.round(quantity*unitPrice+extra),detail:String(it.detail||'')};
+ });
+ const subtotal=rows.reduce((a,r)=>a+r.subtotal,0),rush=Math.max(0,Math.round(Number(rushFee)||0));
+ return {multi:true,customer:String(customer||'Cliente').trim(),phone:String(phone||'').trim(),items:rows,subtotal,rushFee:rush,total:subtotal+rush,
+  date:localDate(date),delivery:String(delivery||''),notes:String(notes||'').trim(),
+  thanksText:String(thanksText||DEFAULT_QUOTE_THANKS).trim().slice(0,48),paymentText:String(paymentText||DEFAULT_QUOTE_PAYMENT).trim().slice(0,90)};
+}
+export function multiQuoteSvg(q){
+ const dark='#48392e',muted='#7d6a5a',border='#c9b6a3',MAX=9,shown=q.items.slice(0,MAX),more=q.items.length-shown.length;
+ const rows=shown.map((r,i)=>{const y=520+i*70;return `${i?`<path d="M110 ${y-34} H970" stroke="${border}" stroke-width="1.5" opacity=".6"/>`:''}
+  ${line(110,y,crop(r.name,34),`font-size="27" font-weight="700" fill="${dark}"`)}
+  ${line(110,y+28,r.quantity+' un. × '+quoteClp(r.unitPrice)+(r.extra?' + foto '+quoteClp(r.extra):'')+(r.detail?' · '+crop(r.detail,24):''),`font-size="20" fill="${muted}"`)}
+  ${line(970,y+6,quoteClp(r.subtotal),`font-size="27" font-weight="700" text-anchor="end" fill="${dark}"`)}`}).join('');
+ const bottom=520+shown.length*70+(more?40:0);
+ const foot=footerLines(q.paymentText,52);
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${QUOTE_WIDTH}" height="${QUOTE_HEIGHT}" viewBox="0 0 1080 1350" role="img" aria-label="Cotización de ImpresionArt3D" font-family="Georgia,serif">
+ <rect width="1080" height="1350" fill="#fffaf5"/><rect x="40" y="40" width="1000" height="1270" rx="40" fill="none" stroke="${border}" stroke-width="3"/>
+ ${line(540,150,'IMPRESIONART3D','font-size="56" font-weight="700" text-anchor="middle" letter-spacing="2" fill="'+dark+'"')}
+ ${line(540,200,'Diseñamos lo que tu mente crea','font-size="26" font-style="italic" text-anchor="middle" fill="'+muted+'"')}
+ <rect x="260" y="250" width="560" height="84" rx="42" fill="#eadbc8"/>${line(540,306,'COTIZACIÓN','font-size="46" font-weight="700" text-anchor="middle" letter-spacing="4" fill="'+dark+'"')}
+ ${line(110,400,'Cliente: '+crop(q.customer,34),'font-size="28" font-weight="700" fill="'+dark+'"')}
+ ${line(970,400,'Fecha: '+q.date,'font-size="24" text-anchor="end" fill="'+muted+'"')}
+ <path d="M110 440 H970" stroke="${border}" stroke-width="2.5"/>
+ ${rows}${more?line(110,bottom-12,'… y '+more+' producto(s) más','font-size="22" font-style="italic" fill="'+muted+'"'):''}
+ <path d="M110 ${bottom} H970" stroke="${border}" stroke-width="2.5"/>
+ ${q.rushFee?line(110,bottom+46,'Recargo de urgencia','font-size="24" fill="'+muted+'"')+line(970,bottom+46,quoteClp(q.rushFee),'font-size="26" text-anchor="end" fill="'+dark+'"'):''}
+ <rect x="150" y="${bottom+70}" width="780" height="96" rx="48" fill="#eadbc8"/>${line(540,bottom+134,'TOTAL: '+quoteClp(q.total),'font-size="50" font-weight="700" text-anchor="middle" fill="'+dark+'"')}
+ ${q.delivery?line(540,bottom+214,'Entrega estimada: '+localDate(q.delivery),'font-size="25" text-anchor="middle" fill="'+muted+'"'):''}
+ ${q.notes?line(540,bottom+256,crop(q.notes,60),'font-size="21" font-style="italic" text-anchor="middle" fill="'+muted+'"'):''}
+ ${line(540,1190,q.thanksText,'font-size="32" font-style="italic" text-anchor="middle" fill="'+dark+'"')}
+ ${foot.map((l,i)=>line(540,1232+i*30,l,'font-size="22" text-anchor="middle" fill="'+muted+'"')).join('')}
+</svg>`;
+}
 export function quoteSvg(data){
+ if(data?.multi)return multiQuoteSvg(data);
  const q=data;
  const dark='#48392e',muted='#7d6a5a',border='#c9b6a3',botanical='#bba68d',card='#fffaf4';
  const flower=(x,y,scale,flip=1)=>`<g transform="translate(${x} ${y}) scale(${scale*flip} ${scale})" fill="none" stroke="${botanical}" stroke-width="3.7" opacity=".58">

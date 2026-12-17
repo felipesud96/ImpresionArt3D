@@ -46,6 +46,14 @@ function chosenColors(product,color){
 }
 
 // Valores que ve el cliente. Nunca devuelve costos ni datos internos.
+// Factor real/estimado de las últimas impresiones terminadas (acotado 0,5–2). Con menos de 3 trabajos no se corrige.
+export function printCalibration(data){
+  const done=customState(data).requests.filter(r=>r.print?.state==='done'&&r.print.actualHours>0&&r.estimatedHours>0).slice(0,10);
+  if(done.length<3)return {factor:1,samples:done.length};
+  const real=done.reduce((a,r)=>a+r.print.actualHours,0),est=done.reduce((a,r)=>a+r.estimatedHours,0);
+  return {factor:Math.min(2,Math.max(0.5,Math.round(real/est*100)/100)),samples:done.length};
+}
+
 export function customQuote(data,input){
   const quantity=Number(input.quantity);
   if(!Number.isInteger(quantity)||quantity<1||quantity>20)fail('La cantidad debe ser entre 1 y 20.');
@@ -53,9 +61,11 @@ export function customQuote(data,input){
   const {product}=customProduct(data,input.code);
   const settings=customSettings(data);
   const q=currentQuote(data,{code:product.code,quantity,boleta,colors:chosenColors(product,input.color),hoursPerDay:settings.hoursPerDay});
-  const options=deliveryOptions({today:todayChile(),ownHours:q.work.orderHours,normalDays:q.work.estimatedDays,settings})
+  const calibration=printCalibration(data);
+  const ownHours=Math.round(q.work.orderHours*calibration.factor*100)/100;
+  const options=deliveryOptions({today:todayChile(),ownHours,normalDays:q.work.estimatedDays,settings})
     .map(o=>({...o,total:Math.round(q.gross+o.fee)}));
-  return {code:product.code,quantity,boleta,unitPrice:Math.round(q.unitPrice),subtotal:Math.round(q.gross),ivaIncluded:Math.round(q.vat),options};
+  return {code:product.code,quantity,boleta,unitPrice:Math.round(q.unitPrice),subtotal:Math.round(q.gross),ivaIncluded:Math.round(q.vat),options,estimatedHours:ownHours,calibration};
 }
 
 export function createCustomRequest(data,input){
@@ -76,7 +86,7 @@ export function createCustomRequest(data,input){
     code:product.code,productName:product.name+(product.variantLabel&&product.variantLabel!=='Principal'?' · '+product.variantLabel:''),
     quantity:quote.quantity,color:String(input.color||''),name,customer,phone,boleta:quote.boleta,
     tier:option.id,tierLabel:option.label,deliveryDate:option.date,fee:option.fee,unitPrice:quote.unitPrice,subtotal:quote.subtotal,
-    ivaIncluded:quote.ivaIncluded,total:option.total,orderRow:null
+    ivaIncluded:quote.ivaIncluded,total:option.total,estimatedHours:quote.estimatedHours,orderRow:null
   };
   c.requests.unshift(request);
   return {reference:request.reference,total:request.total,deliveryDate:request.deliveryDate,tierLabel:request.tierLabel,fee:request.fee,
@@ -132,6 +142,12 @@ export function reportPrint(data,input){
   if(!PRINT_NEXT[state])fail('Estado de impresión inválido.');
   if(!PRINT_NEXT[state].includes(r.print?.state))fail('Transición de impresión no permitida.',409);
   touch(r,state,input.message);
+  const now=r.print.updatedAt;
+  if(state==='printing')r.print.startedAt=now;
+  if(state==='done'||state==='failed'){
+    r.print.finishedAt=now;
+    if(r.print.startedAt){const h=(Date.parse(now)-Date.parse(r.print.startedAt))/36e5;if(h>0&&h<500)r.print.actualHours=Math.round(h*100)/100}
+  }
   if(state==='ready'){const g=String(input.gcode||'');if(!/^[\w .()\-]{1,120}\.gcode$/i.test(g))fail('Nombre de G-code inválido.');r.print.gcode=g}
   if(state==='done'){const sale=data.state.sales.find(o=>o.row===r.orderRow);if(sale&&['Por hacer','Imprimiendo'].includes(sale.status))sale.status='Impreso'}
   if(state==='printing'){const sale=data.state.sales.find(o=>o.row===r.orderRow);if(sale?.status==='Por hacer')sale.status='Imprimiendo'}
@@ -149,4 +165,16 @@ export function retryPrint(data,input){
   const r=customState(data).requests.find(x=>x.id===input.id);if(!r)fail('Solicitud no encontrada.',404);
   if(r.print?.state!=='failed')fail('Solo se puede reintentar un trabajo con error.',409);
   r.print={state:'queued',message:'Reintento solicitado',updatedAt:new Date().toISOString()};return {id:r.id,print:r.print};
+}
+
+// Impresión fallida: el administrador registra los gramos perdidos y se anota como merma del filamento.
+export function registerPrintWaste(data,input){
+  const r=customState(data).requests.find(x=>x.id===input.id);if(!r)fail('Solicitud no encontrada.',404);
+  if(r.print?.state!=='failed')fail('Solo se puede registrar merma de una impresión fallida.',409);
+  if(r.print.wasteRow)fail('La merma de este trabajo ya fue registrada.',409);
+  const grams=Number(input.grams);if(!(grams>0&&grams<=2000))fail('Ingresa los gramos perdidos (máximo 2000).');
+  const color=String(input.color||r.color||'');
+  const out=applyDatabaseAction(data,'waste',{color,grams,reason:'Impresión fallida',notes:`Solicitud ${r.reference} · ${r.print.message||''}`.slice(0,200)});
+  r.print.wasteRow=out.row;r.print.wasteGrams=grams;
+  return {id:r.id,print:r.print,row:out.row};
 }

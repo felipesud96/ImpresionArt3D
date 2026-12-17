@@ -23,7 +23,22 @@ export SLICER_CMD='orca-slicer --slice 0 --load-settings "/home/pi/perfil/maquin
 node agent/workshop-agent.mjs
 ```
 
-`{input}` y `{outdir}` los reemplaza el agente. Para dejarlo siempre activo usa un servicio `systemd` con `Restart=always`.
+`{input}` y `{outdir}` los reemplaza el agente.
+
+### Dejarlo siempre activo (systemd)
+```bash
+mkdir -p /home/pi/pive-agent && cp agent/workshop-agent.mjs /home/pi/pive-agent/
+sudo cp agent/pive-agent.env.example /etc/pive-agent.env && sudo chmod 600 /etc/pive-agent.env
+sudo nano /etc/pive-agent.env          # completa APP_URL, AGENT_TOKEN, MOONRAKER_URL y SLICER_CMD
+sudo cp agent/pive-agent.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now pive-agent
+journalctl -u pive-agent -f            # ver qué está haciendo
+```
+
+## Horas reales y merma
+- El agente avisa cuándo empieza y cuándo termina cada impresión; la app guarda el **tiempo real** y lo compara con el estimado.
+- Con 3 o más trabajos terminados, la app corrige sola el estimado de entrega (factor real/estimado, entre 0,5 y 2) para que las fechas que ve el cliente sean más fieles.
+- Si una impresión falla, en Personalizados aparece **Registrar merma**: ingresas los gramos perdidos y se descuentan del filamento y del estado de resultados.
 
 ## Importante
 - **Probar primero con la impresora vacía**: el comando del laminador depende de tu versión de OrcaSlicer; ajústalo hasta que genere un `.gcode`.
