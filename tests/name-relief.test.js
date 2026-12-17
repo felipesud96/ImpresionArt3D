@@ -61,3 +61,11 @@ test('con la altura marcada por clic, la parte superior de la primera letra cae 
   assert.throws(()=>normalizeParams({anclaAy:1000}),/anclaAy/);
   assert.equal(normalizeParams({}).anclaAy,undefined);
 });
+
+test('con clic de inicio, la esquina superior de la primera letra queda en el ancla A y la cola sobresale a la izquierda',()=>{
+  const sin=fitName(ctx,'Felipe',{anclaAx:-20,anclaBx:36,busquedaY:0});
+  const con=fitName(ctx,'Felipe',{anclaAx:-20,anclaBx:36,anclaAy:4,busquedaY:0});
+  assert.ok(Math.abs(bounds(sin.polygons).x0+20)<0.6);
+  assert.ok(bounds(con.polygons).x0<-20.5,'la cola queda a la izquierda del ancla: '+bounds(con.polygons).x0);
+  assert.ok(Math.abs(bounds(con.polygons).x1-36)<0.6);
+});

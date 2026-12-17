@@ -119,14 +119,22 @@ export function fitName(ctx,rawName,rawParams){
   if(!name)return {ok:false,problems:['Escribe un nombre.'],polygons:[],bridges:[],params:P};
   const {shape,first}=textParts(ctx.font,name),b0=bounds(shape);
   if(!b0||b0.w<=0)return {ok:false,problems:['El nombre no tiene letras que dibujar.'],polygons:[],bridges:[],params:P};
-  const s=(P.anclaBx-P.anclaAx)/b0.w;                       // mm por em: estira el nombre de A a B
-  const base=translate(scaleAbout0(shape,s),P.anclaAx-b0.x0*s,0);
+  // Con el clic de inicio por altura, la referencia es la esquina superior izquierda de la primera letra (no su cola).
+  const fb=first.length?bounds(first):null;
+  let refX=b0.x0;
+  if(P.anclaAy!==undefined&&fb){
+    const cut=fb.y1-0.15*fb.h;let m=Infinity;
+    for(const ring of first.flat())for(const q of ring)if(q[1]>=cut&&q[0]<m)m=q[0];
+    if(Number.isFinite(m))refX=m;
+  }
+  const s=(P.anclaBx-P.anclaAx)/(b0.x1-refX);               // mm por em: estira el nombre de A a B
+  const base=translate(scaleAbout0(shape,s),P.anclaAx-refX*s,0);
   const bb=bounds(base),sil=ctx.silhouette;
   const zoneA=(z)=>box(z[0],-1e3,z[1],1e3);
   const siluA=intersection(sil,zoneA(P.zonaA)),siluB=intersection(sil,zoneA(P.zonaB));
   const textA=intersection(base,box(P.zonaA[0],-1e3,P.zonaA[1],1e3)),textB=intersection(base,box(P.zonaB[0],-1e3,P.zonaB[1],1e3));
   // Con la altura marcada por clic, la parte superior de la primera letra cae en anclaAy; si no, el nombre se centra en centroY.
-  const firstTop=first.length?bounds(translate(scaleAbout0(first,s),P.anclaAx-b0.x0*s,0)).y1:bb.y1;
+  const firstTop=first.length?bounds(translate(scaleAbout0(first,s),P.anclaAx-refX*s,0)).y1:bb.y1;
   const y0=P.anclaAy!==undefined?P.anclaAy-firstTop:P.centroY-(bb.y0+bb.y1)/2;
   let best=null;
   for(let dy=-P.busquedaY;dy<=P.busquedaY+1e-9;dy+=0.25){
