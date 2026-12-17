@@ -95,3 +95,18 @@ test('La pestaña Cotizaciones está en Ventas y el frontend conserva el víncul
   assert.ok(app.includes(value),value);
  assert.match(app,/if\(r\)\{clearOrderDraft\(\);quotePreset=null;await finishAcceptedQuote/);
 });
+
+import {multiQuotationData,quoteSvg} from '../public/quote-image.js';
+test('cotización de varios productos: valida líneas, resume cantidades y conserva items',()=>{
+ const d=quoteDraftValidate({customer:'Ana',items:[{code:'A',name:'Esfera',quantity:2,price:4500},{code:'B',quantity:3,price:1500,extra:300,addOnUnits:1}],rushFee:2000,total:15800});
+ assert.equal(d.code,'A');assert.equal(d.quantity,5);assert.equal(d.items.length,2);assert.equal(d.items[1].extra,300);assert.equal(d.rushFee,2000);
+ assert.throws(()=>quoteDraftValidate({customer:'Ana',items:[{code:'A',quantity:0,price:1}]}),/cantidad/i);
+ assert.throws(()=>quoteDraftValidate({customer:'Ana',items:[{code:'A',quantity:1,price:1,addOnUnits:2}]}),/fotograf/i);
+ assert.throws(()=>quoteDraftValidate({customer:'Ana',items:Array.from({length:16},()=>({code:'A',quantity:1,price:1}))}),/15/);
+});
+test('imagen de cotización de varios productos suma líneas y recargo',()=>{
+ const data=multiQuotationData({customer:'Ana & Co',items:[{name:'Esfera',quantity:2,unitPrice:4500},{name:'Llavero',quantity:4,unitPrice:1500,extra:800}],rushFee:2000,date:'2026-12-17'});
+ assert.equal(data.total,2*4500+4*1500+800+2000);
+ const svg=quoteSvg(data);assert.match(svg,/COTIZACIÓN/);assert.match(svg,/Ana &amp; Co/);assert.match(svg,/\$17\.800/);
+ assert.throws(()=>multiQuotationData({items:[]}),/al menos/);
+});

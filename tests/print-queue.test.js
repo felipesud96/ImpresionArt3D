@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeDemoStore} from '../server/demo.js';
 import {createImportedState,applyDatabaseAction} from '../server/postgres-state.js';
-import {createCustomRequest,decideCustomRequest,claimNextPrintJob,reportPrint,requestPrintStart,printCommands,retryPrint,listCustom} from '../server/custom-orders.js';
+import {createCustomRequest,decideCustomRequest,claimNextPrintJob,reportPrint,requestPrintStart,printCommands,retryPrint,listCustom,registerPrintWaste,printCalibration,customQuote} from '../server/custom-orders.js';
 import {requestThreeMF} from '../server/custom-3mf.js';
 import {createAgent} from '../agent/workshop-agent.mjs';
 
@@ -81,4 +81,30 @@ test('agente: si falla el laminador reporta el error',async()=>{
     if(u.pathname.endsWith('/report')){reports.push(JSON.parse(opts.body));return ok({})}throw new Error('x')};
   const agent=createAgent({appUrl:'https://app',token:'t',moonraker:'http://i',slicerCmd:'x',fetchFn,run:async()=>{throw new Error('Falló el laminador')}});
   assert.match(await agent.tick(),/error/);assert.equal(reports[0].state,'failed');
+});
+
+test('horas reales, calibración del estimado y merma por impresión fallida',()=>{
+  const {data,id}=setup();
+  const req=()=>listCustom(data).requests[0];
+  assert.ok(req().estimatedHours>0);
+  assert.equal(printCalibration(data).factor,1);
+  claimNextPrintJob(data);reportPrint(data,{id,state:'ready',gcode:'P-1.gcode'});requestPrintStart(data,{id,bedClear:true});
+  reportPrint(data,{id,state:'printing'});
+  req().print.startedAt=new Date(Date.now()-3*36e5).toISOString();            // simula 3 h de impresión
+  reportPrint(data,{id,state:'failed',message:'cancelled'});
+  assert.ok(Math.abs(req().print.actualHours-3)<0.05);
+  assert.throws(()=>registerPrintWaste(data,{id,grams:0}),/gramos/);
+  const before=data.state.wasteLogs.length;
+  registerPrintWaste(data,{id,grams:7,color:'Blanco'});
+  assert.equal(data.state.wasteLogs.length,before+1);assert.equal(data.state.wasteLogs[0].reason,'Impresión fallida');
+  assert.throws(()=>registerPrintWaste(data,{id,grams:7,color:'Blanco'}),/ya fue/);
+});
+test('la calibración sube el estimado cuando la impresora tarda más de lo previsto',()=>{
+  const {data}=setup();
+  const reqs=listCustom(data).requests;
+  const base=customQuote(data,{code:'ESF',quantity:1,boleta:'No'}).estimatedHours;
+  for(let i=0;i<3;i++)reqs.unshift({id:'x'+i,estimatedHours:2,print:{state:'done',actualHours:3}});
+  data.customOrders.requests=reqs;
+  const cal=printCalibration(data);assert.equal(cal.factor,1.5);
+  assert.ok(Math.abs(customQuote(data,{code:'ESF',quantity:1,boleta:'No'}).estimatedHours-base*1.5)<0.02);
 });

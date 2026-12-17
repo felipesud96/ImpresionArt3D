@@ -1,0 +1,16 @@
+[Unit]
+Description=Agente del taller PiVe (cola de impresión -> Moonraker)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/pive-agent
+EnvironmentFile=/etc/pive-agent.env
+ExecStart=/usr/bin/node /home/pi/pive-agent/workshop-agent.mjs
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
