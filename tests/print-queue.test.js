@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeDemoStore} from '../server/demo.js';
 import {createImportedState,applyDatabaseAction} from '../server/postgres-state.js';
-import {createCustomRequest,decideCustomRequest,claimNextPrintJob,reportPrint,requestPrintStart,printCommands,retryPrint,listCustom,registerPrintWaste,printCalibration,customQuote} from '../server/custom-orders.js';
+import {createCustomRequest,decideCustomRequest,claimNextPrintJob,reportPrint,requestPrintStart,printCommands,retryPrint,listCustom,registerPrintWaste,printCalibration,customQuote,markManualDone} from '../server/custom-orders.js';
 import {requestThreeMF} from '../server/custom-3mf.js';
 import {createAgent} from '../agent/workshop-agent.mjs';
 
@@ -130,4 +130,21 @@ test('pedido con varios nombres: una referencia, un solo pedido y se imprime esf
   finish();assert.equal(sale.status,'Imprimiendo');
   finish();assert.notEqual(sale.status,'Impreso');
   finish();assert.equal(sale.status,'Impreso');
+});
+
+test('un nombre con falla grave se marca para hacer a mano, no entra a la cola y el pedido espera',()=>{
+  const {data}=setup();
+  data.customOrders.requests.length=0;
+  createCustomRequest(data,{code:'ESF',boleta:'No',tier:'normal',customer:'Cli',phone:'912345678',items:[{name:'Ana',quantity:1},{name:'Luis',quantity:1}]});
+  const reqs=listCustom(data).requests;
+  reqs[1].review={manual:true,problems:['La primera letra no se apoya en la hoja.']};      // simula una falla grave
+  decideCustomRequest(data,{id:reqs[0].id,decision:'approve'});
+  const [a,b]=listCustom(data).requests;
+  assert.equal(a.print.state,'queued');assert.equal(b.print.state,'manual');
+  assert.equal(claimNextPrintJob(data).job.id,a.id);assert.equal(claimNextPrintJob(data).job,null);   // lo manual no va al laminador
+  reportPrint(data,{id:a.id,state:'ready',gcode:'P.gcode'});requestPrintStart(data,{id:a.id,bedClear:true});reportPrint(data,{id:a.id,state:'printing'});reportPrint(data,{id:a.id,state:'done'});
+  const sale=data.state.sales.find(s=>s.row===a.orderRow);
+  assert.notEqual(sale.status,'Impreso');                                                    // falta la pieza manual
+  markManualDone(data,{id:b.id});assert.equal(sale.status,'Impreso');
+  assert.throws(()=>markManualDone(data,{id:b.id}),/a mano/);
 });

@@ -177,7 +177,9 @@ export function fitName(ctx,rawName,rawParams){
   const fuera=area(difference(g,hullOf(sil)));
   if(fuera>P.salidaMaxMm2)problems.push(`El nombre se sale del adorno (${fuera.toFixed(1)} mm²; se permiten hasta ${P.salidaMaxMm2} mm²).`);
   if(stillLoose)problems.push(`${stillLoose} pieza(s) suelta(s).`);
-  return {ok:problems.length===0,problems,polygons:g,bridges,params:P,name,
+  // «hard»: fallas que impiden imprimir (no se apoya de verdad o quedan piezas sueltas). Lo milimétrico no cuenta.
+  const hard=best.a<P.contactoMinMm2*0.5||best.c<P.contactoMinMm2*0.5||stillLoose>0;
+  return {ok:problems.length===0,hard,problems,polygons:g,bridges,params:P,name,
     emMm:em,widthMm:gb.w,heightMm:gb.h,contactoA:best.a,contactoB:best.c,desplazamientoY:best.dy,piezas:comps,puentes:bridges.length,puntosSinUnir,
     alturaTotalMm:P.baseMm+P.relieveMm};
 }
@@ -282,14 +284,14 @@ export async function silhouetteFromThreeMF(arrayBuffer,{simplify=0.03}={}){
 
 // ---------------------------------------------------------------- vista previa (SVG)
 const pathOf=(mp)=>mp.map(poly=>poly.map(r=>'M'+r.map(([x,y])=>x.toFixed(2)+' '+(-y).toFixed(2)).join('L')+'Z').join('')).join('');
-export function previewSvg({silhouette,result,showAnchors=true,size=520}){
+export function previewSvg({silhouette,result,showAnchors=true,size=520,neutral=false}){
   const B=bounds(silhouette),m=4,vb=[B.x0-m,-B.y1-m,B.w+2*m,B.h+2*m];
   const r=result||{},P=r.params||DEFAULT_PARAMS,dark='#1d4558';
   const text=r.polygons?.length?pathOf(r.polygons):'';
   const bridges=(r.bridges||[]).map(b=>pathOf(b)).join('');
   return `<svg viewBox="${vb.map(n=>n.toFixed(2)).join(' ')}" width="${size}" role="img" aria-label="Vista previa del adorno con el nombre" xmlns="http://www.w3.org/2000/svg">
 <path d="${pathOf(silhouette)}" fill="#d9d4cc" fill-rule="evenodd" stroke="#8a8378" stroke-width=".25"/>
-${text?`<path d="${text}" fill="#000" opacity=".22" transform="translate(.5 .7)" fill-rule="evenodd"/><path d="${text}" fill="${r.ok?'#2f6f8f':'#c0392b'}" fill-rule="evenodd" stroke="${dark}" stroke-width=".2"/>`:''}
+${text?`<path d="${text}" fill="#000" opacity=".22" transform="translate(.5 .7)" fill-rule="evenodd"/><path d="${text}" fill="${r.ok||neutral?'#2f6f8f':'#c0392b'}" fill-rule="evenodd" stroke="${dark}" stroke-width=".2"/>`:''}
 ${bridges?`<path d="${bridges}" fill="#e08a1e" opacity=".9"/>`:''}
 ${showAnchors?[P.anclaAx,P.anclaBx].map(x=>`<line x1="${x}" x2="${x}" y1="${vb[1]}" y2="${vb[1]+vb[3]}" stroke="#e08a1e" stroke-width=".25" stroke-dasharray="1.2 1.2"/>`).join(''):''}
 </svg>`;
