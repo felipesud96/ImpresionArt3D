@@ -18,7 +18,7 @@ export function nameReliefSectionMarkup(product){
  ${num('Zona de apoyo A: desde (x)','zonaA0',p.zonaA[0])}${num('Zona de apoyo A: hasta (x)','zonaA1',p.zonaA[1])}
  ${num('Zona de apoyo B: desde (x)','zonaB0',p.zonaB[0])}${num('Zona de apoyo B: hasta (x)','zonaB1',p.zonaB[1])}
  ${num('Altura del centro (y, mm)','centroY',p.centroY,'Se usa si no marcas el inicio y el final con clic.')}
- ${num('Altura del inicio (y, mm)','anclaAy',p.anclaAy??'','Se llena sola con el clic.')}${num('Altura del final (y, mm)','anclaBy',p.anclaBy??'','Se llena sola con el clic.')}
+ ${num('Altura de la parte superior de la 1.ª letra (y, mm)','anclaAy',p.anclaAy??'','Se llena sola con el clic de inicio.')}
  ${num('Búsqueda vertical (± mm)','busquedaY',p.busquedaY,'Cuánto puede subir o bajar para apoyarse mejor.')}
  ${num('Apoyo mínimo (mm²)','contactoMinMm2',p.contactoMinMm2,'Superficie mínima de contacto en cada extremo.')}
  ${num('Ancho de puentes (mm)','puenteAnchoMm',p.puenteAnchoMm,'Unen puntos de la i, tildes y letras sueltas.')}
@@ -27,7 +27,7 @@ export function nameReliefSectionMarkup(product){
    <div class="name-relief-status" data-nr-status role="status" aria-live="polite"></div>
    <div class="name-relief-pick" role="group" aria-label="Marcar en la imagen">
      <span class="subtle-note" data-nr-pickhint>Marca con un clic en la imagen:</span>
-     <button type="button" class="button small light" data-nr-pick="A">1. Dónde empieza el nombre</button>
+     <button type="button" class="button small light" data-nr-pick="A">1. Arriba de la primera letra</button>
      <button type="button" class="button small light" data-nr-pick="B">2. Dónde termina el nombre</button>
    </div>
    <div class="name-relief-preview" data-nr-preview></div>
@@ -35,7 +35,7 @@ export function nameReliefSectionMarkup(product){
 </div>`;
 }
 
-const optY=form=>Object.fromEntries(['anclaAy','anclaBy'].map(k=>[k,form.elements['nr_'+k]?.value]).filter(([,v])=>v!==undefined&&v!==''&&Number.isFinite(Number(v))).map(([k,v])=>[k,Number(v)]));
+const optY=form=>Object.fromEntries(['anclaAy'].map(k=>[k,form.elements['nr_'+k]?.value]).filter(([,v])=>v!==undefined&&v!==''&&Number.isFinite(Number(v))).map(([k,v])=>[k,Number(v)]));
 // Lee los parámetros del formulario. Devuelve null si la opción está desactivada.
 export function readNameRelief(form){
   const root=form.querySelector('[data-name-relief]');
@@ -83,7 +83,7 @@ export function bindNameReliefEditor(form,{api,toast}){
     picking=picking===b.dataset.nrPick?null:b.dataset.nrPick;
     root.querySelectorAll('[data-nr-pick]').forEach(x=>x.classList.toggle('primary',x.dataset.nrPick===picking));
     preview.classList.toggle('is-picking',Boolean(picking));
-    root.querySelector('[data-nr-pickhint]').textContent=picking==='A'?'Ahora haz clic en la imagen donde parte la primera letra →':picking==='B'?'Ahora haz clic en la imagen donde termina la última letra →':'Marca con un clic en la imagen:';
+    root.querySelector('[data-nr-pickhint]').textContent=picking==='A'?'Haz clic en la imagen donde va la parte superior de la primera letra →':picking==='B'?'Ahora haz clic en la imagen donde termina la última letra →':'Marca con un clic en la imagen:';
   }));
   preview.addEventListener('click',e=>{
     const svg=e.target.closest('svg');if(!picking||!svg)return;
@@ -92,7 +92,7 @@ export function bindNameReliefEditor(form,{api,toast}){
     const x=w.x,y=-w.y;
     if(picking==='A'){setField('anclaAx',x);setField('zonaA0',x-2);setField('zonaA1',x+11)}
     else{setField('anclaBx',x);setField('zonaB0',x-8);setField('zonaB1',x+2)}
-    picked[picking]=y;setField(picking==='A'?'anclaAy':'anclaBy',y);setField('busquedaY',Math.min(Number(form.elements.nr_busquedaY.value)||0,1));
+    if(picking==='A'){setField('anclaAy',y);setField('busquedaY',Math.min(Number(form.elements.nr_busquedaY.value)||0,1))}
     picking=null;preview.classList.remove('is-picking');root.querySelector('[data-nr-pickhint]').textContent='Marca con un clic en la imagen:';
     root.querySelectorAll('[data-nr-pick]').forEach(x=>x.classList.remove('primary'));
     refresh();
