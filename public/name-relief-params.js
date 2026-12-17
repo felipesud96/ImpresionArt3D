@@ -35,8 +35,8 @@ export function normalizeParams(input={}){
       throw new Error(`«${k}» debe ser un tramo [desde, hasta] válido.`);
     out[k]=[Number(z[0]),Number(z[1])];
   }
-  // Alturas opcionales de los clics: el punto más a la izquierda del nombre cae en anclaAy y el más a la derecha en anclaBy.
-  for(const k of ['anclaAy','anclaBy']){
+  // Altura opcional del clic de inicio: la parte superior de la primera letra cae en anclaAy.
+  for(const k of ['anclaAy']){
     if(p[k]===undefined)continue;
     const n=Number(p[k]);if(!Number.isFinite(n)||Math.abs(n)>300)throw new Error(`«${k}» debe estar entre -300 y 300.`);
     out[k]=n;

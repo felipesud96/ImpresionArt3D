@@ -101,13 +101,15 @@ function glyphShape(contours){
   const o=union(...outers);return holes.length?difference(o,union(...holes)):o;
 }
 // Forma del texto en «em» (1 = tamaño de la fuente), Y hacia arriba, con kerning.
-export function textShape(font,text){
+export function textShape(font,text){return textParts(font,text).shape}
+// Además de la forma completa, devuelve la primera letra (para ubicar su parte superior).
+export function textParts(font,text){
   const size=1000,parts=[];
   font.forEachGlyph(String(text),0,0,size,{kerning:true},(glyph,x,y,fs)=>{
     const g=glyphShape(flattenPath(glyph.getPath(x,y,fs).commands));
     if(g.length)parts.push(g);
   });
-  return scaleAbout0(union(...parts),1/size);
+  return {shape:scaleAbout0(union(...parts),1/size),first:parts.length?scaleAbout0(parts[0],1/size):[]};
 }
 
 // ---------------------------------------------------------------- ajuste entre anclajes
@@ -115,7 +117,7 @@ export function fitName(ctx,rawName,rawParams){
   const P=normalizeParams(rawParams),name=String(rawName??'').trim();
   const problems=[];
   if(!name)return {ok:false,problems:['Escribe un nombre.'],polygons:[],bridges:[],params:P};
-  const shape=textShape(ctx.font,name),b0=bounds(shape);
+  const {shape,first}=textParts(ctx.font,name),b0=bounds(shape);
   if(!b0||b0.w<=0)return {ok:false,problems:['El nombre no tiene letras que dibujar.'],polygons:[],bridges:[],params:P};
   const s=(P.anclaBx-P.anclaAx)/b0.w;                       // mm por em: estira el nombre de A a B
   const base=translate(scaleAbout0(shape,s),P.anclaAx-b0.x0*s,0);
@@ -123,10 +125,9 @@ export function fitName(ctx,rawName,rawParams){
   const zoneA=(z)=>box(z[0],-1e3,z[1],1e3);
   const siluA=intersection(sil,zoneA(P.zonaA)),siluB=intersection(sil,zoneA(P.zonaB));
   const textA=intersection(base,box(P.zonaA[0],-1e3,P.zonaA[1],1e3)),textB=intersection(base,box(P.zonaB[0],-1e3,P.zonaB[1],1e3));
-  // Con las alturas marcadas por clic, el extremo izquierdo cae en anclaAy y el derecho en anclaBy; si no, se centra en centroY.
-  const yAt=(poly,left)=>{let pt=null;for(const ring of poly.flat())for(const q of ring)if(!pt||(left?q[0]<pt[0]:q[0]>pt[0]))pt=q;return pt?pt[1]:0};
-  const hasY=P.anclaAy!==undefined&&P.anclaBy!==undefined;
-  const y0=hasY?((P.anclaAy-yAt(base,true))+(P.anclaBy-yAt(base,false)))/2:P.centroY-(bb.y0+bb.y1)/2;
+  // Con la altura marcada por clic, la parte superior de la primera letra cae en anclaAy; si no, el nombre se centra en centroY.
+  const firstTop=first.length?bounds(translate(scaleAbout0(first,s),P.anclaAx-b0.x0*s,0)).y1:bb.y1;
+  const y0=P.anclaAy!==undefined?P.anclaAy-firstTop:P.centroY-(bb.y0+bb.y1)/2;
   let best=null;
   for(let dy=-P.busquedaY;dy<=P.busquedaY+1e-9;dy+=0.25){
     const a=area(intersection(translate(textA,0,y0+dy),siluA)),c=area(intersection(translate(textB,0,y0+dy),siluB));

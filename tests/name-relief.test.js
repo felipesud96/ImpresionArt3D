@@ -52,13 +52,12 @@ test('la altura (grosor) del nombre es siempre base + relieve, sin importar el l
   assert.equal(fitName(ctx,'Bo',{baseMm:4,relieveMm:1.5}).alturaTotalMm,5.5);
 });
 
-test('con alturas marcadas por clic, el extremo izquierdo cae en anclaAy y el derecho en anclaBy',()=>{
-  const low=fitName(ctx,'Felipe',{anclaAy:-5,anclaBy:-5,busquedaY:0});
-  const high=fitName(ctx,'Felipe',{anclaAy:4,anclaBy:4,busquedaY:0});
-  const leftY=r=>r.polygons.flat().flat().reduce((m,q)=>q[0]<m[0]?q:m)[1];
-  const rightY=r=>r.polygons.flat().flat().reduce((m,q)=>q[0]>m[0]?q:m)[1];
-  assert.ok(Math.abs(leftY(low)-rightY(low))<6);                          // al promediar, queda entre ambos extremos
-  assert.ok(Math.abs(leftY(high)-leftY(low)-9)<0.2,'subir 9 mm los clics sube 9 mm el nombre');
+test('con la altura marcada por clic, la parte superior de la primera letra cae en anclaAy',()=>{
+  const top=r=>Math.max(...r.polygons.flat().flat().map(q=>q[1]));
+  const a=fitName(ctx,'Felipe',{anclaAy:2,busquedaY:0}),b=fitName(ctx,'Felipe',{anclaAy:11,busquedaY:0});
+  assert.ok(Math.abs(top(b)-top(a)-9)<0.2,'subir 9 mm el clic sube 9 mm el nombre');
+  const solo=fitName(ctx,'F',{anclaAy:5,busquedaY:0});
+  assert.ok(Math.abs(top(solo)-5)<0.05,'con una sola letra, su parte superior queda en la altura marcada: '+top(solo));
   assert.throws(()=>normalizeParams({anclaAy:1000}),/anclaAy/);
   assert.equal(normalizeParams({}).anclaAy,undefined);
 });
