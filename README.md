@@ -377,12 +377,6 @@ Mejoras activas:
 
 **Revisión:** `npm test` comprueba referencias existentes, cálculos de stock y precios, navegación, fichas, tareas, búsqueda y campos personalizados. Los cambios nuevos de interfaz deben publicarse en Render solo después de superar CI.
 
-## 8. Plantillas 3D y cola de impresión
+## 8. Productos personalizables (nombre en relieve)
 
-La rama de trabajo del nuevo módulo añade **Producción → Plantillas 3D** para registrar plantillas estándar o personalizables, cargar archivos maestros STL/3MF en almacenamiento privado de Supabase y definir fuente, espesor, relieve, perfil de impresión y referencias XYZ de inicio y término del texto.
-
-**Esta primera fase es de administración y preparación**, no es todavía un generador geométrico ni un laminador. No modifica la malla, no genera nombres STL personalizados ni G-code y no inicia impresiones. La cola requiere aprobación manual.
-
-Requisitos: backend PostgreSQL/Supabase y variables privadas ya configuradas en Render. Los archivos se almacenan en el bucket privado `i3d-models`, con límite de 10 MB por archivo. La selección visual de los puntos sobre la malla, el motor geométrico Pacifico, el laminado y la integración autorizada de Creality Cloud se completarán después de validar los modelos maestros reales.
-
-Consulta [docs/3d-studio.md](docs/3d-studio.md) para el alcance, seguridad y fases pendientes.
+Al crear o editar un producto se activa **Es personalizable** (sección 8 del editor): subes el 3MF del adorno, ajustas los parámetros del nombre (grosor, relieve, anclas de inicio y final, zonas de apoyo) y pruebas nombres con vista previa. El cliente pide desde el catálogo público; la solicitud llega a **Producción → Personalizados**, donde se aprueba, se descarga el 3MF para Creality Print y, con el agente del taller (`agent/README.md`), se lamina y envía a la impresora tras confirmar «Cama libre». Requiere PostgreSQL/Supabase. Consulta [docs/personalizados.md](docs/personalizados.md).
