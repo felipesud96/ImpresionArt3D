@@ -36,6 +36,8 @@ export function normalizeParams(input={}){
       throw new Error(`«${k}» debe ser un tramo [desde, hasta] válido.`);
     out[k]=[Number(z[0]),Number(z[1])];
   }
+  // Texto sobre una superficie del modelo (base, placa): altura z de esa superficie. Sin este valor, el adorno es plano.
+  if(p.superficieZ!==undefined){const z=Number(p.superficieZ);if(!Number.isFinite(z)||Math.abs(z)>1000)throw new Error('«superficieZ» debe estar entre -1000 y 1000.');out.superficieZ=z}
   // Altura opcional del clic de inicio: la parte superior de la primera letra cae en anclaAy.
   for(const k of ['anclaAy']){
     if(p[k]===undefined)continue;

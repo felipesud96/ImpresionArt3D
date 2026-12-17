@@ -47,8 +47,8 @@ test('solo una impresión a la vez',()=>{
   const {data,id}=setup();claimNextPrintJob(data);reportPrint(data,{id,state:'ready',gcode:'a.gcode'});requestPrintStart(data,{id,bedClear:true});
   assert.throws(()=>requestPrintStart(data,{id,bedClear:true}),/no está listo|en curso/);
 });
-test('el servidor genera el 3MF de la solicitud',()=>{
-  const {data}=setup();const {fit,bytes}=requestThreeMF(data,listCustom(data).requests[0]);
+test('el servidor genera el 3MF de la solicitud',async()=>{
+  const {data}=setup();const {fit,bytes}=await requestThreeMF(data,listCustom(data).requests[0]);
   assert.ok(bytes.length>1000);assert.ok(fit.polygons.length);assert.equal(String.fromCharCode(...bytes.slice(0,2)),'PK');
 });
 test('agente: lamina, sube, espera confirmación, inicia y reporta',async()=>{
@@ -147,4 +147,21 @@ test('un nombre con falla grave se marca para hacer a mano, no entra a la cola y
   assert.notEqual(sale.status,'Impreso');                                                    // falta la pieza manual
   markManualDone(data,{id:b.id});assert.equal(sale.status,'Impreso');
   assert.throws(()=>markManualDone(data,{id:b.id}),/a mano/);
+});
+
+test('texto sobre una superficie: el servidor arma el 3MF con el modelo original guardado',async()=>{
+  const {extrude,buildSurfaceThreeMF}=await import('../public/model-3mf.js');
+  const {trianglesFromThreeMF}=await import('../public/name-relief.js');
+  const {data}=setup();
+  const ring=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d],[a,b]];
+  const soup=m=>{const o=[];for(const i of m.t)o.push(m.v[3*i],m.v[3*i+1],m.v[3*i+2]);return o};
+  const original=buildSurfaceThreeMF({tris:new Float32Array([...soup(extrude([[ring(-40,-25,40,25)]],0,6)),...soup(extrude([[ring(-5,-5,5,5)]],6,40))]),namePolygons:[[ring(0,0,1,1)]],z0:0,relieveMm:0.01});
+  const product=data.state.products.find(p=>p.code==='ESF');
+  product.nameRelief={...product.nameRelief,params:{...product.nameRelief.params,superficieZ:6},template:{name:'x.3mf',path:'templates/abc.3mf'}};
+  let asked=null;
+  const {fit,bytes}=await requestThreeMF(data,listCustom(data).requests[0],{loadModel:async path=>{asked=path;return original}});
+  assert.equal(asked,'templates/abc.3mf');
+  const tris=await trianglesFromThreeMF(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+  let zmax=-Infinity;for(let i=2;i<tris.length;i+=3)zmax=Math.max(zmax,tris[i]);
+  assert.ok(Math.abs(zmax-40)<1e-3);assert.ok(fit.polygons.length);
 });
