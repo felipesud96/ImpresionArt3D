@@ -24,6 +24,11 @@ export function nameReliefSectionMarkup(product){
  <div class="name-relief-tester full">
    <label class="field"><span>Probar con un nombre</span><input type="text" data-nr-name value="Juan Pablo" maxlength="40" autocomplete="off"></label>
    <div class="name-relief-status" data-nr-status role="status" aria-live="polite"></div>
+   <div class="name-relief-pick" role="group" aria-label="Marcar en la imagen">
+     <span class="subtle-note" data-nr-pickhint>Marca con un clic en la imagen:</span>
+     <button type="button" class="button small light" data-nr-pick="A">1. Dónde empieza el nombre</button>
+     <button type="button" class="button small light" data-nr-pick="B">2. Dónde termina el nombre</button>
+   </div>
    <div class="name-relief-preview" data-nr-preview></div>
  </div>
 </div>`;
@@ -69,6 +74,28 @@ export function bindNameReliefEditor(form,{api,toast}){
       preview.innerHTML=engine.previewSvg({silhouette:s.silhouette,result:res,size:420});
     }catch(e){status.className='name-relief-status is-bad';status.textContent=e.message}
   };
+  // Clic en la imagen: fija el ancla (x) y su zona de apoyo; con ambos puntos también ajusta la altura (y).
+  let picking=null;const picked={};
+  const setField=(name,v)=>{const el=form.elements['nr_'+name];if(el)el.value=String(Math.round(v*100)/100)};
+  root.querySelectorAll('[data-nr-pick]').forEach(b=>b.addEventListener('click',()=>{
+    picking=picking===b.dataset.nrPick?null:b.dataset.nrPick;
+    root.querySelectorAll('[data-nr-pick]').forEach(x=>x.classList.toggle('primary',x.dataset.nrPick===picking));
+    preview.classList.toggle('is-picking',Boolean(picking));
+    root.querySelector('[data-nr-pickhint]').textContent=picking==='A'?'Ahora haz clic en la imagen donde parte la primera letra →':picking==='B'?'Ahora haz clic en la imagen donde termina la última letra →':'Marca con un clic en la imagen:';
+  }));
+  preview.addEventListener('click',e=>{
+    const svg=e.target.closest('svg');if(!picking||!svg)return;
+    const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+    const w=pt.matrixTransform(svg.getScreenCTM().inverse());
+    const x=w.x,y=-w.y;
+    if(picking==='A'){setField('anclaAx',x);setField('zonaA0',x-2);setField('zonaA1',x+11)}
+    else{setField('anclaBx',x);setField('zonaB0',x-8);setField('zonaB1',x+2)}
+    picked[picking]=y;
+    if(picked.A!==undefined&&picked.B!==undefined)setField('centroY',(picked.A+picked.B)/2);
+    picking=null;preview.classList.remove('is-picking');root.querySelector('[data-nr-pickhint]').textContent='Marca con un clic en la imagen:';
+    root.querySelectorAll('[data-nr-pick]').forEach(x=>x.classList.remove('primary'));
+    refresh();
+  });
   const later=()=>{clearTimeout(timer);timer=setTimeout(refresh,250)};
   root.addEventListener('input',e=>{if(e.target.matches('[data-nr-name],input[name^="nr_"]:not([type=file]):not([type=hidden])'))later()});
   form.elements.nr_file.addEventListener('change',async e=>{
