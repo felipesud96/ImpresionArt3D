@@ -1,4 +1,5 @@
 // Vitrina pública. Solo consulta /api/public/catalog, nunca /api/state.
+import {openCustomOrder} from './custom-order-dialog.js';
 const $=selector=>document.querySelector(selector);
 const money=n=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(Number(n)||0);
 const card=(p,phone)=>{
@@ -48,7 +49,13 @@ const card=(p,phone)=>{
    ask.removeAttribute('href');ask.removeAttribute('target');ask.textContent='Consulta el precio y disponibilidad';ask.classList.add('offline');
   }
  };
- refreshLink();body.append(ask);article.append(picture,body);return article;
+ refreshLink();
+ if(p.custom){
+  const order=document.createElement('button');order.type='button';order.className='ask order';order.textContent='Personalizar con tu nombre y pedir';
+  order.addEventListener('click',()=>openCustomOrder(p,chosen||p.variants[0],{phone}));
+  body.append(order);ask.classList.add('secondary');
+ }
+ body.append(ask);article.append(picture,body);return article;
 };
 let products=[],phone='';
 const draw=()=>{

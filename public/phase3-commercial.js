@@ -53,6 +53,11 @@ export function setPublishedProduct(data,input={}){
  data.commercial={...c,publicCodes:[...set]};
  return {code,published:set.has(code)};
 }
+// Solo lo necesario para dibujar el nombre en el navegador del cliente (la silueta del adorno no es dato sensible).
+function customConfig(p){
+ const c=p?.nameRelief;if(!c?.enabled||!Array.isArray(c.silhouette))return null;
+ return {fieldLabel:clean(c.fieldLabel||'Nombre',70),params:c.params,silhouette:c.silhouette};
+}
 export function publicCatalog(data={},opts={}){
  const c=commercialState(data);
  const products=(data.state?.products||[]).filter(x=>x.active!==false&&!x.archivedAt);
@@ -72,7 +77,7 @@ export function publicCatalog(data={},opts={}){
   }));
   return {code:p.code,name:clean(p.name,150),category:clean(p.category||'Sin categoría',50),
    description:clean(p.dimensions,120),imageUrl:imageUrl(p),price:Math.min(...vars.map(v=>v.price).filter(v=>v>0)),
-   variants:vars,hasOptions:!!p.optionalSupply?.code,
+   variants:vars,custom:customConfig(p),hasOptions:!!p.optionalSupply?.code,
    optionLabel:p.optionalSupply?.code?clean(p.optionalSupply.label,70):''
   };
  }).filter(p=>p.price>0).sort((a,b)=>a.name.localeCompare(b.name,'es'));

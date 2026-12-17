@@ -115,15 +115,15 @@ test('La API actual almacena simulaciones con estado PostgreSQL sin generar pedi
  assert.equal(deleted.deleted,true);
  assert.equal(projectDatabaseState(data).costSimulations.length,0);
 });
-test('El formulario nuevo usa un preset sin realizar un guardado automático',()=>{
+test('El formulario nuevo usa un preset sin realizar un guardado automático',async()=>{
  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  assert.match(app,/case 'new-product':return openModal\('product'\)/);
  assert.match(app,/context\.costPreset/);
  assert.match(app,/fixedSuppliesMarkup\(seed/);
  assert.match(app,/price:input\.candidatePrice>0/);
  assert.match(app,/calculadora:\(\)=>costCalculatorPage/);
- const nav=readFileSync(new URL('../public/navigation.js',import.meta.url),'utf8');
- assert.match(nav,/calculadora','Calculadora de costos/);
+ const {NAV}=await import('../public/navigation.js');
+ assert.ok(NAV.some(([route,label])=>route==='calculadora'&&label==='Calculadora de costos'));
 });
 test('La electricidad usa la última tarifa vigente, no una tarifa futura',()=>{
  const initial=referenceElectricity(state,'2026-11-23');

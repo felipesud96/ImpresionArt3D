@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeDemoStore} from '../server/demo.js';
+import {createImportedState,applyDatabaseAction} from '../server/postgres-state.js';
+import {createCustomRequest,decideCustomRequest,claimNextPrintJob,reportPrint,requestPrintStart,printCommands,retryPrint,listCustom} from '../server/custom-orders.js';
+import {requestThreeMF} from '../server/custom-3mf.js';
+import {createAgent} from '../agent/workshop-agent.mjs';
+
+const sq=(x0,y0,x1,y1)=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]];
+function setup(){
+  const data=createImportedState(makeDemoStore().snapshot());
+  data.state.packaging={enabled:true,items:[],purchases:[],assignments:[]};
+  data.state.extras={enabled:true,payments:[],savings:[],expenses:[],cashByMonth:{}};
+  applyDatabaseAction(data,'set-energy',{averageWatts:160});
+  applyDatabaseAction(data,'add-tariff',{effectiveFrom:'2026-11-01',clpPerKwh:250});
+  applyDatabaseAction(data,'create-product',{code:'ESF',name:'Esfera',price:4500,hours:1.5,colors:[{color:'Blanco',grams:11}],
+    nameRelief:{enabled:true,silhouette:[[sq(-30,-12,41,-8)],[sq(-30,-12,-16,8)],[sq(31,-12,41,6)],[sq(-30,10,41,14)]].map(x=>x[0]?[x[0]]:x),template:{name:'x'}}});
+  applyDatabaseAction(data,'publish-product',{code:'ESF',published:true});
+  createCustomRequest(data,{code:'ESF',quantity:1,boleta:'No',tier:'normal',name:'Ana',customer:'Cli',phone:'912345678'});
+  const id=listCustom(data).requests[0].id;decideCustomRequest(data,{id,decision:'approve'});
+  return {data,id};
+}
+test('flujo completo: cola → laminado → listo → cama libre → imprimiendo → listo',()=>{
+  const {data,id}=setup();
+  assert.equal(listCustom(data).requests[0].print.state,'queued');
+  const {job}=claimNextPrintJob(data);assert.equal(job.id,id);
+  assert.equal(claimNextPrintJob(data).job,null);                       // no se entrega dos veces
+  reportPrint(data,{id,state:'ready',gcode:'P-1.gcode'});
+  assert.throws(()=>requestPrintStart(data,{id}),/cama/i);              // sin confirmar no inicia
+  requestPrintStart(data,{id,bedClear:true});
+  assert.deepEqual(printCommands(data).start,[{id,gcode:'P-1.gcode'}]);
+  reportPrint(data,{id,state:'printing'});
+  const sale=()=>data.state.sales.find(s=>s.row===listCustom(data).requests[0].orderRow);
+  assert.equal(sale().status,'Imprimiendo');
+  reportPrint(data,{id,state:'done'});assert.equal(sale().status,'Impreso');
+});
+test('transiciones inválidas, nombre de G-code y reintento',()=>{
+  const {data,id}=setup();
+  assert.throws(()=>reportPrint(data,{id,state:'done'}),/no permitida/);
+  claimNextPrintJob(data);
+  assert.throws(()=>reportPrint(data,{id,state:'ready',gcode:'../../x.sh'}),/G-code/);
+  reportPrint(data,{id,state:'failed',message:'boom'});
+  assert.throws(()=>requestPrintStart(data,{id,bedClear:true}),/no está listo|todavía/);
+  retryPrint(data,{id});assert.equal(listCustom(data).requests[0].print.state,'queued');
+});
+test('solo una impresión a la vez',()=>{
+  const {data,id}=setup();claimNextPrintJob(data);reportPrint(data,{id,state:'ready',gcode:'a.gcode'});requestPrintStart(data,{id,bedClear:true});
+  assert.throws(()=>requestPrintStart(data,{id,bedClear:true}),/no está listo|en curso/);
+});
+test('el servidor genera el 3MF de la solicitud',()=>{
+  const {data}=setup();const {fit,bytes}=requestThreeMF(data,listCustom(data).requests[0]);
+  assert.ok(bytes.length>1000);assert.ok(fit.polygons.length);assert.equal(String.fromCharCode(...bytes.slice(0,2)),'PK');
+});
+test('agente: lamina, sube, espera confirmación, inicia y reporta',async()=>{
+  const calls=[],reports=[];let state='standby',start=[],job={id:'abc',reference:'P-1',fileName:'P-1.3mf',threeMfBase64:Buffer.from('3mf').toString('base64')};
+  const fetchFn=async(url,opts={})=>{
+    const u=new URL(url);calls.push(opts.method+' '+u.pathname);
+    const ok=b=>({ok:true,status:200,json:async()=>b});
+    if(u.pathname==='/api/agent/commands')return ok({start});
+    if(u.pathname==='/api/agent/claim'){const j=job;job=null;return ok({job:j})}
+    if(u.pathname.endsWith('/report')){reports.push(JSON.parse(opts.body));return ok({ok:true})}
+    if(u.pathname==='/server/files/upload')return ok({});
+    if(u.pathname==='/printer/print/start'){state='printing';return ok({})}
+    if(u.pathname==='/printer/objects/query')return ok({result:{status:{print_stats:{state}}}});
+    throw new Error('ruta inesperada '+u.pathname);
+  };
+  const agent=createAgent({appUrl:'https://app',token:'t'.repeat(24),moonraker:'http://imp:7125',slicerCmd:'slice {input} {outdir}',fetchFn,log:()=>{},
+    run:async cmd=>{const [,,out]=cmd.match(/slice "(.+)" "(.+)"/);(await import('node:fs')).writeFileSync(out+'/x.gcode','G1')}});
+  assert.equal(await agent.tick(),'laminado');
+  assert.deepEqual(reports.map(r=>r.state),['ready']);assert.equal(reports[0].gcode,'P-1.gcode');
+  assert.ok(calls.includes('POST /server/files/upload'));assert.ok(!calls.includes('POST /printer/print/start'));
+  start=[{id:'abc',gcode:'P-1.gcode'}];assert.equal(await agent.tick(),'iniciada');start=[];
+  assert.equal(await agent.tick(),'imprimiendo');
+  state='complete';assert.equal(await agent.tick(),'terminada');
+  assert.deepEqual(reports.map(r=>r.state),['ready','printing','done']);
+});
+test('agente: si falla el laminador reporta el error',async()=>{
+  const reports=[];const fetchFn=async(url,opts={})=>{const u=new URL(url);const ok=b=>({ok:true,json:async()=>b});
+    if(u.pathname==='/api/agent/commands')return ok({start:[]});
+    if(u.pathname==='/api/agent/claim')return ok({job:{id:'z',reference:'P-2',fileName:'P-2.3mf',threeMfBase64:'AA=='}});
+    if(u.pathname.endsWith('/report')){reports.push(JSON.parse(opts.body));return ok({})}throw new Error('x')};
+  const agent=createAgent({appUrl:'https://app',token:'t',moonraker:'http://i',slicerCmd:'x',fetchFn,run:async()=>{throw new Error('Falló el laminador')}});
+  assert.match(await agent.tick(),/error/);assert.equal(reports[0].state,'failed');
+});
