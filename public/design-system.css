@@ -136,3 +136,10 @@
 
 .name-relief-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .name-relief-preview.is-picking svg{cursor:crosshair;outline:2px dashed #e08a1e;outline-offset:2px}
+
+.unpaid-strip{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:14px;background:#fff6e8;border:1px solid #f0d9b5}
+.unpaid-strip span{display:flex;align-items:center;gap:8px}
+
+.toast-undo{margin-left:12px;border:0;background:transparent;color:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
+
+.known-client-bar{display:flex;align-items:center;gap:10px;grid-column:1/-1;font-size:13px;color:#7a6a5f}

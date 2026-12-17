@@ -1,4 +1,4 @@
-import {actionTasks,customerOrders,productProfitability,groupPurchasesByMaterial,isoDay} from './experience.js';
+import {withProfitPerHour,actionTasks,customerOrders,productProfitability,groupPurchasesByMaterial,isoDay} from './experience.js';
 
 export function taskCenterMarkup(state,h){
  const {icon,esc}=h,tasks=actionTasks(state,isoDay(new Date().toISOString()));
@@ -30,7 +30,7 @@ export function orderListTable(list,h,options={}){
     <td><div class="row-actions">
       <button class="button small" type="button" data-action="order-note" data-row="${o.row}">Detalle</button>
       ${options.canEdit&&['Por hacer','Imprimiendo'].includes(o.status)?`<button class="button small light" type="button" data-action="edit-order" data-row="${o.row}">Editar</button>`:''}
-      ${options.canPay&&Number(o.balance)>0?`<button class="button small primary" type="button" data-action="payment" data-row="${o.row}">Cobrar</button>`:''}
+      ${options.canPay&&Number(o.balance)>0?`<button class="button small primary" type="button" data-action="payment" data-row="${o.row}">Registrar pago</button>`:''}
     </div></td></tr>`).join('')||'<tr><td colspan="7">Sin pedidos con estos filtros.</td></tr>'}</tbody>
   </table></div>`;
 }
@@ -98,14 +98,15 @@ export function clientDetailMarkup(state,name,h){
  </div></div>`;
 }
 export function profitabilityMarkup(state,h){
- const {esc,clp,amount}=h,summary=productProfitability(state);
+ const {esc,clp,amount}=h,summary=withProfitPerHour(productProfitability(state),state.products);
+ const best=[...summary].filter(x=>x.profitPerHour!==null&&x.units>=1).sort((a,b)=>b.profitPerHour-a.profitPerHour)[0];
  return `<section class="card panel-pad section-space" aria-label="Rentabilidad por producto">
-  <div class="section-head"><div><h2>Rentabilidad por producto</h2><p class="subtle-note">Distribución estimada de utilidad por artículos vendidos, considerando costos registrados en pedidos.</p></div></div>
+  <div class="section-head"><div><h2>Rentabilidad por producto</h2><p class="subtle-note">Utilidad estimada por artículo vendido, con los costos registrados en cada pedido. «Por hora» divide la utilidad por las horas de impresión: mientras más alta, mejor aprovecha tu impresora.${best?` Hoy lo que más conviene: <strong>${esc(best.name)}</strong> (${clp(best.profitPerHour)} por hora).`:''}</p></div></div>
   <div class="table-wrap workspace-table"><table class="data-table"><thead><tr>
-   <th>Producto</th><th>Unidades</th><th>Ventas</th><th>Utilidad estimada</th><th>Margen</th></tr></thead>
+   <th>Producto</th><th>Unidades</th><th>Ventas</th><th>Utilidad estimada</th><th>Margen</th><th>Utilidad por hora</th></tr></thead>
    <tbody>${summary.slice(0,40).map(p=>`<tr><td><strong>${esc(p.name)}</strong><small>${esc(p.code)}</small></td>
    <td>${amount(p.units)}</td><td>${clp(p.sales)}</td><td><strong>${clp(p.profit)}</strong></td>
-   <td><span class="margin-pill ${p.margin<0?'negative':''}">${(p.margin*100).toFixed(1)}%</span></td></tr>`).join('')||'<tr><td colspan="5">Todavía no existen ventas para analizar.</td></tr>'}</tbody>
+   <td><span class="margin-pill ${p.margin<0?'negative':''}">${(p.margin*100).toFixed(1)}%</span></td><td>${p.profitPerHour===null?'—':clp(p.profitPerHour)}</td></tr>`).join('')||'<tr><td colspan="6">Todavía no existen ventas para analizar.</td></tr>'}</tbody>
   </table></div>
  </section>`;
 }
