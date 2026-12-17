@@ -48,7 +48,7 @@ export function groupedOrderCard(group,members,{esc,clp,amount,pill,orderSelect,
      ${['Por hacer','Imprimiendo'].includes(item.status)?`<button class="button small light" type="button" data-action="edit-order" data-row="${item.row}">${icon('edit')} Editar pedido</button>`:''}
      <button class="button small light" type="button" data-action="order-note" data-row="${item.row}">${icon('edit')} Observaciones</button>
      <button class="button small light" type="button" data-action="assign-pack" data-row="${item.row}">${icon('gift')} Bolsas</button>
-     ${extraStorage&&Number(item.balance)>0?`<button class="button small primary" type="button" data-action="payment" data-row="${item.row}">Cobrar ${clp(item.balance)}</button>`:''}
+     ${extraStorage&&Number(item.balance)>0?`<button class="button small primary" type="button" data-action="payment" data-row="${item.row}">Registrar pago</button>`:''}
      <label class="order-bundle-status">Avance ${orderSelect(item,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
     </div>
    </div>`).join('')}</div>

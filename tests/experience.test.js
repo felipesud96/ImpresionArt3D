@@ -123,3 +123,22 @@ test('Fecha de entrega acepta formatos históricos y nuevo ISO',()=>{
  assert.equal(isoDay('05/11/2026'),'2026-11-05');
  assert.equal(isoDay('2026-11-06'),'2026-11-06');
 });
+
+import {customerInsight,filterCustomers,pendingPayments,withProfitPerHour} from '../public/experience.js';
+test('clientes recurrentes e inactivos, ticket promedio y días desde el último pedido',()=>{
+  const a=customerInsight({name:'Ana',orders:3,sales:30000,lastDate:'01/09/2026'},'2026-12-17');
+  const b=customerInsight({name:'Beto',orders:1,sales:5000,lastDate:'10/12/2026'},'2026-12-17');
+  assert.equal(a.avgTicket,10000);assert.equal(a.recurring,true);assert.equal(a.inactive,true);assert.equal(a.daysSince,107);
+  assert.equal(b.recurring,false);assert.equal(b.inactive,false);
+  assert.deepEqual(filterCustomers([a,b],'recurrentes').map(x=>x.name),['Ana']);
+  assert.deepEqual(filterCustomers([a,b],'inactivos').map(x=>x.name),['Ana']);
+  assert.equal(filterCustomers([a,b],'todos').length,2);
+});
+test('por pagar suma los saldos de pedidos activos y excluye cancelados y pagados',()=>{
+  const r=pendingPayments([{row:6,status:'Por hacer',balance:3000,gross:5000},{row:7,status:'Cancelado',balance:9000},{row:8,status:'Entregado',balance:0,payment:'Pagado',gross:4000},{row:9,status:'Impreso',balance:null,payment:'Pendiente',gross:2000}]);
+  assert.equal(r.count,2);assert.equal(r.amount,5000);assert.deepEqual(r.rows,[6,9]);
+});
+test('utilidad por hora de impresión por producto',()=>{
+  const rows=withProfitPerHour([{code:'A',units:4,profit:8000},{code:'B',units:2,profit:3000}],[{code:'A',hours:1},{code:'B',hours:0}]);
+  assert.equal(rows[0].profitPerHour,2000);assert.equal(rows[1].profitPerHour,null);
+});

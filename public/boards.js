@@ -2,7 +2,7 @@
 import {crealityCloudCard} from './creality-cloud.js';
 import {summarizeOrderItemColors} from './order-lines.js';
 import {clientListTable} from './experience-views.js';
-import {isoDay} from './experience.js';
+import {isoDay,customerInsight,filterCustomers,CUSTOMER_SEGMENTS} from './experience.js';
 export function productionPage(state,h,search='',printerUrl){
  const {pageHead,icon,esc,amount,pill}=h;
  const boardFilter=h.productionFilter||'Todos';
@@ -61,13 +61,18 @@ export function customersPage(state,h,search=''){
  const {pageHead,icon,esc,amount,clp}=h;
  const mode=h.viewMode?.('clientes')||'cards';
  const q=search.toLocaleLowerCase('es-CL');
- const list=(state.insights?.customers||[]).filter(c=>[c.name,c.phone,...c.products].join(' ').toLocaleLowerCase('es-CL').includes(q));
+ const todayIso=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const segment=h.customerSegment||'todos';
+ const all=(state.insights?.customers||[]).map(c=>customerInsight(c,todayIso));
+ const list=filterCustomers(all,segment).filter(c=>[c.name,c.phone,...c.products].join(' ').toLocaleLowerCase('es-CL').includes(q));
+ const badges=c=>`${c.recurring?'<span class="pill ok">Recurrente</span>':''}${c.inactive?'<span class="pill warn">Hace '+c.daysSince+' días sin comprar</span>':''}`;
  return `${pageHead('Mis clientes','Consulta historial, montos y repite pedidos desde una sola ficha.')}
- <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar cliente o producto" value="${esc(search)}"></div><span>${list.length} clientes</span></div>
+ <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar cliente o producto" value="${esc(search)}"></div><div class="tabs">${CUSTOMER_SEGMENTS.map(([id,label])=>`<button class="${id===segment?'active':''}" data-segment="${id}">${esc(label)}${id==='recurrentes'?' ('+all.filter(c=>c.recurring).length+')':id==='inactivos'?' ('+all.filter(c=>c.inactive).length+')':''}</button>`).join('')}</div><span>${list.length} clientes</span></div>
  ${h.crmPanel||''}
  ${h.viewModeControls?.('clientes')||''}${mode==='table'?clientListTable(list,h):`<div class="client-grid">${list.map(c=>`<article class="card client-card">
  <div class="client-card-top"><span class="client-avatar">${esc(c.name[0]?.toUpperCase()||'C')}</span><div><strong>${esc(c.name)}</strong><small>Último pedido: ${esc(c.lastDate||'—')}</small></div></div>
- <div class="mini-stats"><div><label>Pedidos</label><strong>${amount(c.orders)}</strong></div><div><label>Total vendido</label><strong>${clp(c.sales)}</strong></div><div><label>Pagado</label><strong>${clp(c.paidSales)}</strong></div></div>
+ <div class="order-chips">${badges(c)}</div>
+ <div class="mini-stats"><div><label>Pedidos</label><strong>${amount(c.orders)}</strong></div><div><label>Total vendido</label><strong>${clp(c.sales)}</strong></div><div><label>Ticket promedio</label><strong>${clp(c.avgTicket)}</strong></div></div>
  <p class="muted">Productos: ${esc(c.products.join(', ')||'Sin datos')}</p>
  <div class="client-actions"><button class="button small primary" data-action="client-detail" data-query="${esc(c.name)}">Ver ficha</button><button class="button small light" data-action="crm-contact" data-query="${esc(c.name)}">Seguimiento</button><button class="button small light" data-action="repeat-order" data-row="${c.lastOrderRow}">${icon('refresh')} Repetir pedido</button><button class="button small" data-action="client-orders" data-query="${esc(c.name)}">Ver pedidos</button></div>
  ${c.phone?`<a class="text-link" href="https://wa.me/${encodeURIComponent(String(c.phone).replace(/[^0-9]/g,''))}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`:''}

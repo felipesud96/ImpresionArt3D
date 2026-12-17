@@ -13,7 +13,7 @@ import {validateCrealityPanelUrl,CREALITY_CLOUD_HOME} from './creality-cloud.js'
 import {installmentPlan,describeInstallments} from './installments.js';
 import {productCodeFromName} from './product-code-suggest.js';
 import {NAV,MODULES,tabForRoute,STOCK_SECTIONS,moduleForRoute,moduleTabs,mainModuleNavigation,moduleNavigationGroups} from './navigation.js';
-import {actionTasks,customerOrders,productProfitability,comprehensiveSearchItems,groupPurchasesByMaterial,normalized} from './experience.js';
+import {pendingPayments,actionTasks,customerOrders,productProfitability,comprehensiveSearchItems,groupPurchasesByMaterial,normalized} from './experience.js';
 import {enhanceMultiOrderStepper} from './order-stepper.js';
 import {taskCenterMarkup,orderListTable,filamentListTable,purchaseListTable,clientListTable,clientDetailMarkup,profitabilityMarkup} from './experience-views.js';
 import {renderStorageSettings,bindStorageSettings} from './storage-ui.js';
@@ -71,7 +71,7 @@ const symbols={
 const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">${symbols[name]||symbols.package}</svg>`;
 document.querySelectorAll('[data-symbol]').forEach(e=>e.innerHTML=icon(e.dataset.symbol));
 let customData={requests:[],settings:null},studioLoaded=false,studioLoading=false;
-let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set(),materialType='insumo',productionFilter='Todos',analyticsFilters={period:'all',status:'all',group:'product',sort:'units',from:'',to:''},cfoScenario={},activeQuoteDraftId='',pendingAcceptedQuoteId='';
+let customerSegment='todos';let state=null,csrf='',mode='demo',currentPage='inicio',filter='Por hacer',search='',monthIndex=0,busy=false,lastQuote=null,quotePreset=null,pendingSearch='',favoriteCodes=new Set(),catalogCategory='Todas',catalogPage=1,catalogShowArchived=false,groupingOrders=false,selectedOrderRows=new Set(),materialType='insumo',productionFilter='Todos',analyticsFilters={period:'all',status:'all',group:'product',sort:'units',from:'',to:''},cfoScenario={},activeQuoteDraftId='',pendingAcceptedQuoteId='';
 const LIST_MODE_KEY='impresionart3d_view_mode_v2';
 // Escenarios locales para recomendaciones; nunca se contabilizan como movimientos.
 let replenishmentParams={leadDays:14,coverDays:30};
@@ -288,6 +288,34 @@ function startOrderFromQuote(draft){
    boleta:draft.boleta,date:today(),status:'Por hacer',delivery:draft.delivery||'',detail:draft.notes};
  openModal(state.dataBackend==='postgres'?'order-multi':'order');
 }
+// Cliente conocido: sugiere nombres, completa el teléfono y ofrece repetir su último pedido.
+function bindKnownClients(form){
+ const input=form?.elements?.client;if(!input||input.readOnly)return;
+ const known=new Map();
+ for(const o of [...state.sales].sort((a,b)=>a.row-b.row)){const k=normalized(o.client);if(k&&o.status!=='Cancelado')known.set(k,{name:o.client,phone:o.phone||known.get(k)?.phone||'',lastRow:o.row})}
+ if(!known.size)return;
+ const list=document.createElement('datalist');list.id='knownClients';
+ list.append(...[...known.values()].map(c=>{const o=document.createElement('option');o.value=c.name;return o}));
+ form.append(list);input.setAttribute('list','knownClients');input.setAttribute('autocomplete','off');
+ const bar=document.createElement('div');bar.className='known-client-bar full';bar.hidden=true;
+ const field=input.closest('.field')||input.parentElement;field.after(bar);
+ const sync=()=>{
+  const c=known.get(normalized(input.value));
+  if(!c){bar.hidden=true;return}
+  if(form.elements.phone&&!form.elements.phone.value&&c.phone)form.elements.phone.value=c.phone;
+  bar.hidden=false;bar.innerHTML='';
+  const text=document.createElement('span');text.textContent='Cliente conocido.';
+  const btn=document.createElement('button');btn.type='button';btn.className='button small light';btn.textContent='Repetir su último pedido';
+  btn.addEventListener('click',()=>{closeModal();repeatOrder(c.lastRow)});
+  bar.append(text,btn);
+ };
+ input.addEventListener('input',sync);input.addEventListener('change',sync);
+}
+function toastUndo(message,onUndo){
+ const t=document.createElement('div');t.className='toast';t.innerHTML=`${icon('check')}<span>${esc(message)}</span><button type="button" class="toast-undo">Deshacer</button>`;
+ $('#toastRegion').append(t);const timer=setTimeout(()=>t.remove(),7000);
+ t.querySelector('.toast-undo').addEventListener('click',async()=>{clearTimeout(timer);t.remove();await onUndo()});
+}
 function toast(message,isError=false){const t=document.createElement('div');t.className='toast'+(isError?' error':'');t.innerHTML=`${icon(isError?'alert':'check')}<span>${esc(message)}</span>`;$('#toastRegion').append(t);setTimeout(()=>t.remove(),3800)}
 async function api(path,{method='GET',data}={}){const r=await fetch(path,{method,credentials:'same-origin',cache:method==='GET'?'no-store':'default',headers:{...(data?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':csrf}:{})},body:data?JSON.stringify(data):undefined});let result;try{result=await r.json()}catch{throw new Error('No se pudo leer la respuesta del servidor.')}if(!r.ok)throw new Error(result.error||'Error de conexión.');return result}
 async function init(){currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');buildNav();globalSearchSetup();window.addEventListener('hashchange',()=>{currentPage=(location.hash.slice(1)||'inicio').replace(/^\//,'');filter=currentPage==='pedidos'?'Por hacer':'Todos';search=pendingSearch||'';pendingSearch='';render()});$('#refreshBtn').addEventListener('click',()=>load(true));$('#loginForm').addEventListener('submit',login);document.querySelector('#quickFab')?.addEventListener('click',showQuick);try{const session=await api('/api/session');csrf=session.csrf;mode=session.mode;$('#loginRoot').hidden=true;await load()}catch(e){if(e.message.includes('Inicia sesión')){$('#loginRoot').hidden=false;$('#main').innerHTML='';}else{$('#main').innerHTML=`<div class="card panel-pad"><h2>No se pudo abrir ImpresionArt3D</h2><p class="subtle-note">${esc(e.message)}</p><button class="button primary" data-action="retry">Reintentar</button></div>`}}}
@@ -447,7 +475,7 @@ function showMoreNavigation(){
 }
 function render(){if(!state)return;if(!NAV.some(v=>v[0]===currentPage))currentPage='inicio';const group=moduleForRoute(currentPage),moreButton=$('#mobileMoreBtn');if(moreButton){const selected=moduleNavigationGroups().more.some(([route])=>route===group.route);moreButton.classList.toggle('active',selected);if(selected)moreButton.setAttribute('aria-current','page');else moreButton.removeAttribute('aria-current');}$('#currentSection').textContent=group.label+' / '+(NAV.find(x=>x[0]===currentPage)?.[1]||'Inicio');document.querySelectorAll('[data-module-nav]').forEach(n=>{const active=n.dataset.moduleNav===group.route;n.classList.toggle('active',active);if(active)n.setAttribute('aria-current','page');else n.removeAttribute('aria-current')});const views={inicio:dashboard,pedidos:orders,produccion:()=>productionPage(state,{...viewHelpers(),productionFilter,
  productionTracking:productionTrackingMarkup(state,viewHelpers(),{open:productionTrackingExpanded,historyOpen:productionHistoryExpanded}),
- fleetPanel:fleetOverviewMarkup(state,viewHelpers())},search,getCrealityPanelUrl()),catalogo:catalog,cotizaciones:()=>quoteDraftsMarkup(quoteDraftsList(),{esc,clp,icon,backend:state.dataBackend}),inventario:()=>inventoryOverview(state,viewHelpers())+replenishmentMarkup(state,viewHelpers(),replenishmentParams),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,{...viewHelpers(),crmPanel:customerGrowthMarkup({...state,quoteDrafts:quoteDraftsList()},viewHelpers())},search),compras:purchases,finanzas:finances,calculadora:()=>costCalculatorPage(state,costCalculatorDraft,{esc,clp}),caja:()=>cashflowMarkup(state,viewHelpers(),cashScenario),estadisticas:()=>salesAnalyticsMarkup(state,analyticsFilters,{esc,clp})+cfoAnalyticsMarkup({...state,quoteDrafts:quoteDraftsList()},analyticsFilters,cfoScenario,cfoOperations(),{esc,clp}),ahorro:savingsPage,configuracion:configuration,modelos3d:()=>customRequestsPanel(customData,state,viewHelpers())||'<div class="card panel-pad"><h2>Pedidos personalizados</h2><p class="subtle-note">Requiere PostgreSQL/Supabase.</p></div>'};$('#main').innerHTML=moduleTabsMarkup(currentPage)+stockSectionsMarkup(currentPage)+views[currentPage]();bindPage();if(currentPage==='modelos3d'&&!studioLoaded&&!studioLoading)refreshStudio()}
+ fleetPanel:fleetOverviewMarkup(state,viewHelpers())},search,getCrealityPanelUrl()),catalogo:catalog,cotizaciones:()=>quoteDraftsMarkup(quoteDraftsList(),{esc,clp,icon,backend:state.dataBackend}),inventario:()=>inventoryOverview(state,viewHelpers())+replenishmentMarkup(state,viewHelpers(),replenishmentParams),filamentos:inventory,empaques:packagingPage,clientes:()=>customersPage(state,{...viewHelpers(),customerSegment,crmPanel:customerGrowthMarkup({...state,quoteDrafts:quoteDraftsList()},viewHelpers())},search),compras:purchases,finanzas:finances,calculadora:()=>costCalculatorPage(state,costCalculatorDraft,{esc,clp}),caja:()=>cashflowMarkup(state,viewHelpers(),cashScenario),estadisticas:()=>salesAnalyticsMarkup(state,analyticsFilters,{esc,clp})+cfoAnalyticsMarkup({...state,quoteDrafts:quoteDraftsList()},analyticsFilters,cfoScenario,cfoOperations(),{esc,clp}),ahorro:savingsPage,configuracion:configuration,modelos3d:()=>customRequestsPanel(customData,state,viewHelpers())||'<div class="card panel-pad"><h2>Pedidos personalizados</h2><p class="subtle-note">Requiere PostgreSQL/Supabase.</p></div>'};$('#main').innerHTML=moduleTabsMarkup(currentPage)+stockSectionsMarkup(currentPage)+views[currentPage]();bindPage();if(currentPage==='modelos3d'&&!studioLoaded&&!studioLoading)refreshStudio()}
 function moduleTabsMarkup(route){
  const module=moduleForRoute(route),tabs=moduleTabs(route);
  if(tabs.length<2)return '';
@@ -470,9 +498,10 @@ function dashboard(){return `${pageHead('¡Bienvenido a tu taller!','Lo que nece
 function orderSelect(o,field,choices){return `<select class="dropdown-inline" data-patch="orders" data-row="${o.row}" data-field="${field}" aria-label="Cambiar ${field} de ${esc(o.product)}">${choices.map(x=>`<option value="${esc(x)}" ${o[field]===x?'selected':''}>${esc(x)}</option>`).join('')}</select>`}
 const waUrl=phone=>{let n=String(phone||'').replace(/\D/g,'');if(n.length===9&&n.startsWith('9'))n='56'+n;return n.length>=10&&n.length<=15?'https://wa.me/'+n:''};
 function orders(){
- const tabNames=['Todos','Por hacer','Imprimiendo','Impreso','Por entregar','Historial'];const closed=['Entregado','Cancelado'];
- const query=search.toLowerCase();const list=state.sales.filter(o=>(filter==='Historial'?closed.includes(o.status):filter==='Todos'?(query||!closed.includes(o.status)):o.status===filter)&&[o.product,o.code,o.client,o.detail,...(o.items||[]).map(x=>x.product+' '+x.code)].join(' ').toLowerCase().includes(query)).sort((a,b)=>b.row-a.row);
+ const tabNames=['Todos','Por hacer','Imprimiendo','Impreso','Por entregar','Por pagar','Historial'];const unpaid=pendingPayments(state.sales);const closed=['Entregado','Cancelado'];
+ const query=search.toLowerCase();const list=state.sales.filter(o=>(filter==='Historial'?closed.includes(o.status):filter==='Por pagar'?unpaid.rows.includes(o.row):filter==='Todos'?(query||!closed.includes(o.status)):o.status===filter)&&[o.product,o.code,o.client,o.detail,...(o.items||[]).map(x=>x.product+' '+x.code)].join(' ').toLowerCase().includes(query)).sort((a,b)=>b.row-a.row);
  return `${pageHead('Mis pedidos','Todos los pedidos, avances y cobros en un solo lugar.',btn('Nuevo pedido'))}
+ ${unpaid.count?`<div class="unpaid-strip"><span>${icon('wallet')} Faltan por pagar <strong>${clp(unpaid.amount)}</strong> en ${unpaid.count} pedido${unpaid.count===1?'':'s'}</span><button class="button small light" data-filter="Por pagar">Ver cuáles</button></div>`:''}
  ${state.dataBackend==='postgres'?orderGroupingToolbar({active:groupingOrders,count:selectedOrderRows.size,icon}):''}
  <div class="toolbar"><div class="search">${icon('search')}<input id="searchInput" placeholder="Buscar cliente o producto" value="${esc(search)}" aria-label="Buscar pedidos"></div><div class="tabs">${tabNames.map(t=>`<button class="${t===filter?'active':''}" data-filter="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
  ${viewModeControls('pedidos')}${viewMode('pedidos')==='table'?orderListTable(list,viewHelpers(),{canEdit:state.dataBackend==='postgres',canPay:state.features?.extraStorage}):`<div class="order-card-grid">${list.length?list.map(o=>{
@@ -493,7 +522,7 @@ function orders(){
    <div class="order-chips">${colorsSmall(o.colors)}${o.packaging?.length?`<span class="delivery-chip">${icon('gift')} ${o.packaging.map(x=>esc(x.name)+' ×'+x.quantity).join(', ')} · ${clp(o.packagingCost)}</span>`:''}${o.stockAlert&&o.stockAlert!=='OK'?pill(o.stockAlert):''}${o.delivery?`<span class="delivery-chip">${icon('calendar')} Entrega ${esc(dateDisplay(o.delivery))}</span>`:''}</div>
    <div class="order-controls"><label>Avance del pedido${orderSelect(o,'status',['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado','Cancelado'])}</label>
    <label>Pago${extra?`<div class="payment-indicator">${pill(o.payment)} <span>${o.paidAmount===null?'Abono sin monto':clp(o.paidAmount||0)+' recibido'}</span></div>`:orderSelect(o,'payment',['Pendiente','Abono','Pagado'])}</label></div>
-   <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Cobrar ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
+   <div class="order-actions">${extra&&o.balance>0?`<button class="button small primary" data-action="payment" data-row="${o.row}">${icon('coins')} Registrar pago · ${clp(o.balance)}</button>`:''}${extra&&o.balance===null?'<span class="helper-warning">Conciliar abono anterior</span>':''}
    ${wa?`<a class="button small light" target="_blank" rel="noopener noreferrer" href="${wa}">WhatsApp</a>`:''}<button class="button small light" data-action="sale-receipt" data-row="${o.row}">${icon('package')} Comprobante</button>${state.dataBackend==='postgres'?`<button class="button small light" data-action="history" data-entity="order" data-ref="${o.row}">Historial</button>`:''}${extra?`<button class="button small light" data-action="order-meta" data-row="${o.row}">${icon('edit')} Contacto</button>`:''}${state.dataBackend==='postgres'&&['Por hacer','Imprimiendo','Impreso'].includes(o.status)?`<button class="button small light" data-action="edit-order" data-row="${o.row}">${icon('edit')} Editar pedido</button>`:''}${state.dataBackend==='postgres'&&['Por entregar','Entregado'].includes(o.status)?`<button class="button small light" data-action="order-pricing" data-row="${o.row}">${icon('edit')} Editar precios</button>`:''}<button class="button small light" data-action="assign-pack" data-row="${o.row}">${icon('gift')} Editar bolsas${o.packaging?.some(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo')?' · '+o.packaging.filter(p=>state.packaging?.items?.find(x=>x.code===p.code)?.kind!=='insumo').reduce((sum,p)=>sum+Number(p.quantity||0),0):''}</button>
    <label class="tithe-mini"><input type="checkbox" data-tithe="${o.row}" ${o.titheDone?'checked':''} ${o.payment!=='Pagado'?'disabled':''}> Diezmo ${clp(o.tithe||0)} entregado</label></div>
    </article>`;
@@ -644,7 +673,7 @@ function bindPage(){
     await mutation('/api/items/orders/'+row,'PATCH',{status});
   });
  });
- document.querySelectorAll('[data-filter]').forEach(el=>el.addEventListener('click',()=>{filter=el.dataset.filter;render()}));document.querySelectorAll('[data-catalog-category]').forEach(el=>el.addEventListener('click',()=>{catalogCategory=el.dataset.catalogCategory;catalogPage=1;render()}));document.querySelectorAll('[data-catalog-page]').forEach(el=>el.addEventListener('click',()=>{catalogPage=Number(el.dataset.catalogPage)||1;render();document.querySelector('#catalogBrowse')?.scrollIntoView({behavior:'smooth',block:'start'})}));$('#searchInput')?.addEventListener('input',e=>{const pos=e.target.selectionStart;search=e.target.value;if(currentPage==='catalogo')catalogPage=1;render();const inp=$('#searchInput');inp?.focus();inp?.setSelectionRange(pos,pos)});$('#monthSelect')?.addEventListener('change',e=>{monthIndex=+e.target.value;render()});
+ document.querySelectorAll('[data-filter]').forEach(el=>el.addEventListener('click',()=>{filter=el.dataset.filter;render()}));document.querySelectorAll('[data-segment]').forEach(el=>el.addEventListener('click',()=>{customerSegment=el.dataset.segment;render()}));document.querySelectorAll('[data-catalog-category]').forEach(el=>el.addEventListener('click',()=>{catalogCategory=el.dataset.catalogCategory;catalogPage=1;render()}));document.querySelectorAll('[data-catalog-page]').forEach(el=>el.addEventListener('click',()=>{catalogPage=Number(el.dataset.catalogPage)||1;render();document.querySelector('#catalogBrowse')?.scrollIntoView({behavior:'smooth',block:'start'})}));$('#searchInput')?.addEventListener('input',e=>{const pos=e.target.selectionStart;search=e.target.value;if(currentPage==='catalogo')catalogPage=1;render();const inp=$('#searchInput');inp?.focus();inp?.setSelectionRange(pos,pos)});$('#monthSelect')?.addEventListener('change',e=>{monthIndex=+e.target.value;render()});
  document.querySelectorAll('[data-replenishment]').forEach(el=>el.addEventListener('change',()=>{
   const key=el.dataset.replenishment,raw=Number(el.value);
   if(['leadDays','coverDays'].includes(key)&&Number.isSafeInteger(raw)&&raw>=1&&raw<=180){replenishmentParams[key]=raw;render();}
@@ -680,7 +709,13 @@ function bindPage(){
   if(key==='code')cfoScenario={code:el.value,capacityHours:cfoScenario.capacityHours||160};
   render();
  }));
- document.querySelectorAll('[data-patch]').forEach(el=>el.addEventListener('change',async e=>{const data={[el.dataset.field]:e.target.value};await mutation(`/api/items/${el.dataset.patch}/${el.dataset.row}`,'PATCH',data)}));document.querySelectorAll('[data-tithe]').forEach(el=>el.addEventListener('change',async()=>mutation(`/api/items/orders/${el.dataset.tithe}`,'PATCH',{titheDone:el.checked})));document.querySelectorAll('[data-received]').forEach(el=>el.addEventListener('change',async()=>mutation(`/api/items/purchases/${el.dataset.received}`,'PATCH',{received:el.checked})));document.querySelectorAll('[data-select-order]').forEach(el=>el.addEventListener('change',()=>{
+ document.querySelectorAll('[data-patch]').forEach(el=>el.addEventListener('change',async e=>{
+  const data={[el.dataset.field]:e.target.value},previous=el.querySelector('option[selected]')?.value;
+  const path=`/api/items/${el.dataset.patch}/${el.dataset.row}`;
+  const done=await mutation(path,'PATCH',data);
+  // Deshacer durante unos segundos (un pedido cancelado no se puede reabrir, por eso no se ofrece).
+  if(done&&previous&&previous!==e.target.value&&e.target.value!=='Cancelado')toastUndo(`${el.dataset.field==='status'?'Avance':'Pago'} cambiado a «${e.target.value}».`,()=>mutation(path,'PATCH',{[el.dataset.field]:previous}));
+ }));document.querySelectorAll('[data-tithe]').forEach(el=>el.addEventListener('change',async()=>mutation(`/api/items/orders/${el.dataset.tithe}`,'PATCH',{titheDone:el.checked})));document.querySelectorAll('[data-received]').forEach(el=>el.addEventListener('change',async()=>mutation(`/api/items/purchases/${el.dataset.received}`,'PATCH',{received:el.checked})));document.querySelectorAll('[data-select-order]').forEach(el=>el.addEventListener('change',()=>{
  const row=Number(el.dataset.selectOrder);
  if(el.checked)selectedOrderRows.add(row);else selectedOrderRows.delete(row);
  render();
@@ -983,7 +1018,7 @@ function contentModal(kind,context){const colors=colorsDrop();const g=state.goal
  if(kind==='payment'){
   const o=state.sales.find(x=>x.row===context.row);
   if(!o)return {title:'Pedido no encontrado',form:''};
-  return {title:'Registrar pago · '+esc(o.client),hint:'El saldo se actualiza sin confundir la fecha del pedido con la fecha real del cobro.',form:`<div class="form-summary full"><span>Saldo por cobrar</span><strong>${o.balance==null?'Requiere conciliación':clp(o.balance)}</strong></div>${numberField('Monto recibido ($)','amount',{value:o.balance??0,min:1,step:1,required:true})}${field('Fecha efectiva del pago','date','date',{value:today(),required:true})}${field('Nota / transferencia','note','text',{placeholder:'Opcional',full:true})}${submitFooter('Guardar pago')}`};
+  return {title:'Registrar pago · '+esc(o.client),hint:'El saldo se actualiza sin confundir la fecha del pedido con la fecha real del cobro.',form:`<div class="form-summary full"><span>Falta por pagar</span><strong>${o.balance==null?'Requiere conciliación':clp(o.balance)}</strong></div>${numberField('Monto recibido ($)','amount',{value:o.balance??0,min:1,step:1,required:true})}${field('Fecha efectiva del pago','date','date',{value:today(),required:true})}${field('Nota / transferencia','note','text',{placeholder:'Opcional',full:true})}${submitFooter('Guardar pago')}`};
  }
  if(kind==='saving')return {title:context.kind==='Retiro'?'Retirar del fondo':'Apartar dinero para la máquina',hint:'Solo contará como ahorrado lo que efectivamente hayas reservado.',form:`${field('Movimiento','kind','select',{value:context.kind||'Depósito',optionsList:['Depósito','Retiro']})}${numberField('Monto ($)','amount',{min:1,step:1,required:true})}${field('Fecha','date','date',{value:today(),required:true})}${field('Nota','note','text',{full:true,placeholder:'Ej. Fondo nueva impresora'})}<div class="form-summary full"><span>Saldo actual del fondo</span><strong>${clp(state.goal.actualSaved)}</strong></div>${submitFooter('Registrar movimiento')}`};
  if(kind==='expense')return {title:'Registrar gasto del negocio',hint:'Solo gastos adicionales: no repitas el filamento o los materiales ya incluidos en cada producto.',form:`${field('Descripción','note','text',{required:true,full:true,placeholder:'Ej. Publicidad, transporte'})}${numberField('Monto ($)','amount',{min:1,step:1,required:true})}${field('Fecha','date','date',{value:today(),required:true})}${submitFooter('Guardar gasto')}`};
@@ -1239,6 +1274,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
  bindFormValidation($('#recordForm'));
  if(kind==='receipt')bindSaleReceipt($('#recordForm'),state.sales.find(o=>Number(o.row)===Number(context.row)));
  $('#recordForm').querySelector('[data-create-pack]')?.addEventListener('click',()=>{if(kind==='order')saveOrderDraft($('#recordForm'));openModal('packaging-item',{returnTo:kind==='packaging-purchase'?'packaging-purchase':'order'})});
+ if(kind==='order-multi')bindKnownClients($('#recordForm'));
  if(kind==='order-multi'||kind==='order-edit'){
    const preset=kind==='order-edit'?editOrderPreset(state.sales.find(o=>Number(o.row)===Number(context.row))):quotePreset||{};
    bindMultiOrderForm($('#recordForm'),state,preset,{esc,clp,amount,onConfigurePhoto:product=>{

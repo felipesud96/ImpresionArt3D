@@ -21,7 +21,7 @@ export function actionTasks(state,today=new Date().toISOString().slice(0,10)){
    if(offset>=0&&offset<=2)add(2,'entrega','Próxima entrega · #'+(number(order.row)-5),order.client+' · '+due,'pedidos',order.row,'order-meta');
   }
   if(order.status!=='Cancelado'&&order.balance!=null&&number(order.balance)>0)
-   add(4,'cobro','Cobro pendiente · #'+(number(order.row)-5),order.client+' · saldo registrado','pedidos',order.row,'payment');
+   add(4,'cobro','Pago pendiente · #'+(number(order.row)-5),order.client+' · saldo registrado','pedidos',order.row,'payment');
  }
  for(const filament of inventory)if(number(filament.available)<number(filament.minimum??200))
   add(2,'stock','Reponer '+filament.color,Math.max(0,number(filament.available))+' g libres · mínimo '+number(filament.minimum??200)+' g','filamentos',0,'new-purchase',filament.color);
@@ -87,4 +87,25 @@ export function comprehensiveSearchItems(state){
 }
 export function groupPurchasesByMaterial(state,name){
  return (state.purchases||[]).filter(p=>normalized(p.color)===normalized(name)).sort((a,b)=>number(b.row)-number(a.row));
+}
+
+// Clientes: recurrente (2+ pedidos), ticket promedio y días desde el último pedido. «Inactivo» = 90 días o más sin comprar.
+export function customerInsight(c,today){
+ const last=isoDay(c.lastDate),days=last&&today?Math.round((Date.parse(today+'T12:00:00Z')-Date.parse(last+'T12:00:00Z'))/86400000):null;
+ const orders=number(c.orders);
+ return {...c,daysSince:days,avgTicket:orders?Math.round(number(c.sales)/orders):0,recurring:orders>=2,inactive:days!==null&&days>=90};
+}
+export const CUSTOMER_SEGMENTS=[['todos','Todos'],['recurrentes','Recurrentes'],['inactivos','Sin comprar hace 90+ días']];
+export function filterCustomers(list,segment){
+ return segment==='recurrentes'?list.filter(c=>c.recurring):segment==='inactivos'?list.filter(c=>c.inactive).sort((a,b)=>number(b.sales)-number(a.sales)):list;
+}
+// Por pagar: pedidos activos con saldo pendiente.
+export function pendingPayments(sales){
+ const open=(sales||[]).filter(o=>o.status!=='Cancelado'&&(o.balance==null?o.payment!=='Pagado':number(o.balance)>0));
+ return {count:open.length,amount:open.reduce((a,o)=>a+(o.balance==null?number(o.gross):number(o.balance)),0),rows:open.map(o=>o.row)};
+}
+// Utilidad por hora de impresión de cada producto (para saber qué conviene vender).
+export function withProfitPerHour(rows,products){
+ const hours=new Map((products||[]).map(p=>[p.code,number(p.hours)]));
+ return rows.map(r=>{const h=(hours.get(r.code)||0)*number(r.units);return {...r,printHours:h,profitPerHour:h>0?r.profit/h:null}});
 }
