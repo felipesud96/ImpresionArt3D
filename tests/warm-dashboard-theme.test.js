@@ -8,7 +8,7 @@ const worker=get('sw.js');
 
 test('Tema cálido cargado después de los estilos originales en todas las pantallas',()=>{
  const base=document.indexOf('/styles.css?v=29');
- const warm=document.indexOf('/warm-theme.css?v=8');
+ const warm=document.indexOf('/warm-theme.css?v=9');
  const app=document.indexOf('/app.js?v=45');
  const design=document.indexOf('/design-system.css?v=1');
  const phase2=document.indexOf('/phase2.css?v=3');
@@ -34,7 +34,7 @@ test('Los estados de error y éxito mantienen colores reconocibles',()=>{
  assert.match(theme,/\.pill\.red\{background:#fae8e5;color:#a64842\}/);
 });
 test('La caché de la aplicación instala el tema nuevo y elimina versiones viejas',()=>{
- assert.match(worker,/pive-shell-cost-calculator-v55/);
+ assert.match(worker,/pive-shell-cost-calculator-v56/);
  assert.match(worker,/\/warm-theme\.css/);
  assert.match(worker,/\/design-system\.css/);
  assert.match(worker,/\/phase2\.css/);
