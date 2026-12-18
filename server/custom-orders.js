@@ -3,17 +3,17 @@
 // producción hasta que el administrador la aprueba (entonces se crea el pedido normal).
 import {randomUUID,randomInt} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {parseFont,fitName} from '../public/name-relief.js';
+import {fitName} from '../public/name-relief.js';
+import {serverFont} from './name-fonts.js';
+import {allowedFont} from '../public/name-fonts.js';
 import {currentQuote,applyDatabaseAction} from './postgres-state.js';
 import {commercialState} from '../public/phase3-commercial.js';
 import {deliveryOptions,normalizeRush,DEFAULT_RUSH} from '../public/rush-pricing.js';
 
-let _font=null;
 // Revisión interna del diseño: el cliente nunca ve errores; aquí se decide si el archivo se puede generar solo o hay que hacerlo a mano.
-function reviewDesign(cfg,name){
+function reviewDesign(cfg,name,fontId){
   try{
-    _font||=(b=>parseFont(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)))(readFileSync(new URL('../public/fonts/Pacifico-Regular.ttf',import.meta.url)));
-    const fit=fitName({font:_font,silhouette:cfg.silhouette},name,cfg.params);
+    const fit=fitName({font:serverFont(fontId),silhouette:cfg.silhouette},name,cfg.params);
     if(!fit.polygons.length)return {manual:true,problems:fit.problems.length?fit.problems:['No se pudo dibujar el nombre.']};
     return {manual:Boolean(fit.hard),problems:fit.problems};
   }catch(e){return {manual:true,problems:[e.message]}}
@@ -74,7 +74,7 @@ export function normalizeItems(input,{names=true}={}){
   const items=raw.map(x=>{
     const quantity=Number(x.quantity);
     if(!Number.isInteger(quantity)||quantity<1||quantity>20)fail('La cantidad de cada nombre debe ser entre 1 y 20.');
-    return {name:names?cleanCustomerName(x.name):String(x.name??''),color:String(x.color||''),quantity};
+    return {name:names?cleanCustomerName(x.name):String(x.name??''),color:String(x.color||''),quantity,font:String(x.font||'').slice(0,30)};
   });
   if(items.reduce((a,x)=>a+x.quantity,0)>MAX_TOTAL)fail(`El pedido puede tener hasta ${MAX_TOTAL} unidades en total.`);
   return items;
@@ -124,7 +124,7 @@ export function createCustomRequest(data,input){
       code:product.code,productName,quantity:item.quantity,color:item.color,name:item.name,customer,phone,boleta:quote.boleta,
       tier:option.id,tierLabel:option.label,deliveryDate:option.date,fee:f,unitPrice:quote.unitPrice,subtotal,
       ivaIncluded:v,total:t,estimatedHours:Math.round(quote.estimatedHours*item.quantity/total*100)/100,orderRow:null,
-      groupId,groupIndex:index,groupCount:items.length,review:reviewDesign(cfg,item.name)
+      groupId,groupIndex:index,groupCount:items.length,font:allowedFont(cfg.fonts,item.font),review:reviewDesign(cfg,item.name,allowedFont(cfg.fonts,item.font))
     };
   });
   c.requests.unshift(...made);

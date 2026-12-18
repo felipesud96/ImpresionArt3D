@@ -1,4 +1,5 @@
 // Reglas de crecimiento comercial. Este módulo no contiene credenciales ni lógica de red.
+import {publicFonts} from './name-fonts.js';
 // El catálogo de acceso público se construye desde una lista de SKU autorizados por el dueño.
 const number=x=>Number.isFinite(Number(x))?Number(x):0;
 const round=x=>Math.round((number(x)+Number.EPSILON)*100)/100;
@@ -56,7 +57,7 @@ export function setPublishedProduct(data,input={}){
 // Solo lo necesario para dibujar el nombre en el navegador del cliente (la silueta del adorno no es dato sensible).
 function customConfig(p){
  const c=p?.nameRelief;if(!c?.enabled||!Array.isArray(c.silhouette))return null;
- return {fieldLabel:clean(c.fieldLabel||'Nombre',70),params:c.params,silhouette:c.silhouette};
+ return {fieldLabel:clean(c.fieldLabel||'Nombre',70),params:c.params,silhouette:c.silhouette,fonts:publicFonts(c.fonts)};
 }
 export function publicCatalog(data={},opts={}){
  const c=commercialState(data);

@@ -49,6 +49,7 @@ export function normalizeParams(input={}){
 }
 
 
+import {normalizeFonts} from './name-fonts.js';
 // Normaliza la configuración «personalizable» de un producto (la guarda el servidor).
 export function normalizeNameRelief(input,fail=m=>{throw new Error(m)}){
   if(input==null||input===false||input.enabled===false)return null;
@@ -72,6 +73,7 @@ export function normalizeNameRelief(input,fail=m=>{throw new Error(m)}){
   return {
     enabled:true,params,silhouette,
     template:{name:String(t.name||'').slice(0,120),path:String(t.path||'').slice(0,300),thicknessMm:Number.isFinite(Number(t.thicknessMm))?Number(t.thicknessMm):params.baseMm},
+    fonts:normalizeFonts(input.fonts),
     fieldLabel:String(input.fieldLabel||'Nombre').trim().slice(0,70)||'Nombre'
   };
 }

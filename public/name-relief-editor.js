@@ -1,12 +1,13 @@
 // Sección «Producto personalizable» del editor de productos: sube el 3MF del adorno, deja ajustar
 // los parámetros del nombre en relieve y prueba nombres con vista previa. Todo corre en el navegador.
 import {DEFAULT_PARAMS} from './name-relief-params.js';
+import {NAME_FONTS,normalizeFonts,loadNameFont} from './name-fonts.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=(label,name,value,hint='',step='0.01')=>`<label class="field"><span>${label}</span><input type="number" name="nr_${name}" step="${step}" value="${esc(value)}">${hint?`<small class="hint">${hint}</small>`:''}</label>`;
 
 export function nameReliefSectionMarkup(product){
-  const c=product?.nameRelief,p={...DEFAULT_PARAMS,...(c?.params||{})};
+  const c=product?.nameRelief,p={...DEFAULT_PARAMS,...(c?.params||{})},fonts=normalizeFonts(c?.fonts),fixed=!fonts.choices.length;
   return `<div class="name-relief-editor full" data-name-relief>
  <p class="subtle-note">El cliente escribe un nombre y la app lo ajusta solo: parte apoyado en una hoja (ancla A), llega hasta el borde del adorno (ancla B) y sobresale del adorno solo lo que indiques. El tamaño de las letras no tiene límite: importa que el inicio y el final queden firmes.</p>
  <input type="hidden" name="nr_json" value="${esc(c?JSON.stringify({silhouette:c.silhouette,template:c.template,fieldLabel:c.fieldLabel}):'')}">
@@ -16,6 +17,14 @@ export function nameReliefSectionMarkup(product){
    <option value="superficie" ${p.superficieZ!==undefined?'selected':''}>Sobre una superficie del modelo (base, placa, borde plano)</option></select>
    <small class="hint">Elígelo antes de subir el archivo. «Sobre una superficie» sirve para esculturas con base, pesas, placas o pesebres.</small></label>
  <input type="hidden" name="nr_superficieZ" value="${p.superficieZ??''}">
+ <fieldset class="field full name-relief-fonts"><legend>Tipo de letra</legend>
+   <label class="field"><span>¿Quién elige la letra?</span><select name="nr_fontMode"><option value="fija" ${fixed?'selected':''}>Yo la fijo: el cliente solo escribe el nombre</option><option value="elige" ${fixed?'':'selected'}>El cliente elige entre las que marque</option></select></label>
+   <label class="field"><span data-nr-fontdef-label>${fixed?'Letra del producto':'Letra sugerida (la que aparece primero)'}</span><select name="nr_fontDefault">${NAME_FONTS.map(f=>`<option value="${f.id}" ${f.id===fonts.default?'selected':''}>${esc(f.label)} · ${esc(f.style)}</option>`).join('')}</select></label>
+   <div class="full" data-nr-fontchoices ${fixed?'hidden':''}><span class="subtle-note">Letras que puede elegir el cliente (marca al menos 2):</span>
+   <div class="button-row">${NAME_FONTS.map(f=>`<label class="check-chip"><input type="checkbox" name="nr_fontChoice" value="${f.id}" ${fonts.choices.includes(f.id)?'checked':''}> ${esc(f.label)}</label>`).join('')}</div>
+   <small class="hint">Las cursivas conectadas (Pacifico, Lobster, Dancing Script) quedan en una sola pieza. Las de letras sueltas (Fredoka, Alfa Slab One, Poppins) usan puentes entre letras.</small></div>
+   <label class="field"><span>Probar la vista previa con</span><select data-nr-fonttest>${NAME_FONTS.map(f=>`<option value="${f.id}" ${f.id===fonts.default?'selected':''}>${esc(f.label)}</option>`).join('')}</select></label>
+ </fieldset>
  <div class="full name-relief-3d" data-nr-3d hidden><p class="subtle-note" data-nr-3dnote></p><div data-nr-3dhost></div><div class="button-row" data-nr-faces></div></div>
  ${num('Grosor del adorno (mm)','baseMm',p.baseMm,'Se toma del archivo al subirlo (solo adornos planos).')}
  ${num('Relieve del nombre (mm)','relieveMm',p.relieveMm,'Cuánto sobresale. 1 mm → letras de 5 mm si el adorno es de 4 mm.')}
@@ -51,7 +60,9 @@ export function readNameRelief(form){
   if(!root||!json||json.disabled)return null;
   const stored=json.value?JSON.parse(json.value):null;
   const v=n=>Number(form.elements['nr_'+n].value);
-  return {enabled:true,silhouette:stored?.silhouette||[],template:stored?.template||{},fieldLabel:stored?.fieldLabel||'Nombre',
+  const picked=[...form.querySelectorAll('input[name=nr_fontChoice]:checked')].map(x=>x.value);
+  const fonts=normalizeFonts({default:form.elements.nr_fontDefault?.value,choices:form.elements.nr_fontMode?.value==='elige'?picked:[]});
+  return {enabled:true,silhouette:stored?.silhouette||[],template:stored?.template||{},fieldLabel:stored?.fieldLabel||'Nombre',fonts,
     params:{fuente:'Pacifico',baseMm:v('baseMm'),relieveMm:v('relieveMm'),anclaAx:v('anclaAx'),anclaBx:v('anclaBx'),
       zonaA:[v('zonaA0'),v('zonaA1')],zonaB:[v('zonaB0'),v('zonaB1')],centroY:v('centroY'),busquedaY:v('busquedaY'),...optY(form),...optZ(form),
       contactoMinMm2:v('contactoMinMm2'),puenteAnchoMm:v('puenteAnchoMm'),salidaMaxMm2:v('salidaMaxMm2'),toleranciaUnionMm:DEFAULT_PARAMS.toleranciaUnionMm,tamanoLetraMinMm:DEFAULT_PARAMS.tamanoLetraMinMm}};
@@ -61,14 +72,12 @@ const fileToDataURL=file=>new Promise((resolve,reject)=>{const r=new FileReader(
 
 export function bindNameReliefEditor(form,{api,toast}){
   const root=form.querySelector('[data-name-relief]');if(!root)return;
-  let engine=null,font=null,timer=0,seq=0;
+  let engine=null,timer=0,seq=0;
   const status=root.querySelector('[data-nr-status]'),preview=root.querySelector('[data-nr-preview]'),fileNote=root.querySelector('[data-nr-file]');
   const stored=()=>form.elements.nr_json.value?JSON.parse(form.elements.nr_json.value):null;
   const load=async()=>{
     if(!engine){
       engine=await import('./name-relief.js');engine={...engine,mountPicker:(await import('./surface-picker.js')).mountSurfacePicker};
-      const res=await fetch('/fonts/Pacifico-Regular.ttf');if(!res.ok)throw new Error('No se pudo cargar la tipografía.');
-      font=engine.parseFont(await res.arrayBuffer());
     }
   };
   const refresh=async()=>{
@@ -78,6 +87,7 @@ export function bindNameReliefEditor(form,{api,toast}){
       await load();if(my!==seq)return;
       const r=readNameRelief(form)||{params:{}};
       const name=root.querySelector('[data-nr-name]').value;
+      const font=await loadNameFont(root.querySelector('[data-nr-fonttest]').value,engine.parseFont);if(my!==seq)return;
       const res=engine.fitName({font,silhouette:s.silhouette},name,r.params);
       status.className='name-relief-status '+(res.ok?'is-ok':'is-bad');
       status.textContent=res.ok?`Listo: letras de ${res.emMm.toFixed(1)} mm, apoyo ${res.contactoA.toFixed(1)} y ${res.contactoB.toFixed(1)} mm²${res.puentes?`, ${res.puentes} puente(s)`:''}${res.puntosSinUnir?`, ${res.puntosSinUnir} punto(s) o tilde(s) para pegar a mano`:''}. Altura total ${res.alturaTotalMm} mm.`:res.problems.join(' ');
@@ -106,6 +116,15 @@ export function bindNameReliefEditor(form,{api,toast}){
     refresh();
   });
   const later=()=>{clearTimeout(timer);timer=setTimeout(refresh,250)};
+  // Fuentes: «el cliente elige» muestra las casillas y asegura que la letra sugerida esté marcada.
+  const fm=form.elements.nr_fontMode,fdef=form.elements.nr_fontDefault,fchoices=root.querySelector('[data-nr-fontchoices]'),ftest=root.querySelector('[data-nr-fonttest]');
+  const syncFonts=()=>{
+    const pick=fm.value==='elige';fchoices.hidden=!pick;
+    root.querySelector('[data-nr-fontdef-label]').textContent=pick?'Letra sugerida (la que aparece primero)':'Letra del producto';
+    if(pick){const box=[...form.querySelectorAll('input[name=nr_fontChoice]')].find(x=>x.value===fdef.value);if(box)box.checked=true}
+  };
+  fm.addEventListener('change',syncFonts);fdef.addEventListener('change',()=>{syncFonts();ftest.value=fdef.value;later()});ftest.addEventListener('change',later);
+  syncFonts();
   root.addEventListener('input',e=>{if(e.target.matches('[data-nr-name],input[name^="nr_"]:not([type=file]):not([type=hidden])'))later()});
   // ---- Texto sobre una superficie del modelo: se ve en 3D y se elige con un clic
   const box3d=root.querySelector('[data-nr-3d]'),note3d=root.querySelector('[data-nr-3dnote]'),host3d=root.querySelector('[data-nr-3dhost]'),facesBox=root.querySelector('[data-nr-faces]');

@@ -1,3 +1,4 @@
+import {loadNameFont,fontById} from './name-fonts.js';
 // Panel del administrador: solicitudes de nombre personalizado que llegan del catálogo público.
 const escDefault=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clp=n=>'$'+Math.round(Number(n)||0).toLocaleString('es-CL');
@@ -22,7 +23,7 @@ export function customRequestsPanel(data,state,{esc=escDefault}={}){
   const card=r=>{
     const phone=String(r.phone||''),wa=phone?`https://wa.me/${esc(phone)}?text=${encodeURIComponent(`Hola ${r.customer}, recibimos tu solicitud ${r.reference} (${r.productName} con el nombre "${r.name}"). Total ${clp(r.total)}.`)}`:'';
     return `<article class="card panel-pad custom-request" data-request="${esc(r.id)}">
- <div class="section-head"><div><h3>${esc(r.name)} <small class="subtle-note">· ${esc(r.productName)} × ${esc(r.quantity)}</small></h3>
+ <div class="section-head"><div><h3>${esc(r.name)} <small class="subtle-note">· ${esc(r.productName)} × ${esc(r.quantity)}${fontById(r.font)?' · Letra '+esc(fontById(r.font).label):''}</small></h3>
   ${groupLine(r)}${r.review?.manual?`<p class="helper-warning">Se encontró un error y el archivo no se puede generar solo: hay que hacer este nombre a mano. ${esc((r.review.problems||[])[0]||'')}</p>`:''}<p class="subtle-note">${esc(r.reference)}${r.groupCount>1?` · nombre ${esc(r.groupIndex+1)} de ${esc(r.groupCount)}`:''} · ${esc(r.customer)}${phone?` · <a href="${wa}" target="_blank" rel="noopener noreferrer">${esc(phone)}</a>`:''}${r.color?` · ${esc(r.color)}`:''}</p></div>
   <span class="pill ${STATUS_CLASS[r.status]||''}">${esc(r.status)}${r.orderRow?` · Pedido #${esc(r.orderRow)}`:''}</span></div>
  <div class="custom-request-body"><div class="custom-request-preview" data-request-preview></div>
@@ -58,14 +59,13 @@ const safeFile=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').repl
 
 export async function bindCustomRequests(root,{api,toast,refresh,state,data}){
   const panel=root.querySelector('.custom-requests');if(!panel)return;
-  let engine=null,font=null;
-  const load=async()=>{if(engine)return;engine=await import('./name-relief.js');
-    const r=await fetch('/fonts/Pacifico-Regular.ttf');if(!r.ok)throw new Error('No se pudo cargar la tipografía.');font=engine.parseFont(await r.arrayBuffer())};
+  let engine=null;
+  const load=async()=>{if(engine)return;engine=await import('./name-relief.js')};
   const fits=new Map();
   const fitFor=async r=>{
     if(fits.has(r.id))return fits.get(r.id);
     const cfg=configFor(state,r.code);if(!cfg)throw new Error('El producto ya no tiene configuración de nombre.');
-    await load();const fit=engine.fitName({font,silhouette:cfg.silhouette},r.name,cfg.params);
+    await load();const font=await loadNameFont(r.font,engine.parseFont);const fit=engine.fitName({font,silhouette:cfg.silhouette},r.name,cfg.params);
     const out={fit,cfg};fits.set(r.id,out);return out;
   };
   for(const r of data.requests||[]){
