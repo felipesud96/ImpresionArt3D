@@ -660,3 +660,10 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
  .product-editor-modal .fixed-material-actions{width:100%}
  .product-editor-modal .fixed-material-actions .button{flex:1 1 auto}
 }
+
+/* Logo de marca */
+.brand-logo,.public-logo,.login-logo{background:#fff!important;box-shadow:0 0 0 1px rgba(0,0,0,.08)!important;overflow:hidden;padding:0}
+.brand-logo img,.public-logo img,.login-logo img{display:block;width:100%;height:100%;object-fit:contain}
+.login-logo{width:72px;height:72px;border-radius:50%}
+.brand-logo{border-radius:50%}
+.public-logo{border-radius:50%}

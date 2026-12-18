@@ -1,3 +1,4 @@
+import {LOGO_MARK_DATA_URI,LOGO_MARK_RATIO} from './brand/logo-data.js';
 // Comprobante comercial de ImpresionArt3D. No es un documento tributario.
 export const receiptMoney=value=>'$'+Math.round(Number(value)||0).toLocaleString('es-CL');
 const escapeXml=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&apos;");
@@ -16,8 +17,7 @@ export function saleReceiptSvg(data){
  <defs><linearGradient id="paper" x2="1" y2="1"><stop stop-color="#fffaf5"/><stop offset="1" stop-color="#f5ede4"/></linearGradient><linearGradient id="accent"><stop stop-color="#e8d6c3"/><stop offset=".5" stop-color="#f3e7da"/><stop offset="1" stop-color="#e8d6c3"/></linearGradient></defs>
  <rect width="1080" height="${height}" fill="url(#paper)"/><rect x="32" y="32" width="1016" height="${height-64}" rx="38" fill="none" stroke="#cbb69f" stroke-width="3"/>
  <path d="M80 90 Q540 20 1000 90" fill="none" stroke="#d7c3ae" stroke-width="2"/>
- <circle cx="540" cy="170" r="67" fill="#fffdf9" stroke="#b9a18a" stroke-width="3"/>
- <g transform="translate(493 132)" fill="none" stroke="#76624f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><rect x="0" y="30" width="94" height="48" rx="7"/><path d="M12 30V5h70v25M24 52h46M24 65h46M70 5V-9H24V5"/></g>
+ <image href="${LOGO_MARK_DATA_URI}" x="455" y="${Math.round(170-85*LOGO_MARK_RATIO)}" width="170" height="${Math.round(170*LOGO_MARK_RATIO)}"/>
  <text x="540" y="290" text-anchor="middle" fill="#514437" font-family="Georgia,serif" font-size="56" font-weight="bold" letter-spacing="1">IMPRESIONART3D</text>
  <text x="540" y="333" text-anchor="middle" fill="#927e69" font-family="Georgia,serif" font-size="27" font-style="italic">Diseñamos lo que tu mente crea</text>
  <rect x="180" y="375" width="720" height="92" rx="46" fill="url(#accent)"/>
