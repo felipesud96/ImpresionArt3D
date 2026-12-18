@@ -59,3 +59,5 @@ footer span{font-size:11px;color:#8e7567}
 @media(max-width:560px){.co-row,.co-row:not(:has(select)){grid-template-columns:minmax(0,1fr) 60px 20px 32px}.co-row select{grid-column:1/-1;order:5}}
 
 .public-logo{background:#fff!important;border-radius:50%!important;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.1)}.public-logo img{display:block;width:100%;height:100%;object-fit:contain}
+
+.public-brand{gap:14px}.public-wordmark img{display:block;height:84px;width:auto}.public-tag{color:inherit;opacity:.75;max-width:180px}
