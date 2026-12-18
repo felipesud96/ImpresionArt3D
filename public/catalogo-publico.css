@@ -57,3 +57,5 @@ footer span{font-size:11px;color:#8e7567}
 .co-row:not(:has(select)){grid-template-columns:minmax(0,1fr) 64px 20px 32px}
 .co-row input,.co-row select{min-width:0}.co-row .co-x{width:32px;height:32px;font-size:18px;padding:0}.co-mark{font-weight:800;color:#2f7a4d}
 @media(max-width:560px){.co-row,.co-row:not(:has(select)){grid-template-columns:minmax(0,1fr) 60px 20px 32px}.co-row select{grid-column:1/-1;order:5}}
+
+.public-logo{background:#fff!important;border-radius:50%!important;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.1)}.public-logo img{display:block;width:100%;height:100%;object-fit:contain}
