@@ -143,3 +143,9 @@
 .toast-undo{margin-left:12px;border:0;background:transparent;color:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
 
 .known-client-bar{display:flex;align-items:center;gap:10px;grid-column:1/-1;font-size:13px;color:#7a6a5f}
+
+/* Fuentes del nombre en relieve */
+.name-relief-fonts{border:1px solid var(--border,#e7edf3);border-radius:14px;padding:12px 14px;display:grid;gap:10px;margin:0}
+.name-relief-fonts legend{font-weight:700;padding:0 6px}
+.check-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--border,#e7edf3);border-radius:999px;cursor:pointer;font-size:14px}
+.check-chip:has(input:checked){background:var(--teal-light,#e8faf5);border-color:var(--teal,#18a98e)}

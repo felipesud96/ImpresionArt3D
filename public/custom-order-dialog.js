@@ -8,13 +8,9 @@ const post=async(url,data)=>{
   const r=await fetch(url,{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'No se pudo completar la solicitud.');return j;
 };
-let engine=null,font=null;
-async function loadEngine(){
-  if(engine)return;
-  engine=await import('./name-relief.js');
-  const r=await fetch('/fonts/Pacifico-Regular.ttf');if(!r.ok)throw new Error('No se pudo cargar la tipografía.');
-  font=engine.parseFont(await r.arrayBuffer());
-}
+import {loadNameFont,DEFAULT_FONT} from './name-fonts.js';
+let engine=null;
+async function loadEngine(){if(!engine)engine=await import('./name-relief.js')}
 
 export function openCustomOrder(product,variant,{phone=''}={}){
   const cfg=product.custom,dlg=el('dialog',{class:'co-dialog','aria-label':'Personalizar '+product.name});
@@ -58,14 +54,16 @@ export function openCustomOrder(product,variant,{phone=''}={}){
     const holder=el('div',{class:'co-svg'});holder.innerHTML=engine.previewSvg({silhouette:cfg.silhouette,result:r.fit,showAnchors:false,size:420,neutral:true});
     preview.replaceChildren(holder,el('p',{class:'co-muted',text:'Así se vería, más o menos. Revisamos cada diseño antes de imprimirlo y te avisamos si hay algo que ajustar.'+(r.fit.puntosSinUnir?' Los puntos y tildes los pegamos a mano al terminar.':'')}));
   };
+  const choices=cfg.fonts?.choices||[],fontOf=r=>r.font?.value||cfg.fonts?.default||DEFAULT_FONT;
   const drawName=async r=>{
-    const value=r.name.value.trim();r.fit=null;r.error='';
+    const value=r.name.value.trim();r.fit=null;r.error='';r.fitFont=fontOf(r);
     if(value&&!/^[\p{L}][\p{L}\s.'-]*$/u.test(value))r.error='Usa solo letras, espacios, punto, guion o apóstrofe.';
     else if(value){
       try{
         await loadEngine();
+        const font=await loadNameFont(fontOf(r),engine.parseFont);
         const fit=engine.fitName({font,silhouette:cfg.silhouette},value,cfg.params);
-        if(value!==r.name.value.trim())return;
+        if(value!==r.name.value.trim()||fontOf(r)!==r.fitFont)return;
         r.fit=fit;
       }catch(e){r.error=e.message}
     }
@@ -96,13 +94,15 @@ export function openCustomOrder(product,variant,{phone=''}={}){
     r.name=el('input',{type:'text',maxlength:'30',autocomplete:'off',placeholder:'Ej: Juan Pablo',required:true,'aria-label':'Nombre '+(rows.length+1)});
     r.color=variant.colors?.length>1?el('select',{'aria-label':'Color'},variant.colors.map(c=>el('option',{value:c,text:c}))):null;
     r.qty=el('input',{type:'number',min:'1',max:'20',value:'1',inputmode:'numeric','aria-label':'Cantidad',class:'co-qty'});
+    r.font=choices.length>1?el('select',{'aria-label':'Tipo de letra',class:'co-font'},choices.map(f=>el('option',{value:f.id,text:f.label+' · '+f.style,selected:f.id===cfg.fonts.default}))):null;
     r.mark=el('span',{class:'co-mark','aria-hidden':'true'});
     r.del=el('button',{type:'button',class:'co-x','aria-label':'Quitar este nombre',text:'×'});
-    r.root=el('div',{class:'co-row'},r.name,r.color,r.qty,r.mark,r.del);
+    r.root=el('div',{class:'co-row'},r.name,r.font,r.color,r.qty,r.mark,r.del);
     r.name.addEventListener('input',()=>{clearTimeout(t1);t1=setTimeout(()=>drawName(r),220)});
     r.name.addEventListener('focus',()=>{if(r.fit||r.error||!r.name.value.trim())showPreview(r)});
     r.qty.addEventListener('input',()=>quoteSoon(400));r.qty.addEventListener('change',()=>quoteSoon(150));
     r.color?.addEventListener('change',()=>quoteSoon(150));
+    r.font?.addEventListener('change',()=>{state.active=r;drawName(r)});
     r.del.addEventListener('click',()=>{rows.splice(rows.indexOf(r),1);r.root.remove();if(state.active===r){state.active=null;if(rows[0])showPreview(rows[0])}syncRows();quoteSoon(100);refreshSend()});
     rows.push(r);list.append(r.root);syncRows();r.name.focus();
   };
@@ -124,7 +124,7 @@ export function openCustomOrder(product,variant,{phone=''}={}){
     send.disabled=true;send.textContent='Enviando…';msg.textContent='';
     try{
       const r=await post('/api/public/custom/request',{code:variant.code,boleta:boleta.value,tier:state.tier,
-        items:rows.map(x=>({name:x.name.value.trim(),color:x.color?.value||'',quantity:Math.max(1,Math.min(20,Math.floor(Number(x.qty.value))||1))})),
+        items:rows.map(x=>({name:x.name.value.trim(),color:x.color?.value||'',font:x.font?fontOf(x):undefined,quantity:Math.max(1,Math.min(20,Math.floor(Number(x.qty.value))||1))})),
         customer:who.value.trim(),phone:tel.value.trim()});
       const wa=/^\d{9,15}$/.test(phone)?'https://wa.me/'+phone+'?text='+encodeURIComponent(`¡Hola! Hice la solicitud ${r.reference} (${r.productName} con ${r.names.length>1?'los nombres':'el nombre'} ${r.names.map(n=>'"'+n.name+'"').join(', ')}). ¿Me confirman el pago?`):'';
       dlg.replaceChildren(el('div',{class:'co-done'},

@@ -26,3 +26,14 @@ En el editor del producto, sección «Producto personalizable en 3D», elige **�
 4. Al pedir, el servidor toma el modelo original guardado en el almacenamiento privado y le agrega el texto en relieve (1 mm por defecto) sobre esa superficie.
 No usa IA: es todo cálculo de la propia app, así que agregar un producto nuevo no consume tokens.
 Limitaciones: la superficie debe ser horizontal y libre; el texto sale recto (no hay texto curvo todavía) y es del color del resto de la pieza.
+
+## Tipo de letra del nombre
+
+Cada producto personalizable tiene su configuración de letra en el editor del producto (sección «Tipo de letra»):
+
+- **Yo la fijo:** el cliente solo escribe el nombre y ve cómo queda; no hay selector.
+- **El cliente elige:** marcas 2 o más letras; cada nombre del carrito puede llevar la suya. La «letra sugerida» aparece primero.
+
+Letras incluidas (todas con licencia OFL, en `public/fonts/`): Pacifico, Lobster y Dancing Script (cursivas conectadas, una sola pieza), Fredoka, Alfa Slab One y Poppins (letras sueltas: usan puentes). La letra elegida se guarda en cada solicitud (`font`), se usa en la revisión interna y en el 3MF, y se muestra en el panel. El servidor ignora cualquier letra que el producto no permita. Los productos anteriores siguen con Pacifico.
+
+Para agregar otra letra: copiar el `.ttf` (con ñ y tildes) a `public/fonts/` y sumarla a la lista de `public/name-fonts.js`.
