@@ -667,3 +667,6 @@ h1,.page-head h1,.section-head h2{font-family:Georgia,"Times New Roman",serif;le
 .login-logo{width:72px;height:72px;border-radius:50%}
 .brand-logo{border-radius:50%}
 .public-logo{border-radius:50%}
+
+.brand{flex-direction:column;align-items:stretch;gap:8px}.brand-wordmark{display:block;background:#fff;border-radius:16px;padding:8px 10px}.brand-wordmark img{display:block;width:100%;height:auto}.brand-sub{display:block;text-align:center;letter-spacing:.11em;opacity:.8}
+.login-wordmark img{display:block;margin:0 auto 6px;max-width:70%;height:auto}
