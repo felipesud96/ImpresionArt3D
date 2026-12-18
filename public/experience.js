@@ -109,3 +109,36 @@ export function withProfitPerHour(rows,products){
  const hours=new Map((products||[]).map(p=>[p.code,number(p.hours)]));
  return rows.map(r=>{const h=(hours.get(r.code)||0)*number(r.units);return {...r,printHours:h,profitPerHour:h>0?r.profit/h:null}});
 }
+
+// ---- Finanzas: mes actual y acumulado -------------------------------------------------
+const MES3=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+// Identificador AAAA-MM de un mes del reporte (usa monthId; si no existe, lo deduce del nombre, p. ej. «dic 2026»).
+export function monthIdOf(m){
+  if(/^\d{4}-\d{2}$/.test(m?.monthId||''))return m.monthId;
+  const t=String(m?.key||'').toLowerCase().match(/([a-zñ]{3})[a-z.]*\s+(\d{4})/);
+  const i=t?MES3.indexOf(t[1]):-1;
+  return i<0?'':`${t[2]}-${String(i+1).padStart(2,'0')}`;
+}
+const SUM_FIELDS=['sales','vat','production','expenses','waste','packagingCost','profit','profitAfterPackaging','tithe','titheAfterPackaging','afterTithe','afterTitheAfterPackaging','saved','suggestedSavings','liabilities'];
+// Suma de todos los meses desde el primero registrado hasta el mes indicado (inclusive).
+export function accumulatedMonth(months,uptoId){
+  const list=(months||[]).filter(m=>{const id=monthIdOf(m);return !id||!uptoId||id<=uptoId});
+  const out={key:'Acumulado',accumulated:true,monthsCount:list.length,from:list.map(monthIdOf).filter(Boolean).sort()[0]||''};
+  for(const f of SUM_FIELDS)out[f]=Math.round(list.reduce((a,m)=>a+(Number(m[f])||0),0));
+  return out;
+}
+// Mes que se muestra en Finanzas. «actual» = el mes de hoy (si aún no tiene movimientos, se muestra en cero).
+export function financeMonth(months,selection,todayId){
+  const list=months||[];
+  if(selection==='acum')return {month:accumulatedMonth(list,todayId),index:-1};
+  if(selection==='actual'||selection===undefined){
+    const i=list.findIndex(m=>monthIdOf(m)===todayId);
+    if(i>=0)return {month:list[i],index:i};
+    if(!todayId)return {month:list[0]||{},index:0};
+    const [y,mo]=todayId.split('-').map(Number);
+    const key=new Intl.DateTimeFormat('es-CL',{month:'short',year:'numeric'}).format(new Date(Date.UTC(y,mo-1,1)));
+    return {month:{key,monthId:todayId,empty:true},index:-1};
+  }
+  const i=Math.max(0,Math.min(list.length-1,Number(selection)||0));
+  return {month:list[i]||{},index:i};
+}
