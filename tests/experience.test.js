@@ -142,3 +142,15 @@ test('utilidad por hora de impresión por producto',()=>{
   const rows=withProfitPerHour([{code:'A',units:4,profit:8000},{code:'B',units:2,profit:3000}],[{code:'A',hours:1},{code:'B',hours:0}]);
   assert.equal(rows[0].profitPerHour,2000);assert.equal(rows[1].profitPerHour,null);
 });
+
+import {monthIdOf,accumulatedMonth,financeMonth} from '../public/experience.js';
+test('finanzas: mes actual, acumulado y mes sin movimientos',()=>{
+  const months=[{key:'nov 2026',monthId:'2026-11',sales:100,profit:40,expenses:5},{key:'dic 2026',sales:50,profit:10,expenses:1},{key:'ene 2027',monthId:'2027-01',sales:999}];
+  assert.equal(monthIdOf(months[1]),'2026-12');assert.equal(monthIdOf({key:'sept 2026'}),'2026-09');
+  assert.equal(financeMonth(months,'actual','2026-12').month.key,'dic 2026');
+  const acum=financeMonth(months,'acum','2026-12').month;
+  assert.equal(acum.sales,150);assert.equal(acum.profit,50);assert.equal(acum.monthsCount,2);assert.equal(acum.from,'2026-11');
+  const vacio=financeMonth(months,'actual','2026-10');assert.ok(vacio.month.empty);assert.equal(vacio.index,-1);
+  assert.equal(financeMonth(months,2,'2026-12').month.key,'ene 2027');
+  assert.equal(accumulatedMonth([],'2026-12').sales,0);
+});
