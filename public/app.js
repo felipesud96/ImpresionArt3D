@@ -8,6 +8,7 @@ import {customerGrowthMarkup,crmContactModal,adminPublicCatalogMarkup,
  fleetOverviewMarkup,fleetPrinterModal} from './phase3-views.js';
 import {productionTrackingMarkup,productionObservationModal,productionWorkOrderModal,replenishmentMarkup,cashflowMarkup} from './phase2-views.js';
 import {bindOptionalSection,bindRecipeParts,bindFormValidation} from './form-experience.js';
+import {sizeTableMarkup,bindSizeTable,readSizeRows,cleanGroupName} from './size-table.js';
 import {nameReliefSectionMarkup,readNameRelief,bindNameReliefEditor} from './name-relief-editor.js';
 import {validateCrealityPanelUrl,CREALITY_CLOUD_HOME} from './creality-cloud.js';
 import {installmentPlan,describeInstallments} from './installments.js';
@@ -1042,7 +1043,7 @@ ${state.dataBackend==='postgres'?`
  ${numberField('Consumo por foto (hojas o unidades)','optionalSupplyQty',{value:seed?.optionalSupply?.unitsPerSelection??1,min:0.0001,step:0.0001,required:false,hint:'Ejemplo: 1 si usas una hoja por fotografía o 0,25 si salen cuatro fotos por hoja.'})}
  ${numberField('Precio adicional al cliente por foto ($)','optionalSupplyPrice',{value:seed?.optionalSupply?.pricePerSelection??0,min:0,step:1,hint:'Puede ser $0 si la fotografía va incluida sin recargo.'})}
  `:''}
- ${state.dataBackend==='postgres'?productPersonalizationMarkup(seed)+nameReliefSectionMarkup(seed):''}${submitFooter(p?'Actualizar producto':'Guardar producto')}`};}
+ ${state.dataBackend==='postgres'&&!p?.isVariant&&kind!==undefined&&!context.costPreset?sizeTableMarkup(p,p?state.products.filter(v=>v.isVariant&&v.baseCode===p.code&&v.sizeVariantGroup):[]):''}${state.dataBackend==='postgres'?productPersonalizationMarkup(seed)+nameReliefSectionMarkup(seed):''}${submitFooter(p?'Actualizar producto':'Guardar producto')}`};}
  if(kind==='purchase-packaging-link'){
   const p=state.purchases.find(x=>x.row===Number(context.row));
   if(!p||p.category!=='Insumos')return {title:'Compra no encontrada',form:'<p>Selecciona una compra de Insumos válida.</p>'};
@@ -1089,6 +1090,7 @@ function enhanceProductEditor(form,{simple=false}={}){
   image,find('code'),find('name'),find('dimensions'),find('sizeCm')
  ]);
  build('2. Precio de venta','Valor que utilizarás como sugerencia al crear pedidos.',[find('price')]);
+ const sizeBox=grid.querySelector('.size-table');if(sizeBox)build('Tamaños y precios','¿Lo vendes en varias medidas? Agrégalas aquí, sin crear un producto por cada una.',[sizeBox]);
  const palette=grid.querySelector('.color-palette');
  if(palette)build('3. Colores disponibles para vender','Estos son los colores que el cliente podrá seleccionar en sus pedidos.',[palette]);
  const parts=recipe=>{};
@@ -1154,7 +1156,7 @@ function bindQuickProductMode(form,grid){
  ['.product-image-editor','[name="dimensions"]','[name="sizeCm"]'].forEach(sel=>{const el=info?.querySelector(sel);if(el)hide.push(el.closest('.field')||el)});
  const timeSection=sections.find(x=>x.querySelector('[name="hours"]'));
  timeSection?.querySelectorAll('.product-section-fields > *').forEach(el=>{if(!el.querySelector('[name="hours"]')&&!el.matches('.field:has([name="hours"])'))hide.push(el)});
- sections.forEach(x=>{if(x.querySelector('.color-palette,[name="optionalSupplyCode"],.customization-editor,.name-relief-editor'))hide.push(x)});
+ sections.forEach(x=>{if(x.querySelector('.size-table,.color-palette,[name="optionalSupplyCode"],.customization-editor,.name-relief-editor'))hide.push(x)});
  const toggle=document.createElement('button');toggle.type='button';toggle.className='button light quick-product-toggle';
  const set=open=>{hide.forEach(el=>{el.hidden=!open;if(el.classList.contains('product-form-section')&&open)el.hidden=false});toggle.textContent=open?'Ocultar opciones avanzadas':'Opciones avanzadas (foto, empaque, extras, personalizable…)';toggle.setAttribute('aria-expanded',String(open))};
  toggle.addEventListener('click',()=>set(toggle.getAttribute('aria-expanded')!=='true'));
@@ -1274,7 +1276,7 @@ function openModal(kind,context={}){const conf=contentModal(kind,context);const 
  bindFormValidation($('#recordForm'));
  if(kind==='receipt')bindSaleReceipt($('#recordForm'),state.sales.find(o=>Number(o.row)===Number(context.row)));
  $('#recordForm').querySelector('[data-create-pack]')?.addEventListener('click',()=>{if(kind==='order')saveOrderDraft($('#recordForm'));openModal('packaging-item',{returnTo:kind==='packaging-purchase'?'packaging-purchase':'order'})});
- if(kind==='order-multi')bindKnownClients($('#recordForm'));
+ if(kind==='order-multi')bindKnownClients($('#recordForm'));if(kind==='product'||kind==='product-edit')bindSizeTable($('#recordForm'));
  if(kind==='order-multi'||kind==='order-edit'){
    const preset=kind==='order-edit'?editOrderPreset(state.sales.find(o=>Number(o.row)===Number(context.row))):quotePreset||{};
    bindMultiOrderForm($('#recordForm'),state,preset,{esc,clp,amount,onConfigurePhoto:product=>{
@@ -1535,7 +1537,13 @@ async function submitForm(e){e.preventDefault();const f=e.currentTarget;if(f.dat
  else if(k==='threshold'){path='/api/extras/entry';Object.assign(data,{type:'threshold',color:val('color'),grams:num('grams')});}
  else if(k==='order-meta'){path='/api/extras/entry';Object.assign(data,{type:'order',orderRow:Number(f.dataset.row),phone:val('phone'),delivery:val('delivery')});}
  if(k==='product-edit'){path=`/api/items/products/${f.dataset.row}`;method='PATCH';}
+ const sizeRows=(k==='product'||k==='product-edit')?readSizeRows(f):[];
  const result=await mutation(path,method,path==='/api/items'?{kind:k==='order'?'orders':k==='product'?'products':k==='purchase'?'purchases':'waste',data}:data);
+ if(result&&sizeRows.length){
+  const baseSize=f.elements.sizeCm?.value||f.elements.baseSizeCm?.value;
+  const saved=await mutation('/api/catalog/sizes','POST',{baseCode:state.products.find(x=>Number(x.row)===Number(f.dataset.row))?.code||val('code'),baseSizeCm:baseSize,groupName:cleanGroupName(val('name')),rows:sizeRows});
+  if(!saved)toast('El producto se guardó, pero los tamaños no se pudieron guardar. Ábrelo de nuevo y revisa las medidas.',true);
+ }
  if(result&&k==='order'){const sendReceipt=f.elements.sendReceipt?.checked===true;clearOrderDraft();await finishAcceptedQuote(result.record?.row);if(sendReceipt&&result.record?.row)openModal('receipt',{row:Number(result.record.row)})}
  if(result&&k==='packaging-item'&&f.dataset.returnTo==='order')openModal('order');
  if(result&&k==='packaging-item'&&f.dataset.returnTo==='packaging-purchase')openModal('packaging-purchase');

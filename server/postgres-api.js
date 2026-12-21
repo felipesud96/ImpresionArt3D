@@ -98,6 +98,9 @@ export async function postgresApi(req,res,pathname,{json,body}){
   if(!kind)fail('Sección no válida.',400);
   return json(res,200,{ok:true,record:await routeAct(kind,payload.data||{})});
  }
+ if(pathname==='/api/catalog/sizes'&&req.method==='POST'){
+  return json(res,200,{ok:true,sizes:await routeAct('sizes-save',await body(req))});
+ }
  if(pathname==='/api/catalog/group-sizes'&&req.method==='POST'){
   return json(res,200,{ok:true,group:await routeAct('group-size-batch',await body(req))});
  }

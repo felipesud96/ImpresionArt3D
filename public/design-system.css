@@ -149,3 +149,12 @@
 .name-relief-fonts legend{font-weight:700;padding:0 6px}
 .check-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--border,#e7edf3);border-radius:999px;cursor:pointer;font-size:14px}
 .check-chip:has(input:checked){background:var(--teal-light,#e8faf5);border-color:var(--teal,#18a98e)}
+
+/* Tabla de tamaños y precios */
+.size-table{border:0;padding:0;display:grid;gap:10px;margin:0}
+.size-rows{display:grid;gap:10px}
+.size-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:8px;align-items:end;padding-bottom:10px;border-bottom:1px dashed var(--border,#e7edf3)}
+.size-row .size-wide{grid-column:1/-1;order:9}
+.size-row[hidden]{display:none}
+.size-cell{display:grid;gap:3px;font-size:12px}.size-cell input{width:100%}
+@media(max-width:560px){.size-row{grid-template-columns:1fr 1fr}.size-row [data-size-remove]{grid-column:1/-1;order:10}}
