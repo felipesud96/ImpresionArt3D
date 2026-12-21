@@ -16,7 +16,7 @@ import {priceGuidance,businessInsights} from './insights.js';
 import {calculateElectricityCost,activeElectricityTariff} from './cost-engine.js';
 import {recipeCost,costWithoutRecipeMaterials} from '../public/cost-policy.js';
 import {validateProductCode} from './product-code.js';
-import {groupExistingProductsBySize,setGroupedProductSize,formatSizeCm} from './size-groups.js';
+import {groupExistingProductsBySize,setGroupedProductSize,formatSizeCm,validSizeCm} from './size-groups.js';
 import {groupOrders,ungroupOrders} from './order-groups.js';
 import {validateColorsFor} from '../public/color-options.js';
 import {optionalSupplyFor,validateOptionalSupply,calculateOptionalSupply} from '../public/optional-supply.js';
@@ -602,7 +602,7 @@ function applyDatabaseActionCore(data,action,input={}){
  const state=data.state;
  // Las versiones iniciales de recetas importadas se denominan "primera observada":
  // no se inventa una historia anterior al sistema.
- const watchingRecipes=['create-product','patch-product','variant','group-existing-sizes','group-size-batch','create-order','edit-order-contents'].includes(action);
+ const watchingRecipes=['create-product','patch-product','variant','sizes-save','group-existing-sizes','group-size-batch','create-order','edit-order-contents'].includes(action);
  if(watchingRecipes)data.recipeVersions=recordRecipeVersions(data.recipeVersions||{},state.products||[]);
  let result={ok:true};
  if(action==='save-cost-simulation'){
@@ -664,6 +664,40 @@ function applyDatabaseActionCore(data,action,input={}){
   const product=newProduct(state,input);state.products.push(product);result={row:product.row};
  } else if(action==='group-existing-sizes'){
   result=groupExistingProductsBySize(state,input);
+ } else if(action==='sizes-save'){
+  // Tamaños de un producto cargados de una vez (tabla «Tamaños y precios»). Todo o nada.
+  const base=state.products.find(x=>x.code===input.baseCode&&!x.isVariant);if(!base)fail('Producto base no encontrado.',404);
+  if(base.active===false||base.archivedAt)fail('Restaura el producto antes de editar sus tamaños.',409);
+  const rows=Array.isArray(input.rows)?input.rows:[];
+  if(!rows.length||rows.length>12)fail('Agrega entre 1 y 12 tamaños.');
+  if(state.products.some(p=>p.isVariant&&p.baseCode===base.code&&!p.sizeVariantGroup))
+   fail('Este producto tiene variantes de receta. No se pueden mezclar con tamaños.',409);
+  const trial=structuredClone(state),tbase=trial.products.find(x=>x.code===base.code);
+  const baseSize=validSizeCm(input.baseSizeCm??tbase.sizeCm);
+  const sizes=[baseSize,...rows.map(r=>validSizeCm(r.sizeCm))];
+  if(new Set(sizes).size!==sizes.length)fail('Hay dos tamaños iguales. Cada medida debe ser distinta.');
+  const groupName=String(input.groupName??tbase.name).trim();
+  if(!groupName||groupName.length>100)fail('Escribe el nombre del producto principal (máximo 100 caracteres).');
+  if(!tbase.sizeVariantGroup){tbase.nameBeforeSizeGrouping=tbase.name;tbase.name=groupName;tbase.sizeVariantGroup=true}
+  tbase.sizeCm=baseSize;tbase.variantLabel=formatSizeCm(baseSize);
+  const baseGrams=tbase.colors.reduce((a,c)=>a+N(c.grams),0);
+  const saved=[];
+  for(const r of rows){
+   const existing=r.code?trial.products.find(x=>x.code===r.code&&x.isVariant&&x.baseCode===base.code):null;
+   if(r.code&&!existing)fail('Uno de los tamaños ya no existe. Recarga la página.',409);
+   const grams=r.grams===undefined||r.grams===''||r.grams===null?(existing?.grams??0):N(r.grams);
+   if(!(grams>0))fail('Indica los gramos de cada tamaño.');
+   // Mismos colores y proporción que el producto principal; solo cambia el total de gramos.
+   const colors=existing&&(r.grams===undefined||r.grams===''||r.grams===null)?existing.colors
+    :tbase.colors.filter(c=>N(c.grams)>0).map(c=>({color:c.color,grams:Math.round(grams*N(c.grams)/baseGrams*10)/10}));
+   const out=applyDatabaseActionCore({...data,state:trial},'variant',{baseCode:base.code,code:existing?.code,sizeCm:r.sizeCm,
+    dimensions:String(r.dimensions??existing?.dimensions??'').slice(0,80),mode:'LIBRE',active:true,
+    price:r.price,hours:r.hours,colors});
+   saved.push(out.code);
+  }
+  for(const v of trial.products.filter(p=>p.isVariant&&p.baseCode===base.code&&p.sizeVariantGroup))v.name=tbase.name+' '+formatSizeCm(v.sizeCm);
+  state.products=trial.products;
+  result={baseCode:base.code,codes:saved,count:saved.length};
  } else if(action==='group-size-batch'){
   const sources=Array.isArray(input.sources)?input.sources:[];
   if(!sources.length||sources.length>20)fail('Selecciona entre 1 y 20 productos para agrupar por tamaño.');
