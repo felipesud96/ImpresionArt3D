@@ -1,3 +1,4 @@
+import {expensesByCategory,pendingRecurring} from './expense-categories.js';
 import {withProfitPerHour,actionTasks,customerOrders,productProfitability,groupPurchasesByMaterial,isoDay} from './experience.js';
 
 export function taskCenterMarkup(state,h){
@@ -109,4 +110,12 @@ export function profitabilityMarkup(state,h){
    <td><span class="margin-pill ${p.margin<0?'negative':''}">${(p.margin*100).toFixed(1)}%</span></td><td>${p.profitPerHour===null?'—':clp(p.profitPerHour)}</td></tr>`).join('')||'<tr><td colspan="6">Todavía no existen ventas para analizar.</td></tr>'}</tbody>
   </table></div>
  </section>`;
+}
+
+// Finanzas: gastos fijos pendientes del mes y gastos por categoría.
+export function financeExpensesMarkup({expenses,recurring,monthId,todayId,accumulated,clp,esc}){
+  const cats=expensesByCategory(expenses,accumulated?null:monthId,todayId),total=cats.reduce((a,c)=>a+c.amount,0);
+  const pending=accumulated?[]:pendingRecurring(recurring,todayId);
+  const showPending=!accumulated&&monthId===todayId;
+  return `${showPending&&pending.length?`<div class="fixed-expenses"><strong>Gastos fijos de este mes</strong>${pending.map(t=>`<div class="fixed-expense-row"><span>${esc(t.note)} <small>${esc(t.category)}</small></span><span>${clp(t.amount)}</span><button type="button" class="button small" data-action="expense" data-recurring="${esc(t.id)}">Registrar</button></div>`).join('')}</div>`:''}${cats.length?`<div class="expense-categories"><strong>En qué se fueron los gastos</strong>${cats.map(c=>`<div class="expense-cat-row"><span>${esc(c.category)}</span><div class="expense-cat-bar"><i style="width:${Math.max(4,Math.round(c.amount/total*100))}%"></i></div><b>${clp(c.amount)}</b></div>`).join('')}</div>`:''}`;
 }

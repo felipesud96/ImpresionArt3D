@@ -25,6 +25,7 @@ import {normalizeCategory,DEFAULT_CATEGORIES} from './categories.js';
 import {validFilamentHex,validFilamentFinish,validFilamentPalette} from '../public/filament-colors.js';
 
 const N=x=>Number(x)||0;
+import {BUSINESS_EXPENSE_CATEGORIES} from '../public/expense-categories.js';
 const money=x=>Math.round((Number(x)||0)*100)/100;
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const dateChile=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -792,8 +793,23 @@ function applyDatabaseActionCore(data,action,input={}){
   }
   result={code,baseCode:base.code};
  } else if(action==='create-order'){
+  // El pago se registra después de crear el pedido, para que quede como cualquier otro cobro (caja y saldo correctos).
+  const wantPay=String(input.payment||'Pendiente');
+  if(!['Pendiente','Abono','Pagado'].includes(wantPay))fail('Estado de pago inválido.');
+  const payNote=String(input.paymentNote||'').trim().slice(0,120);
+  const payAmountInput=input.paidAmount;
+  input={...input,payment:'Pendiente'};
+  // Se valida antes de crear nada, para que un abono inválido no deje el pedido a medias.
+  let payAmount=0;
+  const checkPay=gross=>{
+   if(wantPay==='Pendiente')return;
+   payAmount=wantPay==='Pagado'?N(gross):numeric(payAmountInput,'monto del abono');
+   if(payAmount<=0||payAmount>N(gross)+.01)fail('El abono debe ser mayor que 0 y no puede superar el total del pedido ('+N(gross)+').');
+   if(wantPay==='Abono'&&payAmount>=N(gross)-.01)fail('El abono cubre todo el pedido: elige «Pagó todo».');
+  };
   if(Array.isArray(input.items)){
    const {sale,packaging,snapshots}=validateMultiOrder(state,input,data);
+   checkPay(sale.gross);
    state.sales.unshift(sale);
    applyFinancial(state,sale,1);
    if(packaging.length)assignOrderPackaging(state,sale.row,packaging);
@@ -804,6 +820,7 @@ function applyDatabaseActionCore(data,action,input={}){
    result={row:sale.row,items:sale.items.length,gross:sale.gross};
   }else{
    const {sale,quote:q}=validateOrder(state,input,data);
+   checkPay(sale.gross);
    if(!sale.client)fail('Ingresa el nombre del cliente.');
    if(sale.status==='Cancelado')fail('No se puede crear un pedido directamente como cancelado.');
    state.sales.unshift(sale);applyFinancial(state,sale,1);
@@ -818,6 +835,10 @@ function applyDatabaseActionCore(data,action,input={}){
   const snapshots=orderRecipeSnapshots(createdOrder,data.recipeVersions||{},state.products);
   createdOrder.recipeSnapshots=snapshots;
   data.lockedCosts[result.row].recipeSnapshots=structuredClone(snapshots);
+  if(wantPay!=='Pendiente'){
+   applyDatabaseActionCore(data,'extras',{type:'payment',orderRow:createdOrder.row,amount:payAmount,date:input.date||dateChile(),note:payNote||'Pago al crear el pedido'});
+   result.paid=payAmount;
+  }
  } else if(action==='group-orders'){
   result=groupOrders(state,input);
  } else if(action==='ungroup-orders'){
@@ -900,6 +921,26 @@ function applyDatabaseActionCore(data,action,input={}){
   const purchase={...input,row,category,origin:'postgres',received:!!input.received,rolls:quantity,total,surcharge,quotas:plan.length,grams,pricePerGram:grams?total/grams:0,paidQuotas:0,quotaBalance:money(total+surcharge)};
   state.purchases.unshift(purchase);result={row};
   applyInstallments(state,purchase,plan,Boolean(input.quotaExpense));
+} else if(action==='create-purchase-batch'){
+  // Una compra con varios colores de filamento (misma factura, proveedor y forma de pago).
+  const lines=Array.isArray(input.lines)?input.lines:[];
+  if(lines.length<2||lines.length>12)fail('Agrega entre 2 y 12 colores a la compra.');
+  const colors=lines.map(l=>String(l.color||'').trim().toLocaleLowerCase('es-CL'));
+  if(colors.some(c=>!c))fail('Escribe el color de cada línea.');
+  if(new Set(colors).size!==colors.length)fail('Hay un color repetido. Suma sus rollos en una sola línea.');
+  const totals=lines.map(l=>numeric(l.total,'importe de '+l.color)),sum=totals.reduce((a,b)=>a+b,0);
+  const surcharge=input.surcharge===undefined||input.surcharge===''?0:numeric(input.surcharge,'recargo',true);
+  const trial=structuredClone(data),group=randomUUID(),rows=[];let usedSurcharge=0;
+  lines.forEach((l,i)=>{
+   const part=i===lines.length-1?money(surcharge-usedSurcharge):money(surcharge*totals[i]/sum);usedSurcharge+=part;
+   const out=applyDatabaseActionCore(trial,'create-purchase',{...input,lines:undefined,category:'Filamento',
+    color:l.color,rolls:l.rolls,gramsPerRoll:l.gramsPerRoll,total:l.total,surcharge:part,purchaseGroup:group,
+    colorHex:l.colorHex||undefined,finish:l.finish||undefined,tonePalette:l.tonePalette||undefined,
+    description:[input.description,l.color].filter(Boolean).join(' · ')});
+   rows.push(out.row);
+  });
+  Object.assign(state,trial.state);for(const k of Object.keys(trial))if(k!=='state')data[k]=trial[k];
+  result={rows,count:rows.length,total:money(sum),group};
  } else if(action==='patch-purchase'){
   const x=state.purchases.find(x=>x.row===N(input.row));if(!x)fail('Compra no encontrada.',404);
   if(input.received!==undefined){x.received=Boolean(input.received);syncLinkedPurchaseReception(state,x);}
@@ -971,8 +1012,25 @@ function applyDatabaseActionCore(data,action,input={}){
    x.amount=kind==='Retiro'?-amount:amount;x.data={kind,note:String(input.note||'')};
    state.extras.savings.push(x);const m=monthRecord(state,date);m.saved=money(N(m.saved)+x.amount);
   } else if(type==='expense'){
-   x.amount=numeric(input.amount,'gasto');x.data={note:String(input.note||'')};
+   x.amount=numeric(input.amount,'gasto');
+   const category=BUSINESS_EXPENSE_CATEGORIES.includes(input.category)?input.category:'Otros';
+   x.data={note:String(input.note||'').trim().slice(0,120)||category,category};
    state.extras.expenses.push(x);const m=monthRecord(state,date);m.expenses=money(N(m.expenses)+x.amount);m.profit=money(N(m.profit)-x.amount);summary(m,state);
+   if(input.recurring){
+    // Gasto fijo: queda anotado para recordarte registrarlo cada mes (no se crea nada por su cuenta).
+    state.extras.recurringExpenses||=[];
+    const tpl={id:randomUUID(),note:x.data.note,category,amount:x.amount,startMonth:month,lastMonth:month,active:true};
+    state.extras.recurringExpenses.push(tpl);x.data.recurringId=tpl.id;
+   }
+  } else if(type==='recurring-register'){
+   const tpl=(state.extras.recurringExpenses||[]).find(t=>t.id===input.id&&t.active!==false);if(!tpl)fail('Ese gasto fijo ya no existe.',404);
+   if(String(tpl.lastMonth||'')>=month)fail('Este gasto fijo ya está registrado en ese mes.',409);
+   const amount=input.amount===undefined||input.amount===''?tpl.amount:numeric(input.amount,'gasto');
+   const out=applyDatabaseActionCore(data,'extras',{type:'expense',amount,date,note:tpl.note,category:tpl.category});
+   tpl.lastMonth=month;tpl.amount=amount;x.id=out.id;x.amount=out.amount;x.data={...out.data,recurringId:tpl.id};
+  } else if(type==='recurring-stop'){
+   const tpl=(state.extras.recurringExpenses||[]).find(t=>t.id===input.id);if(!tpl)fail('Ese gasto fijo ya no existe.',404);
+   tpl.active=false;x.id=tpl.id;
   } else if(type==='order'){
    const order=state.sales.find(o=>o.row===N(input.orderRow));if(!order)fail('Pedido no encontrado.',404);
    order.phone=String(input.phone||'');order.delivery=input.delivery?displayDate(input.delivery):'';x.id=String(order.row);x.data={phone:order.phone,delivery:order.delivery};

@@ -158,3 +158,19 @@
 .size-row[hidden]{display:none}
 .size-cell{display:grid;gap:3px;font-size:12px}.size-cell input{width:100%}
 @media(max-width:560px){.size-row{grid-template-columns:1fr 1fr}.size-row [data-size-remove]{grid-column:1/-1;order:10}}
+
+/* Compra con varios colores */
+.purchase-lines{display:grid;gap:10px}
+.purchase-line{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;padding:10px 0;border-top:1px dashed var(--border,#e7edf3)}
+.purchase-line .size-cell input{width:100%}
+@media(max-width:560px){.purchase-line{grid-template-columns:1fr 1fr}.purchase-line .purchase-color{grid-column:1/-1}}
+.known-client-bar[hidden]{display:none}
+.purchase-lines[hidden]{display:none}
+
+/* Gastos: fijos pendientes y por categoría */
+.fixed-expenses,.expense-categories{display:grid;gap:8px;margin-top:14px;padding:12px 14px;border:1px solid var(--border,#e7edf3);border-radius:14px}
+.fixed-expenses{background:#fff8e6;border-color:#f0dca0}
+.fixed-expense-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center}
+.fixed-expense-row small{opacity:.65;margin-left:4px}
+.expense-cat-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.expense-cat-bar{height:8px;border-radius:999px;background:#eef1f4;overflow:hidden}.expense-cat-bar i{display:block;height:100%;background:var(--teal,#18a98e)}
