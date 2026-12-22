@@ -92,6 +92,9 @@ export async function postgresApi(req,res,pathname,{json,body}){
   return json(res,200,{ok:true,record:await routeAct('patch-filament',{
    ...(await body(req)),color:decodeURIComponent(filamentEdit[1])})});
  }
+ if(pathname==='/api/purchases/batch'&&req.method==='POST'){
+  return json(res,200,{ok:true,record:await routeAct('create-purchase-batch',await body(req))});
+ }
  if(pathname==='/api/items'&&req.method==='POST'){
   const payload=await body(req);
   const kind={products:'create-product',orders:'create-order',purchases:'create-purchase',waste:'waste'}[payload.kind];

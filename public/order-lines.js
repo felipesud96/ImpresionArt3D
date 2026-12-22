@@ -80,6 +80,9 @@ export function renderMultiOrderForm(state,preset={},h){
   f('WhatsApp (opcional)','phone','tel',{value:preset.phone||'',placeholder:'56912345678'})+
   f('Boleta','boleta','select',{value:preset.boleta||'No',optionsList:['No','Sí']})+
    f('Avance del pedido','status','select',{value:preset.status||'Por hacer',optionsList:['Por hacer','Imprimiendo','Impreso','Por entregar','Entregado']})+
+  (preset.editing?'':f('¿Ya pagó?','payment','select',{value:'Pendiente',optionsList:[{value:'Pendiente',label:'Aún no paga'},{value:'Abono',label:'Dejó un abono'},{value:'Pagado',label:'Pagó todo'}]})+
+   n('Monto del abono ($)','paidAmount',{min:1,step:1,hint:'Lo que ya recibiste. El saldo queda como pendiente.'})+
+   f('Medio de pago o nota','paymentNote','text',{placeholder:'Ej. Transferencia, efectivo',hint:'Opcional'}))+
   '</div></section>'+
   '<section class="order-editor-section order-total-section"><div class="order-section-heading"><span class="step-number">3</span><div><h3>Precio final y resumen</h3><p>Comprobamos unidades, filamento y montos antes de guardar.</p></div></div>'+
   '<div class="order-section-fields">'+
@@ -94,6 +97,8 @@ export function renderMultiOrderForm(state,preset={},h){
 export function bindMultiOrderForm(form,state,preset={},h){
  const products=(state.products||[]).filter(p=>p.active!==false&&!p.archivedAt);
  const all=products.filter(p=>!p.isVariant||products.some(b=>b.code===p.baseCode));
+ const payBox=form.elements.payment,abonoField=form.elements.paidAmount?.closest('.field'),noteField=form.elements.paymentNote?.closest('.field');
+ if(payBox){const sync=()=>{if(abonoField)abonoField.hidden=payBox.value!=='Abono';if(noteField)noteField.hidden=payBox.value==='Pendiente';if(abonoField&&payBox.value!=='Abono')form.elements.paidAmount.value=''};payBox.addEventListener('change',sync);sync()}
  const mount=form.querySelector('#multiOrderLines'),add=form.querySelector('#multiAddLine');
  const maxItems=15,esc=h.esc,clp=h.clp,amount=h.amount;
  let lineCounter=0;
@@ -519,7 +524,8 @@ export function serializeMultiOrderForm(form,state=null){
   phone:form.elements.phone.value,delivery:form.elements.delivery.value,
   boleta:form.elements.boleta.value,status:form.elements.status.value,
   rushFee,urgencyNote:form.elements.urgencyNote.value,detail:form.elements.detail.value,
-  payment:'Pendiente'};
+  payment:form.elements.payment?.value||'Pendiente',
+  ...(form.elements.paidAmount?{paidAmount:form.elements.paidAmount.value,paymentNote:form.elements.paymentNote?.value||''}:{})};
 }
 
 export function renderOrderPricingForm(order,h){
